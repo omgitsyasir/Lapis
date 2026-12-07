@@ -1,8 +1,10 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="LANCommander.Launcher.App"
+             Name="Lapis"
              RequestedThemeVariant="Dark">
 
+    <!-- CUSTOM: Name="Lapis" above -->
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://LANCommander.Launcher/Theme/AppStyles.axaml" />

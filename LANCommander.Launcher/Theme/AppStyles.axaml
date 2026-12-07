@@ -5,6 +5,8 @@
     <StyleInclude Source="avares://LANCommander.Launcher/Theme/LANCommander.axaml" />
     <StyleInclude Source="avares://LANCommander.Launcher/Theme/Carousel.axaml" />
     <StyleInclude Source="avares://LANCommander.Launcher/Theme/Badge.axaml" />
+    <!-- CUSTOM: Lapis window icon and tray menu -->
+    <StyleInclude Source="avares://LANCommander.Launcher/Custom/Theme/LapisStyles.axaml" />
     
     <!-- Global control defaults -->
     <Style Selector="Button,IconButton">

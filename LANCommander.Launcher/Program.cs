@@ -75,6 +75,9 @@ class Program
             return;
         }
 
+        // CUSTOM: Lapis keeps its data in its own per-user folder, apart from stock LANCommander
+        LANCommander.Launcher.Custom.LapisPaths.UseLapisDataDirectory();
+
         if (args.Any(a => CliVerbs.Any(v => v.Equals(a, StringComparison.OrdinalIgnoreCase)))
             || args.Any(a => a is "--help" or "--version"))
         {

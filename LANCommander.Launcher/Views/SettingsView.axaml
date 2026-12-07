@@ -264,7 +264,8 @@
         
         <!-- Footer -->
         <Border Grid.Row="2" Padding="24,12" Background="{DynamicResource SurfaceBrush}">
-            <TextBlock Text="LANCommander Launcher" 
+            <!-- CUSTOM: Lapis -->
+            <TextBlock Text="Lapis" 
                        Opacity="0.5" 
                        HorizontalAlignment="Center" />
         </Border>

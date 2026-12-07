@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-Fork of `LANCommander/LANCommander` (`upstream`); `origin` is `omgitsyasir/LANCommander`. Custom client work lives on `feat/custom-client`, and `main` is the PR base.
+**Lapis** is our own game platform, built on a fork of `LANCommander/LANCommander` (`upstream`); `origin` is `omgitsyasir/LANCommander`. We own both halves, the server (`LANCommander.Server*`) and the launcher (`LANCommander.Launcher*`), and change either as the product needs. Custom work lives on `feat/custom-client`, and `main` is the PR base.
+
+"Lapis" is the user-facing name only. C# namespaces, project and `.csproj` names, assembly names and the `lancommander://` scheme stay `LANCommander.*` so upstream fixes still cherry-pick and merge cleanly.
 
 ## Build
 
@@ -8,28 +10,85 @@ Fork of `LANCommander/LANCommander` (`upstream`); `origin` is `omgitsyasir/LANCo
 dotnet build LANCommander.Launcher/LANCommander.Launcher.csproj
 ```
 
-.NET 10, Avalonia, CommunityToolkit.Mvvm. NuGet vulnerability warnings are expected. Tests are in `LANCommander.Launcher.Tests` and `LANCommander.Launcher.Services.Tests`.
+```powershell
+dotnet build LANCommander.Server/LANCommander.Server.csproj
+```
 
-## Fork isolation rules (keep rebases clean)
+.NET 10. The launcher is Avalonia with CommunityToolkit.Mvvm; the server is ASP.NET Core with Blazor UI (`LANCommander.Server.UI`), EF Core (SQLite, MySQL, PostgreSQL providers) and Hangfire. NuGet vulnerability warnings are expected. Launcher tests: `LANCommander.Launcher.Tests`, `LANCommander.Launcher.Services.Tests`. Server tests: `LANCommander.Server.Tests`, `LANCommander.Server.UI.Tests`.
 
-1. New code goes in `LANCommander.Launcher/Custom/` (create it when first needed), namespace `LANCommander.Launcher.Custom`. The SDK-style csproj picks up `.cs` and `.axaml` there without edits.
-2. Prefer, in order: a plugin extension interface, DI registration/replacement, `IViewRegistry`, and only then an edit to an upstream file.
-3. Register everything through one entry point (e.g. `Custom/CustomServices.cs`), called by one line in `App.ConfigureServices` (`App.axaml.cs`) before `services.AddLauncherPlugins()`, which must stay last.
-4. An unavoidable upstream edit is a small hook into `Custom/`, marked `// CUSTOM:` (`<!-- CUSTOM: -->` in XAML). No logic, reformatting, renames or moves in upstream files.
-5. Avoid changing `LANCommander.SDK`, the Services, Plugins and Settings projects, and `Directory.*.props`. Keep upstream-worthy fixes in separate commits.
+Many `FixtureVisualTests` baselines fail on Windows dev machines before any change (around 100); compare a run before and after your change rather than expecting green, and don't refresh baselines from a Windows machine.
+
+## Isolation rules (keep upstream merges clean)
+
+These apply to both halves. "Upstream file" means any file that exists in `upstream`.
+
+1. **New code goes in a `Custom/` folder** of the project it extends, namespace `<Project>.Custom` (e.g. `LANCommander.Launcher/Custom/`, `LANCommander.Server/Custom/`). SDK-style projects pick up `.cs`, `.axaml` and `.razor` there without edits; assets need an item, added in the project's `Custom/*.props` (see the launcher's `Custom/Lapis.props`).
+2. **Prefer, in order:** a plugin extension interface, DI registration or replacement (including `ConfigureHttpClientDefaults`, decorators, `PostConfigure`), `IViewRegistry` / server UI extension points, and only then an edit to an upstream file.
+3. **One registration entry point per host**, called by one hooked line:
+   - Launcher: `Custom/CustomServices.cs` (`AddCustomClient`), called in `App.ConfigureServices` (`App.axaml.cs`) before `services.AddLauncherPlugins()`, which must stay last.
+   - Server: `Custom/CustomServices.cs` (create it when first needed), called once from `LANCommander.Server/Program.cs` beside `builder.AddLANCommanderServices()`.
+4. **An unavoidable upstream edit is a small hook into `Custom/`**, marked `// CUSTOM:` (`<!-- CUSTOM: -->` in XAML/csproj, `@* CUSTOM: *@` in Razor). No logic, reformatting, renames or moves in upstream files. Replacing a literal with a `Custom` constant is fine (`private const string PipeName = LapisBrand.InstancePipeName; // CUSTOM: ...`). Hide rather than delete upstream UI (`IsVisible="False"`), so the upstream block still merges.
+5. **Avoid changing** `LANCommander.SDK`, the Services, Plugins and Settings projects, `LANCommander.Server.Data*` migrations and `Directory.*.props`. Keep upstream-worthy fixes in separate commits so they can go upstream on their own.
+6. **New projects** that both halves share (contracts, DTOs) are named `LANCommander.Custom.*` (e.g. `LANCommander.Custom.Contracts`), referenced from the `Custom/` code of each host. They never depend on the launcher or server apps, only on the SDK.
+7. **Server-side data** for Lapis features goes in its own tables and its own EF migrations under `LANCommander.Server/Custom/` (or a `LANCommander.Custom.*` data project), never as columns on upstream entities.
+8. **Launcher <-> server contracts** are versioned. A launcher must keep working, degraded, against a server without a Lapis feature (feature-detect, don't assume), and against stock LANCommander servers where practical.
+
+## Lapis identity and side-by-side install
+
+Lapis must run beside a stock LANCommander launcher on the same machine without sharing state. All of it is in the launcher's `Custom/`:
+
+- `LapisBrand.cs`: product name, window title, tray tooltip, AppUserModelId, Linux desktop id, single-instance mutex and pipe names, data folder name, icon URI.
+- `LapisPaths.cs`: pins `AppPaths` to `%LocalAppData%\Lapis` (Windows), `$XDG_DATA_HOME/Lapis` i.e. `~/.local/share/Lapis` (Linux, SteamOS), `~/Library/Application Support/Lapis` (macOS). Called at the top of `Program.Main` (after the packaging-worker and update-handover early exits). Settings, `LANCommander.db`, media, caches, logs, script drafts and plugins all resolve under it. `LANCOMMANDER_DATA_DIR` and the headless `--DataDirectory` argument still override it. Bundled binaries (`Data\Libraries\`) stay beside the executable.
+- `Lapis.props`: window/exe icon (`Custom/Assets/lapis.ico`, multi-size, generated from `lapis.png`), `AssemblyTitle`/`Product`, and `Custom/Assets/**` as Avalonia resources. Imported at the end of `LANCommander.Launcher.csproj`.
+- `Theme/LapisStyles.axaml`: every `Window`'s icon and the tray menu styles (the Win32 tray menu window is named after the tooltip, `AvaloniaTrayPopupRoot_Lapis`). Included from `Theme/AppStyles.axaml`.
+
+Not yet separated: the `lancommander://` protocol handler (Lapis and stock both register it, last one to start wins), `Path.GetTempPath()/LANCommander` scratch folders, and the splash/login/update `Assets/logo.svg` wordmark. The self-updater installs whatever launcher build the connected server offers.
+
+## Bridge Profiles (game-to-launcher integrations)
+
+**Status: planned; no code yet.** This is the pattern every game-to-launcher integration must follow, so integrations stay data, not special cases.
+
+A *Bridge* is how a running game and Lapis talk to each other: reading the game's state (rich presence, match results, achievements), driving it (launch arguments, config files, overlays), or moving its data (save locations beyond the manifest's save paths). A *Bridge Profile* is the per-game configuration that says which bridges a game uses and how.
+
+Not to be confused with the SDK's existing compatibility "bridge" (`CompatibilityResolver.GetBridge`, a runtime shim such as Proton). Name new types `BridgeProfile*` / `IGameBridge`, never just `Bridge`.
+
+Rules:
+
+1. **Profiles are declarative and versioned data.** A profile is a document (`schemaVersion`, `gameId`, a list of `{ bridge: "<key>", settings: { ... } }` entries) authored on the server, stored in Lapis-owned server tables, and delivered to the launcher with the game (feature-detected endpoint). The launcher caches the last profile it received under the Lapis data folder so bridges work offline.
+2. **Bridges are implementations behind one interface** (`IGameBridge` in `LANCommander.Custom.Contracts`), each identified by a stable string key (`presence.log-tail`, `saves.extra-paths`, `interposer.options`, ...). They are registered through DI in each host's `CustomServices`; plugins may add more. A profile naming an unknown key is skipped with a warning, never an error.
+3. **No game-specific code paths in core code.** Anything that knows about one title lives in a profile (data) or, at most, in a bridge implementation keyed generically enough to serve other games.
+4. **Settings are validated against each bridge's schema** on the server when a profile is saved, and again in the launcher before use. Each bridge publishes its settings schema so the server UI can render an editor for it.
+5. **Lifecycle hooks come from the existing plugin events** (`GameBeforeLaunchEvent`, `GameAfterExitEvent`, install events in `LANCommander.SDK/Plugins/Events/`) and `IGameProcessStarter`; a bridge never patches `GameClient.RunAsync`. The Interposer is a transport a bridge may configure, not a separate integration path.
+6. **Bridges fail soft.** A throwing bridge is logged and disabled for that session; the game still launches.
+7. **Results flow back through versioned contracts** (rule 8 above), so a server without the receiving feature simply ignores them.
 
 ## Architecture
 
+### Launcher
+
 | Project | Role |
 |---|---|
-| `LANCommander.Launcher` | Avalonia app: `Views/`, `ViewModels/`, UI services in `Services/` |
+| `LANCommander.Launcher` | Avalonia app: `Views/`, `ViewModels/`, UI services in `Services/`; Lapis code in `Custom/` |
 | `LANCommander.Launcher.Services` | Library, depot, install, saves, play sessions, Interposer, plugin install |
 | `LANCommander.Launcher.Plugins` | UI extension interfaces and `ViewRegistry` |
-| `LANCommander.Launcher.Settings` | `Settings.cs` and its sections (`PluginSettings.cs`, `FilterSettings.cs`, ...) |
-| `LANCommander.SDK` | Server clients, game process execution, plugin loader and events |
-| `LANCommander.Launcher.Data` | Local EF Core database |
+| `LANCommander.Launcher.Settings` | `Settings.cs` and its sections (`PluginSettings.cs`, `FilterSettings.cs`, `DatabaseSettings.cs`, ...) |
+| `LANCommander.Launcher.Data` | Local EF Core database (`LANCommander.db` under the data folder) |
+| `LANCommander.SDK` | Server clients, game process execution, plugin loader and events, `AppPaths` |
 
 Startup and DI: `LANCommander.Launcher/Program.cs`, `LANCommander.Launcher/App.axaml.cs` (`ConfigureServices`, `CreateViewRegistry`), `LANCommander.Launcher.Services/Extensions/ServiceCollectionExtensions.cs`.
+
+### Server
+
+| Project | Role |
+|---|---|
+| `LANCommander.Server` | ASP.NET Core host: `Program.cs`, `Startup/` (one extension per concern: auth, database, Hangfire, SignalR...), `Controllers/`, `Endpoints/`, `Hubs/`, `Jobs/` |
+| `LANCommander.Server.UI` | Blazor components and pages |
+| `LANCommander.Server.Services` | Business logic |
+| `LANCommander.Server.Data` (+ `.SQLite`, `.MySQL`, `.PostgreSQL`) | EF Core model and per-provider migrations |
+| `LANCommander.Server.Plugins` | Server plugin extension interfaces (import sources, metadata providers, media grabbers, page embeds, settings) |
+| `LANCommander.Server.Settings` | Server settings |
+
+Startup: `LANCommander.Server/Program.cs` calls the `Startup/` extensions in order (`AddSettings`, ..., `AddLANCommanderServices`, `AddDatabase`, then `Build` and the `Use*` calls).
 
 ## Navigation and the Depot tab
 
@@ -65,15 +124,16 @@ Flow:
    4. on exit: save upload, after-stop scripts, `GameAfterExitEvent` (skipped if the launch throws)
 3. Process start can be intercepted through `IGameProcessStarter` (`LANCommander.SDK/Abstractions/IGameProcessStarter.cs`), implemented by `LANCommander.Launcher.Services/Interposer/InterposerGameProcessStarter.cs`.
 
-Running state is `GameClient.IsRunning`/`Stop`, polled by a timer in `GameActionBarViewModel` (`StartRunningCheck`, `CheckRunningState`). There is no started/stopped UI event.
+Running state is `GameClient.IsRunning`/`Stop` (a singleton), polled by a timer in `GameActionBarViewModel` (`StartRunningCheck`, `CheckRunningState`). There is no started/stopped UI event; `Custom/CloudSync/CloudSyncTracker.cs` follows the plugin events instead.
 
-## Saves and sync status
+## Saves and cloud status
 
-**There is no save sync status indicator.** Automatic sync happens silently inside `GameClient.RunAsync` and only logs. A new indicator needs its own state source: the plugin events bracket a launch but do not report transfer success or failure.
+Automatic sync happens inside `GameClient.RunAsync`. `RetryHelper.RetryOnExceptionAsync` swallows the final failure and the SDK only logs it, so failures can't be seen from the SDK's API.
 
-- Transfer logic: `LANCommander.SDK/Clients/SaveClient.cs`
+- Transfer logic: `LANCommander.SDK/Clients/SaveClient.cs` (not virtual, can't be decorated)
 - Wrapper: `LANCommander.Launcher.Services/SaveService.cs`
-- Manual upload/download/delete: Manage dialog "Saves" section, built in `GameActionBarViewModel.cs`; `ViewModels/GameSavesViewModel.cs` and `Views/ManageOverlay.axaml` in the launcher. Its only status text is "Uploaded" / "Upload failed".
+- Manual upload/download/delete: Manage dialog "Saves" section, built in `GameActionBarViewModel.cs`; `ViewModels/GameSavesViewModel.cs` and `Views/ManageOverlay.axaml` in the launcher.
+- **Lapis cloud status** (`LANCommander.Launcher/Custom/CloudSync/`): `SaveTransferObserverHandler` (added to every `HttpClient` via `ConfigureHttpClientDefaults`) reports `/api/Saves/` results; `CloudSyncTracker` combines them with launch/exit events into Up to date / Syncing / Offline / Error; shown by `Custom/Views/CloudStatusView` in the game page's action bar.
 - The footer ring (`ShellViewModel.IsSyncing`, `Views/ShellView.axaml`) is **library import**, not saves.
 
 ## Plugin hooks
@@ -97,4 +157,4 @@ Events (`LANCommander.SDK/Plugins/Events/`): game installing, installed, install
 
 ## UI fixtures
 
-Debug builds have view fixtures used for visual regression tests; see `LANCommander.Launcher/Fixtures/README.md` before changing screens.
+Debug builds have view fixtures used for visual regression tests; see `LANCommander.Launcher/Fixtures/README.md` before changing screens. `FixtureContext` mirrors `App.ConfigureServices` by hand and does not call `AddCustomClient`, so `Custom/` views must cope with their services being absent (`App.Services?.GetService<T>()` returning null).

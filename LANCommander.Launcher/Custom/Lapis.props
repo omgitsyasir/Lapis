@@ -1,0 +1,14 @@
+<!-- Lapis build settings for LANCommander.Launcher. Imported at the end of the launcher's csproj, so these
+     override what the project sets above. Project and assembly names stay LANCommander.* for upstream merges. -->
+<Project>
+  <PropertyGroup>
+    <ApplicationIcon>$(MSBuildThisFileDirectory)Assets\lapis.ico</ApplicationIcon>
+    <!-- File description and product name in Explorer's properties and Task Manager -->
+    <AssemblyTitle>Lapis</AssemblyTitle>
+    <Product>Lapis</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Custom\Assets\**" />
+  </ItemGroup>
+</Project>

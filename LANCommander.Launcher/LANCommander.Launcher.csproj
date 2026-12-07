@@ -216,4 +216,6 @@
     <EmbeddedResource Include="ReleaseNotes\*.md" Exclude="ReleaseNotes\README.md" LogicalName="ReleaseNotes/%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- CUSTOM: Lapis icon, product name and assets -->
+  <Import Project="Custom\Lapis.props" />
 </Project>

@@ -27,7 +27,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private ViewModelBase _currentView;
 
     [ObservableProperty]
-    private string _title = "LANCommander Launcher";
+    private string _title = LANCommander.Launcher.Custom.LapisBrand.WindowTitle; // CUSTOM: Lapis
 
     [ObservableProperty]
     private bool _isShellActive;
@@ -45,7 +45,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     public bool IsUpdateAvailable => AvailableUpdateVersion != null;
 
-    public string UpdateToolTip => $"LANCommander {AvailableUpdateVersion} is available. Click to update.";
+    public string UpdateToolTip => $"{LANCommander.Launcher.Custom.LapisBrand.Name} {AvailableUpdateVersion} is available. Click to update."; // CUSTOM: Lapis
 
     /// <summary>Status items (battery/volume/time) shown in the title bar in big screen mode.</summary>
     public BigScreenStatusViewModel StatusBar { get; }

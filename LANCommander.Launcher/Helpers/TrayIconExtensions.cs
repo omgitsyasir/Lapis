@@ -14,7 +14,7 @@ namespace LANCommander.Launcher.Helpers;
 
 public static class TrayIconExtensions
 {
-    private const string TrayToolTip = "LANCommander";
+    private const string TrayToolTip = LANCommander.Launcher.Custom.LapisBrand.TrayToolTip; // CUSTOM: Lapis
 
     // Avalonia's Win32 tray menu is a borderless Window it names after the tooltip
     // (AppStyles.axaml styles it by this name too).
@@ -104,7 +104,7 @@ public static class TrayIconExtensions
         var trayIcon = new TrayIcon
         {
             Icon = new WindowIcon(AssetLoader.Open(
-                new Uri("avares://LANCommander.Launcher/Assets/icon.ico"))),
+                new Uri(LANCommander.Launcher.Custom.LapisBrand.WindowIconUri))), // CUSTOM: Lapis icon
             ToolTipText = TrayToolTip,
             IsVisible = true,
         };

@@ -59,7 +59,8 @@
             <!-- Logo -->
             <Border Grid.Column="0" Padding="8,0" VerticalAlignment="Center"
                     IsVisible="{Binding IsLogoVisible}">
-                <Image Width="24" Height="24" Source="avares://LANCommander.Launcher/Assets/icon.ico" />
+                <!-- CUSTOM: Lapis icon -->
+                <Image Width="24" Height="24" Source="avares://LANCommander.Launcher/Custom/Assets/lapis.png" />
             </Border>
 
             <!-- View title (shown when shell is active) -->

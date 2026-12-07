@@ -82,7 +82,7 @@ public static class ProtocolHandlerRegistration
     private static void RegisterWindows((string Executable, string? Assembly) command)
     {
         using var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{ProtocolRequest.Scheme}");
-        key.SetValue("", "URL:LANCommander Launcher");
+        key.SetValue("", $"URL:{LANCommander.Launcher.Custom.LapisBrand.ProtocolHandlerName}"); // CUSTOM: Lapis
         key.SetValue("URL Protocol", "");
 
         using (var icon = key.CreateSubKey("DefaultIcon"))
@@ -129,7 +129,7 @@ public static class ProtocolHandlerRegistration
     internal static string BuildLinuxDesktopEntry(string exec) =>
         "[Desktop Entry]\n" +
         "Type=Application\n" +
-        "Name=LANCommander Launcher\n" +
+        $"Name={LANCommander.Launcher.Custom.LapisBrand.ProtocolHandlerName}\n" + // CUSTOM: Lapis
         "Comment=Opens lancommander:// links\n" +
         $"Exec={exec} %u\n" +
         "Icon=lancommander\n" +

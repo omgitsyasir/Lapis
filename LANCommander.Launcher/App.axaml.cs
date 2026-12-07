@@ -453,12 +453,12 @@ public partial class App : Application
         // Platform services
         services.AddNotifications(opts =>
         {
-            opts.AppName = "LANCommander";
-            opts.AppUserModelId = "LANCommander.Launcher";
+            opts.AppName = LANCommander.Launcher.Custom.LapisBrand.Name; // CUSTOM: Lapis
+            opts.AppUserModelId = LANCommander.Launcher.Custom.LapisBrand.AppUserModelId; // CUSTOM: Lapis
         });
         services.AddTaskbarProgress(opts =>
         {
-            opts.DesktopFileId = "LANCommander.Launcher";
+            opts.DesktopFileId = LANCommander.Launcher.Custom.LapisBrand.DesktopFileId; // CUSTOM: Lapis
         });
         services.AddSingleton<NotificationService>();
         services.AddSingleton<TaskbarProgressService>();

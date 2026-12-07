@@ -17,8 +17,8 @@ namespace LANCommander.Launcher.Services;
 /// </summary>
 public class SingleInstanceService : IDisposable
 {
-    private const string PipeName  = "lancommander-launcher";
-    private const string MutexName = "lancommander-launcher-singleton";
+    private const string PipeName  = LANCommander.Launcher.Custom.LapisBrand.InstancePipeName; // CUSTOM: apart from stock
+    private const string MutexName = LANCommander.Launcher.Custom.LapisBrand.InstanceMutexName; // CUSTOM: apart from stock
     private const string OpenUrlPrefix = "open-url:";
 
     // Held for the lifetime of the process to mark this as the owning instance.
