@@ -1,0 +1,59 @@
+<!-- CLOUD STATUS, laid out like PLAY TIME and LAST PLAYED beside it, with the status icon to the left.
+     Takes the action bar as its DataContext; the inner panel gets its own view model. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:cloud="using:LANCommander.Launcher.Custom.CloudSync"
+             x:Class="LANCommander.Launcher.Custom.Views.CloudStatusView"
+             VerticalAlignment="Center">
+
+    <UserControl.Styles>
+        <Style Selector="Icon.CloudIcon">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+        </Style>
+        <Style Selector="Icon.CloudIcon.Syncing">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Icon.CloudIcon.Offline">
+            <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+        </Style>
+        <Style Selector="Icon.CloudIcon.Error">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+        </Style>
+        <!-- Only while syncing: an infinite animation keeps the render loop busy even when hidden -->
+        <Style Selector="Icon.CloudIcon.Syncing">
+            <Style.Animations>
+                <Animation Duration="0:0:1.2" IterationCount="Infinite">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="RotateTransform.Angle" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="RotateTransform.Angle" Value="360" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel x:Name="Root"
+                x:DataType="cloud:CloudStatusViewModel"
+                Orientation="Horizontal"
+                Spacing="9"
+                IsVisible="{Binding IsVisible, FallbackValue=False}">
+        <Icon Classes="CloudIcon"
+              Classes.Syncing="{Binding Status, Converter={x:Static cloud:CloudStatusConverters.IsSyncing}}"
+              Classes.Offline="{Binding Status, Converter={x:Static cloud:CloudStatusConverters.IsOffline}}"
+              Classes.Error="{Binding Status, Converter={x:Static cloud:CloudStatusConverters.IsError}}"
+              Type="Regular"
+              Value="{Binding Status, Converter={x:Static cloud:CloudStatusConverters.Icon}}"
+              Width="22" Height="22"
+              RenderTransform="rotate(0deg)"
+              VerticalAlignment="Center" />
+        <StackPanel Spacing="3">
+            <TextBlock Text="CLOUD STATUS" Classes="Kicker" />
+            <TextBlock Text="{Binding Status, Converter={x:Static cloud:CloudStatusConverters.Text}}"
+                       Classes="Mono"
+                       FontSize="{DynamicResource FontSizeBody}"
+                       FontWeight="Medium" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

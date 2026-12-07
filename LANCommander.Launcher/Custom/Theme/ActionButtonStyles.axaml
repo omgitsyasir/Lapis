@@ -1,0 +1,63 @@
+<!-- The game page's primary action button: one colour per state. Included from GameActionBarView's own
+     styles, so these win over the app-wide Primary/Success colours they sit on top of. Disabled buttons
+     (Starting, Installing...) keep the theme's disabled look. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Styles.Resources>
+        <SolidColorBrush x:Key="CustomActionPlayBrush" Color="#4C9E28" />
+        <SolidColorBrush x:Key="CustomActionPlayHoverBrush" Color="#5AB232" />
+        <SolidColorBrush x:Key="CustomActionPlayActiveBrush" Color="#3F8421" />
+
+        <SolidColorBrush x:Key="CustomActionInstallBrush" Color="#1A9FFF" />
+        <SolidColorBrush x:Key="CustomActionInstallHoverBrush" Color="#47B1FF" />
+        <SolidColorBrush x:Key="CustomActionInstallActiveBrush" Color="#0E86DD" />
+
+        <SolidColorBrush x:Key="CustomActionUpdateBrush" Color="#D97706" />
+        <SolidColorBrush x:Key="CustomActionUpdateHoverBrush" Color="#EA8A1A" />
+        <SolidColorBrush x:Key="CustomActionUpdateActiveBrush" Color="#B86405" />
+    </Styles.Resources>
+
+    <Style Selector="SplitButton.ActionPlay:not(:disabled), SplitButton.ActionInstall:not(:disabled), SplitButton.ActionUpdate:not(:disabled)">
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+
+    <!-- Play: green -->
+    <Style Selector="SplitButton.ActionPlay:not(:disabled) /template/ Button /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource CustomActionPlayBrush}" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="SplitButton.ActionPlay:not(:disabled) /template/ Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource CustomActionPlayHoverBrush}" />
+    </Style>
+    <Style Selector="SplitButton.ActionPlay:not(:disabled) /template/ Button:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                     SplitButton.ActionPlay:flyout-open /template/ Button /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource CustomActionPlayActiveBrush}" />
+    </Style>
+
+    <!-- Install: blue -->
+    <Style Selector="SplitButton.ActionInstall:not(:disabled) /template/ Button /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource CustomActionInstallBrush}" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="SplitButton.ActionInstall:not(:disabled) /template/ Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource CustomActionInstallHoverBrush}" />
+    </Style>
+    <Style Selector="SplitButton.ActionInstall:not(:disabled) /template/ Button:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                     SplitButton.ActionInstall:flyout-open /template/ Button /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource CustomActionInstallActiveBrush}" />
+    </Style>
+
+    <!-- Update: amber -->
+    <Style Selector="SplitButton.ActionUpdate:not(:disabled) /template/ Button /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource CustomActionUpdateBrush}" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="SplitButton.ActionUpdate:not(:disabled) /template/ Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource CustomActionUpdateHoverBrush}" />
+    </Style>
+    <Style Selector="SplitButton.ActionUpdate:not(:disabled) /template/ Button:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                     SplitButton.ActionUpdate:flyout-open /template/ Button /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource CustomActionUpdateActiveBrush}" />
+    </Style>
+</Styles>

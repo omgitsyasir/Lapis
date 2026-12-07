@@ -475,6 +475,8 @@ public partial class App : Application
         // GameDetailViewModel rule via most-derived-first matching in ViewRegistry.
         services.AddSingleton<IViewRegistry>(_ => CreateViewRegistry());
 
+        LANCommander.Launcher.Custom.CustomServices.AddCustomClient(services); // CUSTOM: fork services
+
         // Plugin framework: apply plugin installs staged since the last start, then discover plugins and
         // let them register services. Must be the last registration step because the service provider
         // is built immediately after this method returns.

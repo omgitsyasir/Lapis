@@ -3,11 +3,15 @@
              xmlns:vm="using:LANCommander.Launcher.ViewModels.Components"
              xmlns:controls="using:LANCommander.Launcher.Controls"
              xmlns:interposer="using:LANCommander.Launcher.Services.Interposer"
+             xmlns:custom="using:LANCommander.Launcher.Custom.Views"
              x:Class="LANCommander.Launcher.Views.Components.GameActionBarView"
              x:DataType="vm:GameActionBarViewModel"
              controls:AutoFocus.IsEnabled="True">
 
     <UserControl.Styles>
+        <!-- CUSTOM: per-state action button colours -->
+        <StyleInclude Source="avares://LANCommander.Launcher/Custom/Theme/ActionButtonStyles.axaml" />
+
         <!-- Running state: "Running" text visible, "Stop" hidden -->
         <Style Selector="SplitButton.Running TextBlock.RunningState">
             <Setter Property="Opacity" Value="1" />
@@ -89,11 +93,12 @@
     <!-- Play/Install, square shortcuts, then the play stats after a divider -->
     <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Left">
                     <!-- Install SplitButton (not installed). Flyout assigned in code-behind. -->
+                    <!-- CUSTOM: ActionInstall class -->
                     <SplitButton x:Name="InstallSplitButton"
                                  Command="{Binding InstallCommand}"
                                  IsVisible="{Binding !IsInstalled}"
                                  IsEnabled="{Binding CanInstall}"
-                                 Classes="Primary Large Hero">
+                                 Classes="Primary Large Hero ActionInstall">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock Text="Install" FontWeight="SemiBold" IsVisible="{Binding ShowInstallLabel}" />
                             <TextBlock Text="Queued" IsVisible="{Binding IsQueued}" />
@@ -102,6 +107,7 @@
                     </SplitButton>
 
                     <!-- Play / Update / Stop SplitButton (installed) -->
+                    <!-- CUSTOM: ActionPlay / ActionUpdate classes -->
                     <SplitButton x:Name="PlaySplitButton"
                                  Command="{Binding PrimaryActionCommand}"
                                  IsVisible="{Binding IsInstalled}"
@@ -111,6 +117,8 @@
                                  Classes.Stopping="{Binding IsStopping}"
                                  Classes.Success="{Binding ShowPlayLabel}"
                                  Classes.Primary="{Binding !ShowPlayLabel}"
+                                 Classes.ActionPlay="{Binding ShowPlayLabel}"
+                                 Classes.ActionUpdate="{Binding ShowUpdateLabel}"
                                  Classes="Large Hero">
                         <Panel>
                             <TextBlock Text="{DynamicResource GameStateUninstalling}" IsVisible="{Binding IsUninstalling}" />
@@ -127,7 +135,8 @@
                                         IsVisible="{Binding ShowPlayLabel}">
                                 <Icon Type="Fill" Value="Play" Width="14" Height="14" VerticalAlignment="Center" IsVisible="{Binding !IsStarting}" />
                                 <TextBlock Text="Play" FontWeight="SemiBold" IsVisible="{Binding !IsStarting}" />
-                                <TextBlock Text="Starting" IsVisible="{Binding IsStarting}" />
+                                <!-- CUSTOM: "Starting" until the game's process starts, then "Running" -->
+                                <custom:LaunchStateLabel IsVisible="{Binding IsStarting}" />
                             </StackPanel>
 
                             <!-- Running: overlapping "Running" and "Stop" labels -->
@@ -207,6 +216,9 @@
                             <TextBlock Text="LAST PLAYED" Classes="Kicker" />
                             <TextBlock Text="{Binding LastPlayed}" Classes="Mono" FontSize="{DynamicResource FontSizeBody}" FontWeight="Medium" />
                         </StackPanel>
+
+                        <!-- CUSTOM: cloud save status -->
+                        <custom:CloudStatusView />
 
                         <!-- How many others are in this game right now; hovering (or gamepad focus) lists who -->
                         <Button x:Name="PlayingNowButton"
