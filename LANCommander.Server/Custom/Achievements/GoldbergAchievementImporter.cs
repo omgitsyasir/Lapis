@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using LANCommander.Server.Services;
 
@@ -118,8 +119,9 @@ public sealed class GoldbergAchievementImporter(
                 a.Hidden,
                 await LoadIconAsync(a.Icon),
                 await LoadIconAsync(a.IconGray),
-                IsUrl(a.Icon) ? a.Icon : null,
-                IsUrl(a.IconGray) ? a.IconGray : null));
+                // Relative paths are kept too, so a later icon upload can match files by name
+                a.Icon,
+                a.IconGray));
         }
 
         return imported;
@@ -173,7 +175,7 @@ public sealed class GoldbergAchievementImporter(
 
         try
         {
-            document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            document = JsonDocument.Parse(DecodeJson(json), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         }
         catch (JsonException ex)
         {
@@ -214,6 +216,21 @@ public sealed class GoldbergAchievementImporter(
 
             return list;
         }
+    }
+
+    /// <summary>
+    /// The json as text, with any byte order mark removed: Windows editors and some config generators save
+    /// <c>achievements.json</c> with a UTF-8 BOM (EF BB BF), which <see cref="JsonDocument"/> rejects in bytes.
+    /// UTF-16/32 files are decoded by their BOM; anything else is read as UTF-8.
+    /// </summary>
+    internal static string DecodeJson(byte[] json)
+    {
+        string text;
+
+        using (var reader = new StreamReader(new MemoryStream(json), new UTF8Encoding(false), detectEncodingFromByteOrderMarks: true))
+            text = reader.ReadToEnd();
+
+        return text.TrimStart('﻿');
     }
 
     static string? Text(JsonElement item, string property)

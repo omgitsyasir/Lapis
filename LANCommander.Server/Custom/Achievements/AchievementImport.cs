@@ -90,9 +90,16 @@ public sealed class AchievementSchemaWriter(LapisDatabase database, AchievementI
                 achievement.IconFileId = fileId;
                 achievement.IconStorageLocationId = locationId;
                 achievement.IconMimeType = AchievementIconStore.SniffMimeType(item.Icon);
-                achievement.IconSourceUrl = Truncate(item.IconSourceUrl, 2048);
                 result.IconsSaved++;
             }
+
+            // The source reference (URL, or a relative path in a Goldberg json) is kept even when the icon
+            // couldn't be fetched, so an icon upload can match it by file name later
+            if (!string.IsNullOrWhiteSpace(item.IconSourceUrl))
+                achievement.IconSourceUrl = Truncate(item.IconSourceUrl, 2048);
+
+            if (!string.IsNullOrWhiteSpace(item.IconGraySourceUrl))
+                achievement.IconGraySourceUrl = Truncate(item.IconGraySourceUrl, 2048);
 
             if (item.IconGray is { Length: > 0 })
             {
@@ -101,7 +108,6 @@ public sealed class AchievementSchemaWriter(LapisDatabase database, AchievementI
                 replacedFiles.Add((achievement.IconGrayFileId, achievement.IconStorageLocationId));
                 achievement.IconGrayFileId = fileId;
                 achievement.IconStorageLocationId ??= locationId;
-                achievement.IconGraySourceUrl = Truncate(item.IconGraySourceUrl, 2048);
                 result.IconsSaved++;
             }
         }
