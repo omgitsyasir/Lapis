@@ -3,6 +3,7 @@
             xmlns:vm="using:LANCommander.Launcher.ViewModels"
             xmlns:sdk="using:LANCommander.SDK.Models"
             xmlns:svg="using:Avalonia.Svg.Skia"
+             xmlns:lapis="using:LANCommander.Launcher.Custom.Views"
             x:Class="LANCommander.Launcher.Views.LoginView"
             x:DataType="vm:LoginViewModel">
 
@@ -16,9 +17,11 @@
         <!-- Login panel -->
         <Border Padding="40" VerticalAlignment="Center" HorizontalAlignment="Center">
             <StackPanel Spacing="20" Width="400" VerticalAlignment="Center">
-                <svg:Svg Path="/Assets/logo.svg"
+                <!-- CUSTOM: Lapis wordmark replaces the LANCommander logo -->
+                <svg:Svg Path="/Assets/logo.svg" IsVisible="False"
                          Width="350"
                          HorizontalAlignment="Center" />
+                <lapis:LapisWordmark Height="72" />
                 
                 <Grid x:Name="ServerAddress">
                     <Grid.Styles>
