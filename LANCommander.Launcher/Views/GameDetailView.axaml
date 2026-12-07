@@ -5,6 +5,7 @@
              xmlns:vmComponents="using:LANCommander.Launcher.ViewModels.Components"
              xmlns:components="using:LANCommander.Launcher.Views.Components"
              xmlns:controls="using:LANCommander.Launcher.Controls"
+             xmlns:custom="using:LANCommander.Launcher.Custom.Views"
              x:Class="LANCommander.Launcher.Views.GameDetailView"
              x:DataType="vm:GameDetailViewModel"
 >
@@ -554,6 +555,9 @@
 
                 <!-- Right rail -->
                 <StackPanel x:Name="MetadataPanel" Grid.Column="2" Spacing="14">
+
+                    <!-- CUSTOM: Lapis achievements progress card -->
+                    <custom:AchievementsSummaryView />
 
                     <Border Classes="Card" Padding="0">
                         <StackPanel>

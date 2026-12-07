@@ -62,6 +62,7 @@ public partial class App : Application
             var services = new ServiceCollection();
             ConfigureServices(services);
             Services = services.BuildServiceProvider();
+            LANCommander.Launcher.Custom.CustomServices.StartCustomClient(Services); // CUSTOM: Lapis capability probe, bridges, achievement sync
             
             _logger = Services.GetRequiredService<ILogger<App>>();
             _logger.LogInformation("LANCommander Avalonia Launcher starting...");

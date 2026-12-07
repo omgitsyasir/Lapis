@@ -1,0 +1,102 @@
+<!-- Settings → Integrations: the server's Lapis features, its Bridge Profile, the player's override, and a test. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:int="using:LANCommander.Launcher.Custom.Integrations"
+             x:Class="LANCommander.Launcher.Custom.Integrations.IntegrationsSettingsView"
+             x:DataType="int:IntegrationsSettingsViewModel">
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="KeyValueRowTemplate" x:DataType="int:KeyValueRow">
+            <Grid ColumnDefinitions="*,8,2*,8,Auto" Margin="0,0,0,4">
+                <TextBox Grid.Column="0" Text="{Binding Key}" Watermark="Name" Classes="Mono" />
+                <TextBox Grid.Column="2" Text="{Binding Value}" Watermark="Value (empty removes the server's)" Classes="Mono" />
+                <Button Grid.Column="4" Command="{Binding RemoveCommand}" Padding="8,6" Classes="Text Error"
+                        ToolTip.Tip="Remove">
+                    <Icon Type="Regular" Value="X" Width="14" Height="14" />
+                </Button>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel Spacing="16">
+        <TextBlock Text="How games talk to Lapis: achievements and other events they report, and the environment they start with. The server sets this up; you can override it on this computer."
+                   Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+
+        <!-- Server -->
+        <StackPanel Spacing="6">
+            <TextBlock Text="Server" Opacity="0.7" />
+            <TextBlock Text="{Binding ServerStatus}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ServerProfileSource}" Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+            <Expander Header="Server's default profile"
+                      IsVisible="{Binding ServerProfileText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <SelectableTextBlock Text="{Binding ServerProfileText}" Classes="Mono" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+            </Expander>
+            <Button Content="Check Server" Command="{Binding CheckServerCommand}" IsEnabled="{Binding !IsBusy}"
+                    HorizontalAlignment="Left" Padding="12,8" Classes="Secondary" />
+        </StackPanel>
+
+        <!-- Override -->
+        <StackPanel Spacing="10">
+            <CheckBox IsChecked="{Binding OverrideEnabled}" Content="Override the server's bridge profile on this computer" />
+
+            <StackPanel Spacing="10" IsEnabled="{Binding OverrideEnabled}">
+                <Grid ColumnDefinitions="200,12,*">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Transport" Opacity="0.7" />
+                        <ComboBox ItemsSource="{Binding Transports}" SelectedItem="{Binding SelectedTransport}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4">
+                        <TextBlock Text="Endpoint" Opacity="0.7" />
+                        <TextBox Text="{Binding EndpointName}" Classes="Mono"
+                                 Watermark="Pipe name, socket path, port or URL, or file path; empty keeps the server's" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="Placeholders: {gameId}, {userId}, {pid} (the launcher's), {installDir}, {tempDir}; in environment variables also {endpoint}, where the transport actually listens."
+                           Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Field mappings (JSON or INI payloads)" Opacity="0.7" />
+                    <TextBlock Text="{Binding FieldHelp}" Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" Classes="Mono" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding FieldMappings}" ItemTemplate="{StaticResource KeyValueRowTemplate}" />
+                    <Button Content="+ Add Mapping" Command="{Binding AddFieldMappingCommand}" HorizontalAlignment="Left" Padding="12,6" Classes="Secondary" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Launch environment variables" Opacity="0.7" />
+                    <ItemsControl ItemsSource="{Binding EnvironmentVariables}" ItemTemplate="{StaticResource KeyValueRowTemplate}" />
+                    <Button Content="+ Add Variable" Command="{Binding AddEnvironmentVariableCommand}" HorizontalAlignment="Left" Padding="12,6" Classes="Secondary" />
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Save Override" Command="{Binding SaveOverrideCommand}" Padding="12,8" Classes="Primary" />
+                <Button Content="Revert" Command="{Binding RevertOverrideCommand}" Padding="12,8" Classes="Secondary" />
+            </StackPanel>
+            <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource AccentTextBrush}"
+                       IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+            <Expander Header="Profile games will get">
+                <SelectableTextBlock Text="{Binding EffectiveProfileText}" Classes="Mono" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+            </Expander>
+        </StackPanel>
+
+        <!-- Test -->
+        <StackPanel Spacing="6">
+            <TextBlock Text="Test" Opacity="0.7" />
+            <TextBlock Text="Sends this sample over the transport above, as a game would, on a private test endpoint. Nothing reaches the server."
+                       Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+            <TextBox Text="{Binding SamplePayload}" AcceptsReturn="True" MinHeight="72" Classes="Mono" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Test Connection" Command="{Binding TestConnectionCommand}" IsEnabled="{Binding !IsBusy}" Padding="12,8" Classes="Primary" />
+                <Button Content="Preview Mapping" Command="{Binding PreviewMappingCommand}" Padding="12,8" Classes="Secondary" />
+            </StackPanel>
+            <TextBlock Text="{Binding TestResult}" TextWrapping="Wrap"
+                       Foreground="{Binding TestSucceeded, Converter={x:Static int:IntegrationsConverters.ResultBrush}}"
+                       IsVisible="{Binding TestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+
+        <Expander Header="Bridges this launcher has">
+            <TextBlock Text="{Binding BridgeHelp}" Classes="Mono" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+        </Expander>
+    </StackPanel>
+</UserControl>

@@ -11,4 +11,9 @@
   <ItemGroup>
     <AvaloniaResource Include="Custom\Assets\**" />
   </ItemGroup>
+
+  <!-- Routes, DTOs and bridge interfaces shared with the Lapis server -->
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\LANCommander.Custom.Contracts\LANCommander.Custom.Contracts.csproj" />
+  </ItemGroup>
 </Project>

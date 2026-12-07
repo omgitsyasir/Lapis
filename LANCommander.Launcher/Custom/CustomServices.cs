@@ -1,5 +1,15 @@
+using System;
+using System.Linq;
+using LANCommander.Custom.Contracts.Bridges;
+using LANCommander.Launcher.Custom.Achievements;
+using LANCommander.Launcher.Custom.Bridges;
+using LANCommander.Launcher.Custom.Bridges.Transports;
 using LANCommander.Launcher.Custom.CloudSync;
+using LANCommander.Launcher.Custom.Integrations;
+using LANCommander.Launcher.Plugins.Extensions;
+using LANCommander.SDK.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LANCommander.Launcher.Custom;
 
@@ -17,6 +27,74 @@ public static class CustomServices
         services.AddTransient<SaveTransferObserverHandler>();
         services.ConfigureHttpClientDefaults(http => http.AddHttpMessageHandler<SaveTransferObserverHandler>());
 
+        // Lapis server features: capability negotiation, and the local store that caches what they return
+        services.AddSingleton<LapisStore>(sp => new LapisStore(sp.GetService<ILogger<LapisStore>>()));
+        services.AddSingleton<LapisApiClient>();
+        services.AddSingleton<LapisCapabilityService>();
+        services.AddSingleton<LapisUserContext>();
+        services.AddSingleton<LapisClientStartup>();
+
+        // Bridge Profiles: the transports are bridges like any other; plugins may register more IGameBridges
+        services.AddSingleton<BridgeProfileStore>();
+        services.AddSingleton<BridgeRuntime>();
+        services.AddSingleton<BridgeConnectionTester>();
+        services.AddSingleton<NamedPipeBridge>();
+        services.AddSingleton<UnixSocketBridge>();
+        services.AddSingleton<LocalHttpBridge>();
+        services.AddSingleton<FileWatchBridge>();
+        services.AddSingleton<IGameBridge>(sp => sp.GetRequiredService<NamedPipeBridge>());
+        services.AddSingleton<IGameBridge>(sp => sp.GetRequiredService<UnixSocketBridge>());
+        services.AddSingleton<IGameBridge>(sp => sp.GetRequiredService<LocalHttpBridge>());
+        services.AddSingleton<IGameBridge>(sp => sp.GetRequiredService<FileWatchBridge>());
+        DecorateGameProcessStarter(services);
+
+        // Achievements: unlock queue and sync, toasts, and the game page's card and tab
+        services.AddSingleton<AchievementToastService>();
+        services.AddSingleton<AchievementService>();
+        services.AddSingleton<IGameDetailTabExtension, AchievementsTabExtension>();
+
+        // Settings → Integrations
+        services.AddSingleton<ISettingsPageExtension, IntegrationsSettingsExtension>();
+
         return services;
+    }
+
+    /// <summary>Starts what has to run from launch on. Called once the service provider is built.</summary>
+    public static void StartCustomClient(IServiceProvider services)
+    {
+        try
+        {
+            services.GetRequiredService<LapisClientStartup>().Start();
+        }
+        catch (Exception ex)
+        {
+            services.GetService<ILogger<LapisClientStartup>>()?.LogError(ex, "Lapis features couldn't start");
+        }
+    }
+
+    /// <summary>
+    /// Puts <see cref="BridgeEnvironmentProcessStarter"/> in front of the launcher's own starter (the
+    /// Interposer's on Windows), so bridge environment variables reach every game however it's started.
+    /// </summary>
+    private static void DecorateGameProcessStarter(IServiceCollection services)
+    {
+        var existing = services.LastOrDefault(d => d.ServiceType == typeof(IGameProcessStarter));
+
+        if (existing != null)
+            services.Remove(existing);
+
+        services.AddSingleton<IGameProcessStarter>(sp =>
+        {
+            IGameProcessStarter? inner = existing switch
+            {
+                null => null,
+                { ImplementationInstance: IGameProcessStarter instance } => instance,
+                { ImplementationFactory: { } factory } => (IGameProcessStarter)factory(sp),
+                { ImplementationType: { } type } => (IGameProcessStarter)ActivatorUtilities.CreateInstance(sp, type),
+                _ => null,
+            };
+
+            return new BridgeEnvironmentProcessStarter(inner, sp.GetRequiredService<BridgeRuntime>(), sp.GetRequiredService<ILogger<BridgeEnvironmentProcessStarter>>());
+        });
     }
 }

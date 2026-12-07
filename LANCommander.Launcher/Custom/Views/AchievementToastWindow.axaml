@@ -1,0 +1,57 @@
+<!-- An achievement unlock toast: borderless, topmost, never activated, and click-through on Windows,
+     so it can sit over a running game without taking focus or input. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LANCommander.Launcher.Custom.Views.AchievementToastWindow"
+        SystemDecorations="None"
+        Topmost="True"
+        ShowActivated="False"
+        ShowInTaskbar="False"
+        CanResize="False"
+        Focusable="False"
+        IsHitTestVisible="False"
+        SizeToContent="WidthAndHeight"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        WindowStartupLocation="Manual"
+        Opacity="0"
+        Title="Achievement unlocked">
+
+    <Window.Transitions>
+        <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.25" />
+        </Transitions>
+    </Window.Transitions>
+
+    <Border Width="340"
+            Padding="12"
+            CornerRadius="10"
+            Background="{DynamicResource SurfacePopoverBrush}"
+            BorderBrush="{DynamicResource HairlineBorderStrongBrush}"
+            BorderThickness="1"
+            IsHitTestVisible="False">
+        <Grid ColumnDefinitions="56,12,*">
+            <Border Width="56" Height="56" CornerRadius="6" ClipToBounds="True"
+                    Background="{DynamicResource SurfaceRaisedBrush}">
+                <Panel>
+                    <Image x:Name="IconImage" Stretch="UniformToFill" />
+                    <Icon x:Name="FallbackIcon" Type="Regular" Value="Trophy"
+                          Width="28" Height="28"
+                          Foreground="{DynamicResource AccentTextBrush}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Panel>
+            </Border>
+            <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="ACHIEVEMENT UNLOCKED" Classes="Kicker"
+                           Foreground="{DynamicResource AccentTextBrush}" />
+                <TextBlock x:Name="TitleText" FontWeight="SemiBold"
+                           FontSize="{DynamicResource FontSizeBody}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="DescriptionText" Opacity="0.7"
+                           FontSize="{DynamicResource FontSizeCaption}"
+                           TextWrapping="Wrap" MaxLines="2"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

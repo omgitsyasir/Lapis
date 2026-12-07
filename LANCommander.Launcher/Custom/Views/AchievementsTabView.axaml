@@ -1,0 +1,67 @@
+<!-- The game page's Achievements tab: overall progress, then every achievement, unlocked ones first.
+     Hidden achievements the player hasn't unlocked keep their name and description secret. -->
+<custom:AchievementsHost xmlns="https://github.com/avaloniaui"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                         xmlns:custom="using:LANCommander.Launcher.Custom.Views"
+                         xmlns:ach="using:LANCommander.Launcher.Custom.Achievements"
+                         x:Class="LANCommander.Launcher.Custom.Views.AchievementsTabView">
+
+    <StackPanel x:Name="RootPanel" x:DataType="ach:AchievementsViewModel" Spacing="18">
+
+        <TextBlock Text="{Binding EmptyText}" Opacity="0.6"
+                   IsVisible="{Binding !HasAchievements}" />
+
+        <!-- Progress -->
+        <Border Classes="Card" Padding="16" IsVisible="{Binding HasAchievements}">
+            <StackPanel Spacing="10">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Classes="Mono"
+                               Text="{Binding ProgressText}"
+                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="ACHIEVEMENT PROGRESS" Classes="Kicker" VerticalAlignment="Center" />
+                </DockPanel>
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" Height="8" MinHeight="8" CornerRadius="4" />
+            </StackPanel>
+        </Border>
+
+        <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding HasAchievements}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="ach:AchievementItemViewModel">
+                    <Border Classes="Card" Padding="12" Margin="0,0,0,8"
+                            Opacity="{Binding Unlocked, Converter={x:Static custom:AchievementConverters.RowOpacity}}">
+                        <Grid ColumnDefinitions="64,14,*,Auto">
+                            <Border Width="64" Height="64" CornerRadius="6" ClipToBounds="True"
+                                    Background="{DynamicResource SurfaceRaisedBrush}">
+                                <Panel>
+                                    <Icon Type="Regular" Width="26" Height="26"
+                                          Value="{Binding IsSecret, Converter={x:Static custom:AchievementConverters.PlaceholderIcon}}"
+                                          Foreground="{DynamicResource TextTertiaryBrush}"
+                                          IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}" />
+                                    <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                                </Panel>
+                            </Border>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
+                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"
+                                           FontStyle="{Binding IsSecret, Converter={x:Static custom:AchievementConverters.SecretFontStyle}}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSizeCaption}"
+                                           IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="12,0,0,0" Spacing="4">
+                                <Icon Type="Regular" Value="CheckCircle" Width="20" Height="20"
+                                      HorizontalAlignment="Right"
+                                      Foreground="{DynamicResource SuccessTextBrush}"
+                                      IsVisible="{Binding Unlocked}" />
+                                <TextBlock Text="{Binding UnlockedText}" Classes="Mono"
+                                           FontSize="{DynamicResource FontSizeCaption}" Opacity="0.6"
+                                           HorizontalAlignment="Right"
+                                           IsVisible="{Binding Unlocked}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</custom:AchievementsHost>

@@ -1,0 +1,73 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using LANCommander.SDK.Abstractions;
+using Microsoft.Extensions.Logging;
+
+namespace LANCommander.Launcher.Custom.Bridges;
+
+/// <summary>
+/// Wraps whichever <see cref="IGameProcessStarter"/> the launcher has (the Interposer's on Windows, none
+/// elsewhere) and sets the game's Bridge Profile environment variables on its start info first, so they
+/// reach the game whether the inner starter launches it or declines and the SDK does. This is how the
+/// profile's <c>LAPIS_*</c> variables get in without touching <c>GameClient.RunAsync</c>.
+/// </summary>
+public sealed class BridgeEnvironmentProcessStarter(
+    IGameProcessStarter? inner,
+    BridgeRuntime runtime,
+    ILogger<BridgeEnvironmentProcessStarter> logger) : IGameProcessStarter
+{
+    public Task<StartedGameProcess> StartAsync(GameProcessStartContext context, CancellationToken cancellationToken)
+    {
+        try
+        {
+            Apply(context);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Couldn't set the bridge environment for game {GameId}; starting it without", context.GameId);
+        }
+
+        return inner?.StartAsync(context, cancellationToken) ?? Task.FromResult<StartedGameProcess>(null!);
+    }
+
+    private void Apply(GameProcessStartContext context)
+    {
+        var environment = runtime.GetEnvironment(context.GameId);
+
+        if (environment.Count == 0)
+            return;
+
+        var startInfo = context.StartInfo;
+
+        // The shell can't pass an environment; only switch away from it for something CreateProcess/exec can run
+        if (startInfo.UseShellExecute)
+        {
+            if (!CanRunWithoutShell(startInfo.FileName))
+            {
+                logger.LogWarning("Game {GameId} starts {File} through the shell, which can't take environment variables; bridge variables not set",
+                    context.GameId, startInfo.FileName);
+                return;
+            }
+
+            startInfo.UseShellExecute = false;
+        }
+
+        foreach (var (name, value) in environment)
+            startInfo.Environment[name] = value;
+
+        logger.LogDebug("Set {Count} bridge environment variables for game {GameId}", environment.Count, context.GameId);
+    }
+
+    internal static bool CanRunWithoutShell(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+            return false;
+
+        if (!OperatingSystem.IsWindows())
+            return true;
+
+        return Path.GetExtension(fileName).ToLowerInvariant() is ".exe" or ".com" or ".bat" or ".cmd";
+    }
+}
