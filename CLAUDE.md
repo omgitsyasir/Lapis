@@ -47,7 +47,9 @@ Not yet separated: `Path.GetTempPath()/LANCommander` scratch folders, and the sp
 
 ## Bridge Profiles (game-to-launcher integrations)
 
-**Status: planned; no code yet.** This is the pattern every game-to-launcher integration must follow, so integrations stay data, not special cases.
+**Status: server side started (profile storage and delivery); no launcher bridges yet.** This is the pattern every game-to-launcher integration must follow, so integrations stay data, not special cases.
+
+Today: `BridgeProfileDocument` and `BridgeTransportMode` (`NamedPipe`, `UnixSocket`, `LocalHttp`, `FileWatch`) are in `LANCommander.Custom.Contracts/Bridges/`; the document also carries `transport`, `endpointName`, `fieldMappings` and `environmentVariables` beside the `bridges` list. The server stores profiles in `Lapis_BridgeProfiles` (`LANCommander.Server/Custom/Bridges/BridgeProfileService.cs`), edits the default one under Settings → Integrations → Steam, and serves `GET /api/Custom/BridgeProfile[?gameId=]` (a game's profile merged over the default). `IGameBridge` and per-bridge settings schemas don't exist yet; key format is checked only.
 
 A *Bridge* is how a running game and Lapis talk to each other: reading the game's state (rich presence, match results, achievements), driving it (launch arguments, config files, overlays), or moving its data (save locations beyond the manifest's save paths). A *Bridge Profile* is the per-game configuration that says which bridges a game uses and how.
 
@@ -62,6 +64,16 @@ Rules:
 5. **Lifecycle hooks come from the existing plugin events** (`GameBeforeLaunchEvent`, `GameAfterExitEvent`, install events in `LANCommander.SDK/Plugins/Events/`) and `IGameProcessStarter`; a bridge never patches `GameClient.RunAsync`. The Interposer is a transport a bridge may configure, not a separate integration path.
 6. **Bridges fail soft.** A throwing bridge is logged and disabled for that session; the game still launches.
 7. **Results flow back through versioned contracts** (rule 8 above), so a server without the receiving feature simply ignores them.
+
+## Lapis server (`LANCommander.Server/Custom/`)
+
+- Entry points: `CustomServices.AddCustomServer` (hooked in `Program.cs`), `LapisEndpoints.MapLapisEndpoints` (hooked in `Startup/Endpoints.cs`), `Lapis.props` (hooked at the end of the csproj; references `LANCommander.Custom.Contracts`).
+- Data: `Custom/Data/` (`LapisDbContext`, one derived context and migrations folder per engine, `Lapis_` tables, `__EFMigrationsHistory_Lapis`, FKs to upstream `Games`/`Users` through stub entities). Read `Custom/Data/README.md` before changing the model. Server settings Lapis adds live in `Lapis_Settings` (`LapisSettingsService`), not in upstream's `Settings`.
+- API: `/api/Custom/...`, routes and DTOs in `LANCommander.Custom.Contracts` (`LapisApi`). Every response has `X-Lapis-Api-Version`; launchers feature-detect with anonymous `GET /api/Custom/Capabilities` (stock servers answer 404).
+- Achievements: `Custom/Achievements/`. Schema import from Steam (`ISteamUserStats/GetSchemaForGame/v2`, game's `Steam` external id, key from Settings → Integrations → Steam) or a Goldberg `achievements.json` (upload, zip with images, or found in the game's latest archive). Icons are files under the default media storage location's `Lapis/Achievements/`, not upstream `Media` rows. Endpoints: `GET /api/Custom/Games/{id}/Achievements`, `POST .../Achievements/Unlock` (idempotent, earliest time wins), `GET /api/Custom/Achievements/{id}/Icon[?variant=gray]`.
+- UI: `Custom/UI/SteamIntegration.razor` (`/Settings/Integrations/Steam`, linked from `UI/Shared/MainMenu.razor`) and `Custom/UI/GameAchievements.razor` (`/Games/{id}/Achievements`, linked from `GameEditView.razor`'s section menu).
+- Tests: `LANCommander.Server.Tests/Custom/`.
+- The server build runs `npm run package` in `LANCommander.Server` and `LANCommander.Server.UI`; run `npm ci` in both on a fresh clone.
 
 ## Architecture
 

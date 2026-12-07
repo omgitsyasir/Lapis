@@ -1,0 +1,174 @@
+@page "/Games/{id:guid}/Achievements"
+@using LANCommander.Custom.Contracts
+@using LANCommander.Server.Custom.Data.Models
+@attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
+@inject AchievementService Achievements
+@inject SteamAchievementImporter SteamImporter
+@inject GoldbergAchievementImporter GoldbergImporter
+@inject NotificationService Notifications
+@inject ILogger<GameAchievements> Logger
+
+@* Lapis: a game's achievement schema, imported from Steam or a Goldberg achievements.json *@
+<GameEditView Id="Id" Title="Achievements" Context="game">
+    <TitleExtraTemplate>
+        <Button Primary Icon="IconType.SteamLogo" Loading="_importing == SteamAchievementImporter.Source" Disabled="_importing != null" OnClick="ImportFromSteamAsync">Import Achievements</Button>
+        <Button Icon="IconType.Archive" Loading="_importing == ArchiveImport" Disabled="_importing != null" OnClick="ImportFromArchiveAsync" title="Read steam_settings/achievements.json from the game's latest archive">From archive</Button>
+        @* A label styled as a button opens the hidden file picker, as upstream's avatar uploader does *@
+        <InputFile id="lapis-achievements-upload" OnChange="ImportUploadAsync" accept=".json,.zip" hidden disabled="@(_importing != null)" />
+        <label for="lapis-achievements-upload" class="rz-button rz-button-md rz-variant-outlined rz-base rz-shade-default lc-button" title="Upload a Goldberg achievements.json, or a zip of it with its images" aria-disabled="@(_importing != null ? "true" : null)">
+            <span class="rz-button-box">@(_importing == UploadImport ? "Uploading…" : "Upload achievements.json")</span>
+        </label>
+    </TitleExtraTemplate>
+    <ChildContent>
+        @if (_lastImport != null)
+        {
+            <Alert Success="_lastImport.Warnings.Count == 0" Warning="_lastImport.Warnings.Count > 0" Title="@($"{_lastImport.Source} import: {_lastImport.Summary}")" Closable OnClose="() => _lastImport = null">
+                @if (_lastImport.Warnings.Count > 0)
+                {
+                    <ul>
+                        @foreach (var warning in _lastImport.Warnings.Take(20))
+                        {
+                            <li>@warning</li>
+                        }
+                    </ul>
+                }
+                @if (_lastImport.NotInSource.Count > 0)
+                {
+                    <div>Not in the imported schema, kept: @string.Join(", ", _lastImport.NotInSource.Take(20))</div>
+                }
+            </Alert>
+        }
+
+        @if (_steamAppId == null && !_loading)
+        {
+            <Alert Info Title="No Steam id">
+                Add the game's Steam app id as an external id on the General page to import from Steam, or import a Goldberg achievements.json instead.
+            </Alert>
+        }
+
+        <Table TItem="AchievementRow" Items="_rows" Key="r => r.Achievement.Id" Small NoPaging EmptyText="No achievements yet" SettingsKey="lapis-game-achievements">
+            <Columns>
+                <TemplateColumn TItem="AchievementRow" Title="Icon" Width="88px">
+                    @if (context.Achievement.IconFileId != null)
+                    {
+                        <img src="@LapisApi.Routes.AchievementIcon(context.Achievement.Id)" alt="" width="32" height="32" loading="lazy" />
+                    }
+                    @if (context.Achievement.IconGrayFileId != null)
+                    {
+                        <img src="@(LapisApi.Routes.AchievementIcon(context.Achievement.Id) + "?variant=gray")" alt="" width="32" height="32" loading="lazy" />
+                    }
+                </TemplateColumn>
+                <TemplateColumn TItem="AchievementRow" Title="Name">
+                    <div>@context.Achievement.DisplayName</div>
+                    <Typography Secondary>@context.Achievement.Description</Typography>
+                </TemplateColumn>
+                <TemplateColumn TItem="AchievementRow" Title="API name"><code>@context.Achievement.ApiName</code></TemplateColumn>
+                <TemplateColumn TItem="AchievementRow" Title="Hidden" Width="80px">
+                    @if (context.Achievement.Hidden)
+                    {
+                        <Tag>Hidden</Tag>
+                    }
+                </TemplateColumn>
+                <TemplateColumn TItem="AchievementRow" Title="Unlocks" Width="80px">@context.Unlocks</TemplateColumn>
+                <TemplateColumn TItem="AchievementRow" Title="Source" Width="100px">@context.Achievement.Source</TemplateColumn>
+                <ActionsColumn TItem="AchievementRow">
+                    <Popconfirm OnConfirm="() => DeleteAsync(context)" Title="Delete this achievement and every user's unlock of it?" OkText="Delete" Danger>
+                        <Button Text Danger Icon="IconType.X" title="Delete" />
+                    </Popconfirm>
+                </ActionsColumn>
+            </Columns>
+        </Table>
+    </ChildContent>
+</GameEditView>
+
+@code {
+    const string ArchiveImport = "Archive";
+    const string UploadImport = "Upload";
+
+    [Parameter] public Guid Id { get; set; }
+
+    List<AchievementRow> _rows = [];
+    string? _steamAppId;
+    string? _importing;
+    bool _loading = true;
+    AchievementImportResult? _lastImport;
+
+    sealed record AchievementRow(GameAchievement Achievement, int Unlocks);
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    async Task LoadAsync()
+    {
+        _loading = true;
+
+        try
+        {
+            _rows = (await Achievements.GetSchemaAsync(Id)).Select(r => new AchievementRow(r.Achievement, r.Unlocks)).ToList();
+            _steamAppId = await SteamImporter.GetAppIdAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load the achievements of game {GameId}", Id);
+            Notifications.Error(ex, "Could not load the achievements");
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    Task ImportFromSteamAsync() => RunImportAsync(SteamAchievementImporter.Source, () => SteamImporter.ImportAsync(Id));
+
+    Task ImportFromArchiveAsync() => RunImportAsync(ArchiveImport, () => GoldbergImporter.ImportFromArchiveAsync(Id));
+
+    async Task ImportUploadAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+
+        await RunImportAsync(UploadImport, async () =>
+        {
+            await using var stream = file.OpenReadStream(GoldbergAchievementImporter.MaxUploadBytes);
+            return await GoldbergImporter.ImportUploadAsync(Id, file.Name, stream);
+        });
+    }
+
+    async Task RunImportAsync(string kind, Func<Task<AchievementImportResult>> import)
+    {
+        _importing = kind;
+        StateHasChanged();
+
+        try
+        {
+            _lastImport = await import();
+            Notifications.Success($"Achievements imported: {_lastImport.Summary}");
+            await LoadAsync();
+        }
+        catch (AchievementImportException ex)
+        {
+            Notifications.Warning(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Achievement import ({Kind}) failed for game {GameId}", kind, Id);
+            Notifications.Error(ex, "The achievements could not be imported");
+        }
+        finally
+        {
+            _importing = null;
+        }
+    }
+
+    async Task DeleteAsync(AchievementRow row)
+    {
+        try
+        {
+            await Achievements.DeleteAsync(row.Achievement.Id);
+            _rows.Remove(row);
+            Notifications.Success("Achievement deleted");
+        }
+        catch (Exception ex)
+        {
+            Notifications.Error(ex, "Could not delete the achievement");
+        }
+    }
+}

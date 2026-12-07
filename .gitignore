@@ -383,6 +383,8 @@ Data/
 !LANCommander.Server.UI.Fixtures/Data/
 !LANCommander.Server.Plugins/Data/
 !LANCommander.Server/Plugins/Data/
+# CUSTOM: Lapis data model and migrations
+!LANCommander.Server/Custom/Data/
 
 # Visual test output — screenshots & diffs are CI artifacts, not committed.
 # Baselines/ is committed; everything else is transient.

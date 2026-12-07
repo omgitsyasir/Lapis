@@ -1,0 +1,6 @@
+<Project>
+  <!-- Lapis server additions, imported at the end of LANCommander.Server.csproj. -->
+  <ItemGroup>
+    <ProjectReference Include="..\LANCommander.Custom.Contracts\LANCommander.Custom.Contracts.csproj" />
+  </ItemGroup>
+</Project>

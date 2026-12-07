@@ -22,6 +22,7 @@ builder.AddHangfire();
 builder.AddOpenApi();
 builder.AddServerProcessStatusMonitor();
 builder.AddLANCommanderServices();
+LANCommander.Server.Custom.CustomServices.AddCustomServer(builder); // CUSTOM: Lapis services
 builder.AddMigrations();
 builder.AddDatabase(args);
 

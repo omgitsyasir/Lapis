@@ -50,6 +50,7 @@ public static class Endpoints
             endpoints.MapPluginEndpoints();
             endpoints.MapPluginPackageEndpoints();
             endpoints.MapLauncherPluginEndpoints();
+            LANCommander.Server.Custom.LapisEndpoints.MapLapisEndpoints(endpoints); // CUSTOM: Lapis API (/api/Custom)
             endpoints.MapControllers();
             endpoints.MapFallbackToPage("/_Host");
         });

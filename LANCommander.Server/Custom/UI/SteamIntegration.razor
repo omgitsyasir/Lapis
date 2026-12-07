@@ -1,0 +1,194 @@
+@page "/Settings/Integrations/Steam"
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
+@inject LapisSettingsService LapisSettings
+@inject BridgeProfileService BridgeProfiles
+@inject NotificationService Notifications
+@inject ILogger<SteamIntegration> Logger
+
+@* Lapis: Steam Web API key (achievement import) and the default Bridge Profile every game starts from *@
+<PageHeader Title="Steam">
+    <Extra>
+        <Button Primary Loading="_saving" Disabled="_model == null" OnClick="SaveAsync">Save</Button>
+    </Extra>
+</PageHeader>
+
+<PageContent Loading="_model == null && _loadError == null">
+    @if (_loadError != null)
+    {
+        <Alert Danger Title="Lapis settings are unavailable">@_loadError</Alert>
+    }
+    else if (_model != null)
+    {
+        <Typography Secondary>
+            Lapis imports a game's achievements from Steam using its Steam external id. The import needs a Steam Web API key.
+            <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">Click here</a> to get your key.
+        </Typography>
+
+        <Form Model="_model" OnSubmit="SaveAsync">
+            <FormItem Label="Web API Key">
+                <PasswordInput @bind-Value="_model.SteamWebApiKey" />
+            </FormItem>
+
+            <Divider />
+
+            <Typography Secondary>
+                The default bridge profile: how a running game and the Lapis launcher talk. A game's own profile is merged over it.
+                <code>{gameId}</code>, <code>{userId}</code> and <code>{pid}</code> are filled in by the launcher.
+            </Typography>
+
+            @if (_errors.Count > 0)
+            {
+                <Alert Danger Title="The bridge profile wasn't saved">
+                    <ul>
+                        @foreach (var error in _errors)
+                        {
+                            <li>@error</li>
+                        }
+                    </ul>
+                </Alert>
+            }
+
+            <FormItem Label="Transport">
+                <EnumSelect TEnum="BridgeTransportMode" @bind-Value="_model.Transport" />
+            </FormItem>
+
+            <FormItem Label="Endpoint" Help="Pipe name, socket path, loopback port or URL, or watched file path">
+                <TextInput @bind-Value="_model.EndpointName" />
+            </FormItem>
+
+            <FormItem Label="Launch environment variables" Help="One NAME=value per line, set on the game process">
+                <TextArea @bind-Value="_model.EnvironmentVariables" Rows="5" />
+            </FormItem>
+
+            <FormItem Label="Payload field mappings" Help="One lapis.field=payload.path per line, e.g. achievement.apiName=$.id">
+                <TextArea @bind-Value="_model.FieldMappings" Rows="5" />
+            </FormItem>
+
+            <FormItem Label="Bridges" Help='JSON array of { "bridge": "key", "settings": { ... } }'>
+                <TextArea @bind-Value="_model.Bridges" Rows="6" />
+            </FormItem>
+        </Form>
+    }
+</PageContent>
+
+@code {
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    SteamSettingsModel? _model;
+    string? _loadError;
+    bool _saving;
+    List<string> _errors = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var profile = await BridgeProfiles.GetDefaultAsync();
+
+            _model = new SteamSettingsModel
+            {
+                SteamWebApiKey = await LapisSettings.GetAsync(LapisSettingsService.SteamWebApiKey),
+                Transport = profile.Transport,
+                EndpointName = profile.EndpointName,
+                EnvironmentVariables = string.Join('\n', profile.EnvironmentVariables.Select(p => $"{p.Key}={p.Value}")),
+                FieldMappings = string.Join('\n', profile.FieldMappings.Select(p => $"{p.Key}={p.Value}")),
+                Bridges = JsonSerializer.Serialize(profile.Bridges, Json),
+            };
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load the Lapis Steam settings");
+            _loadError = ex.Message;
+        }
+    }
+
+    async Task SaveAsync()
+    {
+        if (_model == null)
+            return;
+
+        _saving = true;
+        _errors = [];
+
+        try
+        {
+            var document = new BridgeProfileDocument
+            {
+                GameId = null,
+                Transport = _model.Transport,
+                EndpointName = _model.EndpointName,
+                EnvironmentVariables = ParsePairs(_model.EnvironmentVariables, "environment variable"),
+                FieldMappings = ParsePairs(_model.FieldMappings, "field mapping"),
+                Bridges = ParseBridges(_model.Bridges),
+            };
+
+            if (_errors.Count > 0)
+                return;
+
+            await BridgeProfiles.SaveAsync(document);
+            await LapisSettings.SetAsync(LapisSettingsService.SteamWebApiKey, _model.SteamWebApiKey);
+
+            Notifications.Success("Settings saved!");
+        }
+        catch (BridgeProfileValidationException ex)
+        {
+            _errors = ex.Errors.ToList();
+        }
+        catch (Exception ex)
+        {
+            Notifications.Error(ex, "The settings could not be saved");
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    Dictionary<string, string> ParsePairs(string? text, string what)
+    {
+        var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var line in (text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var separator = line.IndexOf('=');
+
+            if (separator <= 0)
+            {
+                _errors.Add($"The {what} '{line}' needs the form name=value.");
+                continue;
+            }
+
+            pairs[line[..separator].Trim()] = line[(separator + 1)..].Trim();
+        }
+
+        return pairs;
+    }
+
+    List<BridgeProfileEntry> ParseBridges(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return [];
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<BridgeProfileEntry>>(text, Json) ?? [];
+        }
+        catch (JsonException ex)
+        {
+            _errors.Add($"Bridges isn't a valid JSON array: {ex.Message}");
+            return [];
+        }
+    }
+
+    sealed class SteamSettingsModel
+    {
+        public string? SteamWebApiKey { get; set; }
+        public BridgeTransportMode Transport { get; set; }
+        public string? EndpointName { get; set; }
+        public string? EnvironmentVariables { get; set; }
+        public string? FieldMappings { get; set; }
+        public string? Bridges { get; set; }
+    }
+}
