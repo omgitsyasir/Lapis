@@ -96,6 +96,8 @@
                     </TemplateColumn>
                 </Columns>
             </Table>
+
+            <LANCommander.Server.Custom.UI.SteamLookupMedia @ref="_lapisSteamMedia" Manifest="_fetchedManifest" /> @* CUSTOM: Lapis Steam media rows *@
         }
 
         <Flex Gap="Gap.Small" Justify="Justify.End" Style="margin-top: 12px">
@@ -121,6 +123,8 @@
 
         public RenderFragment Value { get; } = value;
     }
+
+    LANCommander.Server.Custom.UI.SteamLookupMedia? _lapisSteamMedia; // CUSTOM: Lapis Steam media rows
 
     [Parameter] public Guid GameId { get; set; }
     [Parameter] public EventCallback<Guid> OnImported { get; set; }
@@ -409,6 +413,8 @@
                 await context.InitializeMetadataUpdateAsync(manifest);
                 await context.ImportQueueAsync();
             }
+
+            if (_lapisSteamMedia != null) await _lapisSteamMedia.ImportAsync(manifest.Id, UpdateStatusAsync); // CUSTOM: Lapis Steam media
 
             await OnImported.InvokeAsync(manifest.Id);
 

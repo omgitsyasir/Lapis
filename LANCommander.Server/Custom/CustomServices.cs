@@ -4,6 +4,7 @@ using LANCommander.Server.Custom.Data;
 using LANCommander.Server.Custom.Settings;
 using LANCommander.Server.Custom.Steam;
 using LANCommander.Server.Custom.Updates;
+using LANCommander.Server.Plugins;
 using LANCommander.Server.Services.Abstractions;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -37,9 +38,19 @@ public static class CustomServices
         services.AddScoped<SteamAchievementImporter>();
         services.AddScoped<GoldbergAchievementImporter>();
         services.AddScoped<GoldbergSteamSettingsExporter>();
+        services.AddScoped<AchievementIconUploader>();
 
         // Steam store artwork and metadata
+        services.AddScoped<SteamStoreClient>();
+        services.AddSingleton<SteamTrailerRemuxer>();
         services.AddScoped<SteamStoreImporter>();
+
+        // Steam in the game lookup and the media search, through upstream's plugin extension points
+        services.AddScoped<IMetadataProviderExtension, SteamMetadataProvider>();
+        services.AddScoped<IMediaGrabberExtension, SteamMediaGrabber>();
+
+        // Linked Steam trailers stream from Steam instead of the server's storage
+        services.AddTransient<IStartupFilter, SteamLinkedMediaRedirect>();
 
         // The Web API key is in the query string, so the client logs nothing
         services.AddHttpClient(SteamAchievementImporter.HttpClientName, client =>

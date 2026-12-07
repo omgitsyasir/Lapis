@@ -13,15 +13,50 @@ using ZiggyCreatures.Caching.Fusion;
 
 namespace LANCommander.Server.Custom.Steam;
 
+/// <summary>How store trailers are added to a game's media.</summary>
+public enum SteamTrailerMode
+{
+    None,
+
+    /// <summary>
+    /// A Video media record pointing at Steam's file, with nothing stored on the server: its stream and
+    /// download URLs redirect to Steam (<see cref="SteamLinkedMediaRedirect"/>).
+    /// </summary>
+    Link,
+
+    /// <summary>Downloaded into the server's media storage like an uploaded video (can be hundreds of MB).</summary>
+    Download,
+}
+
 /// <summary>What to fetch from the Steam store.</summary>
 public sealed class SteamStoreImportOptions
 {
-    /// <summary>Cover (<c>library_600x900_2x</c>, else <c>library_600x900</c>), background (<c>library_hero</c>) and logo.</summary>
-    public bool Artwork { get; set; } = true;
+    /// <summary>Cover, background and logo together (the Lapis tab's single checkbox).</summary>
+    public bool Artwork
+    {
+        get => Cover && Background && Logo;
+        set => Cover = Background = Logo = value;
+    }
+
+    /// <summary><c>library_600x900_2x</c>, else <c>library_600x900</c>.</summary>
+    public bool Cover { get; set; } = true;
+
+    /// <summary><c>library_hero</c>.</summary>
+    public bool Background { get; set; } = true;
+
+    /// <summary><c>logo.png</c>.</summary>
+    public bool Logo { get; set; } = true;
+
+    /// <summary><c>header.jpg</c>, else <c>capsule_616x353</c>, as the Grid image.</summary>
+    public bool Grid { get; set; }
 
     public bool Screenshots { get; set; } = true;
 
     public int MaxScreenshots { get; set; } = 10;
+
+    public SteamTrailerMode Trailers { get; set; } = SteamTrailerMode.None;
+
+    public int MaxTrailers { get; set; } = 3;
 
     /// <summary>Fill description, release date, developers, publishers and genres where the game has none.</summary>
     public bool FillEmptyMetadata { get; set; } = true;
@@ -40,7 +75,7 @@ public sealed class SteamStoreImportResult
 }
 
 /// <summary>
-/// Fetches a game's official Steam store artwork from the Steam CDN into its media (upstream's
+/// Fetches a game's official Steam store artwork (and, if asked, trailers) from the Steam CDN into its media (upstream's
 /// <c>Media</c>, the same library the Media section edits), and fills empty metadata from
 /// <c>store.steampowered.com/api/appdetails</c>. Uses the game's <c>Steam</c> external id; needs no key.
 /// </summary>
@@ -49,17 +84,16 @@ public sealed partial class SteamStoreImporter(
     IDbContextFactory<DatabaseContext> databaseContextFactory,
     MediaService mediaService,
     SteamAchievementImporter steamIds,
+    SteamStoreClient store,
+    SteamTrailerRemuxer remuxer,
+    MediaToolService mediaTools,
     IFusionCache cache,
     ILogger<SteamStoreImporter> logger)
 {
     public const int MaxImageBytes = 25 * 1024 * 1024;
 
-    /// <summary>Where Steam serves an app's store assets, newest layout first.</summary>
-    static readonly string[] CdnRoots =
-    [
-        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{0}/",
-        "https://cdn.akamai.steamstatic.com/steam/apps/{0}/",
-    ];
+    /// <summary>Downloaded trailers larger than this are skipped.</summary>
+    public const long MaxVideoBytes = 2L * 1024 * 1024 * 1024;
 
     /// <exception cref="AchievementImportException">The game has no Steam id.</exception>
     public async Task<SteamStoreImportResult> ImportAsync(Guid gameId, SteamStoreImportOptions options, CancellationToken cancellationToken = default)
@@ -67,16 +101,22 @@ public sealed partial class SteamStoreImporter(
         var appId = await steamIds.GetAppIdAsync(gameId, cancellationToken)
             ?? throw new AchievementImportException("The game has no Steam external id. Add its Steam app id on the General page.");
 
+        return await ImportAsync(gameId, appId, options, cancellationToken);
+    }
+
+    /// <summary>Imports from the given Steam app, whether or not the game has it as an external id (the metadata lookup).</summary>
+    public async Task<SteamStoreImportResult> ImportAsync(Guid gameId, string appId, SteamStoreImportOptions options, CancellationToken cancellationToken = default)
+    {
         var client = httpClientFactory.CreateClient(SteamAchievementImporter.HttpClientName);
         var result = new SteamStoreImportResult();
 
         AppDetails? details = null;
 
-        if (options.Screenshots || options.FillEmptyMetadata)
+        if (options.Screenshots || options.FillEmptyMetadata || options.Trailers != SteamTrailerMode.None)
         {
             try
             {
-                details = await GetAppDetailsAsync(client, appId, cancellationToken);
+                details = await store.GetAppDetailsAsync(appId, cancellationToken);
 
                 if (details == null)
                     result.Warnings.Add($"The Steam store has no details for app {appId}.");
@@ -92,15 +132,25 @@ public sealed partial class SteamStoreImporter(
                 .GetAsync(m => m.GameId == gameId))
             .ToList();
 
-        if (options.Artwork)
+        foreach (var (type, wanted) in new[] { (MediaType.Cover, options.Cover), (MediaType.Background, options.Background), (MediaType.Logo, options.Logo), (MediaType.Grid, options.Grid) })
         {
-            await SaveSingleAsync(client, gameId, appId, MediaType.Cover, "Cover", ["library_600x900_2x.jpg", "library_600x900.jpg"], existing, result, cancellationToken);
-            await SaveSingleAsync(client, gameId, appId, MediaType.Background, "Hero", ["library_hero.jpg"], existing, result, cancellationToken);
-            await SaveSingleAsync(client, gameId, appId, MediaType.Logo, "Logo", ["logo.png"], existing, result, cancellationToken);
+            if (wanted)
+            {
+                var (label, files) = SteamStoreClient.LibraryAssets[type];
+                await SaveSingleAsync(client, gameId, appId, type, label, files, existing, result, cancellationToken);
+            }
         }
 
         if (options.Screenshots && details?.Screenshots is { Count: > 0 } screenshots)
             await SaveScreenshotsAsync(client, gameId, screenshots, Math.Clamp(options.MaxScreenshots, 0, 50), existing, result, cancellationToken);
+
+        if (options.Trailers != SteamTrailerMode.None)
+        {
+            if (details?.Movies is { Count: > 0 } movies)
+                await SaveTrailersAsync(client, gameId, movies, options.Trailers, Math.Clamp(options.MaxTrailers, 0, 20), existing, result, cancellationToken);
+            else if (details != null)
+                result.Warnings.Add("The Steam store lists no trailers for this app.");
+        }
 
         if (options.FillEmptyMetadata && details != null)
             await FillMetadataAsync(gameId, details, result, cancellationToken);
@@ -115,14 +165,14 @@ public sealed partial class SteamStoreImporter(
     async Task SaveSingleAsync(HttpClient client, Guid gameId, string appId, MediaType type, string label, string[] fileNames,
         List<Media> existing, SteamStoreImportResult result, CancellationToken cancellationToken)
     {
-        foreach (var url in fileNames.SelectMany(file => CdnRoots.Select(root => string.Format(CultureInfo.InvariantCulture, root, appId) + file)))
+        foreach (var url in SteamStoreClient.LibraryAssetUrls(appId, fileNames))
         {
             var image = await DownloadAsync(client, url, cancellationToken);
 
             if (image == null)
                 continue;
 
-            // Cover, background and logo are one of each, as the Media section treats them: replace it
+            // Cover, background, logo and grid are one of each, as the Media section treats them: replace it
             var current = existing.FirstOrDefault(m => m.Type == type);
 
             using var stream = new MemoryStream(image.Value.Bytes);
@@ -173,6 +223,107 @@ public sealed partial class SteamStoreImporter(
 
         if (saved > 0)
             result.Saved.Add($"{saved} screenshot{(saved == 1 ? "" : "s")}");
+    }
+
+    /// <summary>
+    /// Adds the store's trailers, highlighted ones first: linked (a record whose stream redirects to Steam) or
+    /// downloaded. A trailer already added from the same URL is skipped.
+    /// </summary>
+    async Task SaveTrailersAsync(HttpClient client, Guid gameId, List<AppMovie> movies, SteamTrailerMode mode, int max,
+        List<Media> existing, SteamStoreImportResult result, CancellationToken cancellationToken)
+    {
+        var known = existing.Where(m => m.SourceUrl != null).Select(m => StripQuery(m.SourceUrl!)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var sortOrder = existing.Where(m => m.Type is MediaType.Screenshot or MediaType.Video).Select(m => m.SortOrder).DefaultIfEmpty(-1).Max() + 1;
+        var saved = 0;
+
+        foreach (var movie in movies.OrderByDescending(m => m.Highlight).Take(max))
+        {
+            var variants = SteamStoreClient.GetTrailerVariants(movie).ToList();
+
+            var trailer = variants.FirstOrDefault();
+
+            if (trailer == null)
+            {
+                result.Warnings.Add($"Trailer \"{movie.Name}\" has no playable stream.");
+                continue;
+            }
+
+            if (variants.Any(v => known.Contains(StripQuery(v.Url))))
+                continue;
+
+            if (trailer.Url.Length > 2048)
+            {
+                result.Warnings.Add($"Trailer \"{trailer.Name}\": its URL is too long to store.");
+                continue;
+            }
+
+            try
+            {
+                var media = await NewMediaAsync(gameId, MediaType.Video, trailer.Url, trailer.MimeType, sortOrder);
+                media.Name = trailer.Name is { Length: > 64 } name ? name[..64] : trailer.Name;
+
+                if (mode == SteamTrailerMode.Link)
+                {
+                    media.FileId = Guid.NewGuid();
+                    existing.Add(await mediaService.AddAsync(media));
+                }
+                else if (SteamTrailerRemuxer.IsHls(trailer.Url))
+                {
+                    // Steam serves trailers as HLS only: remux the best variant into one MP4
+                    if (await SteamTrailerRemuxer.FindFfmpegAsync(mediaTools) is not { } ffmpeg)
+                    {
+                        result.Warnings.Add($"Trailer \"{trailer.Name}\" is a stream; install ffmpeg (Settings, Media tools) to download it, or link it instead.");
+                        continue;
+                    }
+
+                    var temp = Path.Combine(Path.GetTempPath(), $"lapis-trailer-{Guid.NewGuid():N}.mp4");
+
+                    try
+                    {
+                        await remuxer.RemuxToFileAsync(ffmpeg, trailer.Url, temp, cancellationToken);
+
+                        if (new FileInfo(temp).Length > MaxVideoBytes)
+                        {
+                            result.Warnings.Add($"Trailer \"{trailer.Name}\" is larger than 2 GB; skipped.");
+                            continue;
+                        }
+
+                        media.MimeType = "video/mp4";
+
+                        await using var file = File.OpenRead(temp);
+                        existing.Add(await mediaService.WriteToFileAsync(media, file));
+                    }
+                    finally
+                    {
+                        try { File.Delete(temp); } catch (IOException) { }
+                    }
+                }
+                else
+                {
+                    using var response = await client.GetAsync(trailer.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+                    if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxVideoBytes)
+                    {
+                        result.Warnings.Add($"Could not download trailer \"{trailer.Name}\" ({(int)response.StatusCode}).");
+                        continue;
+                    }
+
+                    await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                    existing.Add(await mediaService.WriteToFileAsync(media, stream));
+                }
+
+                known.Add(StripQuery(trailer.Url));
+                sortOrder++;
+                saved++;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                result.Warnings.Add($"Could not add trailer \"{trailer.Name}\": {ex.Message}");
+            }
+        }
+
+        if (saved > 0)
+            result.Saved.Add($"{saved} trailer{(saved == 1 ? "" : "s")} ({(mode == SteamTrailerMode.Link ? "linked" : "downloaded")})");
     }
 
     async Task<Media> NewMediaAsync(Guid gameId, MediaType type, string url, string mimeType, int sortOrder)
@@ -295,15 +446,6 @@ public sealed partial class SteamStoreImporter(
         }
     }
 
-    static async Task<AppDetails?> GetAppDetailsAsync(HttpClient client, string appId, CancellationToken cancellationToken)
-    {
-        using var response = await client.GetAsync($"https://store.steampowered.com/api/appdetails?appids={appId}&l=english", cancellationToken);
-
-        response.EnsureSuccessStatusCode();
-
-        return ParseAppDetails(await response.Content.ReadAsByteArrayAsync(cancellationToken), appId);
-    }
-
     /// <summary>The <c>data</c> of an appdetails response, or null if Steam reports no success.</summary>
     internal static AppDetails? ParseAppDetails(byte[] json, string appId)
     {
@@ -370,6 +512,27 @@ public sealed partial class SteamStoreImporter(
 
     internal sealed class AppDetails
     {
+        [System.Text.Json.Serialization.JsonPropertyName("type")]
+        public string? Type { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public string? Name { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("steam_appid")]
+        public long SteamAppId { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("header_image")]
+        public string? HeaderImage { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("platforms")]
+        public AppPlatforms? Platforms { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("categories")]
+        public List<AppCategory>? Categories { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("movies")]
+        public List<AppMovie>? Movies { get; set; }
+
         [System.Text.Json.Serialization.JsonPropertyName("short_description")]
         public string? ShortDescription { get; set; }
 
@@ -402,6 +565,55 @@ public sealed partial class SteamStoreImporter(
     {
         [System.Text.Json.Serialization.JsonPropertyName("description")]
         public string? Description { get; set; }
+    }
+
+    internal sealed class AppPlatforms
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("windows")]
+        public bool Windows { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("mac")]
+        public bool Mac { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("linux")]
+        public bool Linux { get; set; }
+    }
+
+    internal sealed class AppCategory
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public int Id { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("description")]
+        public string? Description { get; set; }
+    }
+
+    /// <summary>
+    /// A store trailer. Older entries carry <c>mp4</c>/<c>webm</c> files (<c>480</c> and <c>max</c>); newer ones
+    /// only adaptive streams (<c>hls_h264</c>, <c>dash_h264</c>, <c>dash_av1</c>).
+    /// </summary>
+    internal sealed class AppMovie
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public long Id { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("name")]
+        public string? Name { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("thumbnail")]
+        public string? Thumbnail { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("mp4")]
+        public Dictionary<string, string>? Mp4 { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("webm")]
+        public Dictionary<string, string>? Webm { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("hls_h264")]
+        public string? HlsH264 { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("highlight")]
+        public bool Highlight { get; set; }
     }
 
     internal sealed class AppScreenshot

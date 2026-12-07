@@ -4,6 +4,7 @@ using LANCommander.Custom.Contracts.Achievements;
 using LANCommander.Custom.Contracts.Bridges;
 using LANCommander.Server.Custom.Achievements;
 using LANCommander.Server.Custom.Bridges;
+using LANCommander.Server.Custom.Steam;
 using LANCommander.Server.Data;
 using LANCommander.Server.Data.Models;
 using LANCommander.Server.Services;
@@ -41,7 +42,38 @@ public static class LapisEndpoints
         group.MapGet("/Achievements/{id:guid}/Icon", GetAchievementIconAsync);
         group.MapGet("/Games/{id:guid}/Achievements/SteamSettings.zip", GetSteamSettingsAsync).RequireAuthorization(RoleService.AdministratorRoleName);
 
+        // Called by the server itself when the media search downloads a Steam trailer; signed, loopback only
+        group.MapGet(SteamTrailerRemuxer.RemuxRoute, RemuxSteamTrailerAsync).AllowAnonymous().ExcludeFromDescription();
+
         return routes;
+    }
+
+    internal static async Task RemuxSteamTrailerAsync(
+        HttpContext context,
+        string? src,
+        string? sig,
+        [FromServices] SteamTrailerRemuxer remuxer,
+        [FromServices] MediaToolService tools,
+        CancellationToken cancellationToken)
+    {
+        var remote = context.Connection.RemoteIpAddress;
+
+        if (remote == null || !System.Net.IPAddress.IsLoopback(remote) || !SteamTrailerRemuxer.Verify(src, sig)
+            || !SteamStoreClient.IsSteamHost(src) || !SteamTrailerRemuxer.IsHls(src!))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        if (await SteamTrailerRemuxer.FindFfmpegAsync(tools) is not { } ffmpeg)
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await context.Response.WriteAsync("ffmpeg is not installed (Settings, Media tools).", cancellationToken);
+            return;
+        }
+
+        context.Response.ContentType = "video/mp4";
+        await remuxer.RemuxToStreamAsync(ffmpeg, src!, context.Response.Body, cancellationToken);
     }
 
     internal static IResult GetCapabilities() => TypedResults.Ok(new LapisCapabilities

@@ -18,7 +18,8 @@
             <ChildContent>
                 <Typography Secondary>
                     Downloads the official Steam CDN artwork into the game's media: the cover (library_600x900_2x, else library_600x900),
-                    the hero as background, the logo, and store screenshots. A cover, background or logo already present is replaced.
+                    the hero as background, the logo, the header as grid, and store screenshots. A cover, background, logo or grid already present is replaced.
+                    Trailers can be linked (streamed from Steam by the web UI and the launcher, nothing stored) or downloaded.
                 </Typography>
 
                 @if (_steamAppId == null)
@@ -28,8 +29,13 @@
 
                 <div>
                     <Checkbox @bind-Value="_storeOptions.Artwork">Cover, hero and logo</Checkbox>
+                    <Checkbox @bind-Value="_storeOptions.Grid">Grid (header)</Checkbox>
                     <Checkbox @bind-Value="_storeOptions.Screenshots">Screenshots</Checkbox>
                     <Checkbox @bind-Value="_storeOptions.FillEmptyMetadata">Fill empty description, release date, developers, publishers and genres</Checkbox>
+                </div>
+                <div style="margin-top: 8px; display: flex; gap: 8px; align-items: center">
+                    <span>Trailers</span>
+                    <EnumSelect TEnum="SteamTrailerMode" @bind-Value="_storeOptions.Trailers" Style="min-width: 160px" />
                 </div>
 
                 @if (_storeResult != null)
