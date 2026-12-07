@@ -5,6 +5,7 @@
 @inject AchievementService Achievements
 @inject SteamAchievementImporter SteamImporter
 @inject GoldbergAchievementImporter GoldbergImporter
+@inject AchievementIconUploader IconUploader
 @inject NotificationService Notifications
 @inject ILogger<GameAchievements> Logger
 
@@ -19,6 +20,7 @@
         <label for="lapis-achievements-upload" class="rz-button rz-button-md rz-variant-outlined rz-base rz-shade-default lc-button" title="Upload a Goldberg achievements.json, or a zip of it with its images" aria-disabled="@(_importing != null ? "true" : null)">
             <span class="rz-button-box">@(_importing == UploadImport ? "Uploading…" : "Upload achievements.json")</span>
         </label>
+        <Button Icon="IconType.Image" Disabled="_importing != null || _rows.Count == 0" OnClick="() => _iconModalOpen = !_iconModalOpen" title="Add icon images to the achievements already listed">Upload Icon Assets</Button>
     </TitleExtraTemplate>
     <ChildContent>
         @if (_lastImport != null)
@@ -38,6 +40,27 @@
                     <div>Not in the imported schema, kept: @string.Join(", ", _lastImport.NotInSource.Take(20))</div>
                 }
             </Alert>
+        }
+
+        @if (_iconModalOpen)
+        {
+        <Alert Info Title="Upload Icon Assets" Closable OnClose="() => _iconModalOpen = false">
+            <Typography>
+                Upload a <code>.zip</code> of icons (Goldberg's <code>achievement_images/</code> folder, or images at its top level),
+                or pick several <code>.jpg</code>/<code>.png</code> files at once. Each file is matched by name, ignoring case and extension, to:
+            </Typography>
+            <ul>
+                <li>the file name Steam or <code>achievements.json</code> gave the icon (e.g. its hash), or</li>
+                <li><code>{ApiName}</code> for the unlocked icon and <code>{ApiName}_gray</code> for the locked one.</li>
+            </ul>
+            <Typography Secondary>Matching icons replace the stored ones. Images that match nothing are listed afterwards. Up to 2 MB per image.</Typography>
+            <div style="margin-top: 16px">
+                <InputFile id="lapis-achievement-icons-upload" OnChange="UploadIconsAsync" accept=".zip,.png,.jpg,.jpeg,.gif,.webp" multiple hidden disabled="@(_importing != null)" />
+                <label for="lapis-achievement-icons-upload" class="rz-button rz-button-md rz-variant-filled rz-primary rz-shade-default lc-button" aria-disabled="@(_importing != null ? "true" : null)">
+                    <span class="rz-button-box">@(_importing == IconUpload ? "Uploading…" : "Choose files…")</span>
+                </label>
+            </div>
+        </Alert>
         }
 
         @if (_steamAppId == null && !_loading)
@@ -85,6 +108,8 @@
 @code {
     const string ArchiveImport = "Archive";
     const string UploadImport = "Upload";
+    const string IconUpload = "Icons";
+    const int MaxIconFiles = 1000;
 
     [Parameter] public Guid Id { get; set; }
 
@@ -93,6 +118,7 @@
     string? _importing;
     bool _loading = true;
     AchievementImportResult? _lastImport;
+    bool _iconModalOpen;
 
     sealed record AchievementRow(GameAchievement Achievement, int Unlocks);
 
@@ -133,6 +159,45 @@
         });
     }
 
+    async Task UploadIconsAsync(InputFileChangeEventArgs e)
+    {
+        IReadOnlyList<IBrowserFile> picked;
+
+        try
+        {
+            picked = e.GetMultipleFiles(MaxIconFiles);
+        }
+        catch (InvalidOperationException)
+        {
+            Notifications.Warning($"Pick at most {MaxIconFiles} files, or upload a zip.");
+            return;
+        }
+
+        await RunImportAsync(IconUpload, async () =>
+        {
+            var files = new List<UploadedIconFile>(picked.Count);
+
+            foreach (var file in picked)
+            {
+                var max = file.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                    ? GoldbergAchievementImporter.MaxUploadBytes
+                    : AchievementIconStore.MaxIconBytes;
+
+                if (file.Size > max)
+                    throw new AchievementImportException($"{file.Name} is too large ({file.Size / 1024 / 1024.0:0.#} MB).");
+
+                await using var stream = file.OpenReadStream(max);
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer);
+                files.Add(new UploadedIconFile(file.Name, buffer.ToArray()));
+            }
+
+            return await IconUploader.UploadAsync(Id, files);
+        });
+
+        _iconModalOpen = false;
+    }
+
     async Task RunImportAsync(string kind, Func<Task<AchievementImportResult>> import)
     {
         _importing = kind;
@@ -141,7 +206,7 @@
         try
         {
             _lastImport = await import();
-            Notifications.Success($"Achievements imported: {_lastImport.Summary}");
+            Notifications.Success(kind == IconUpload ? $"Icons uploaded: {_lastImport.Summary}" : $"Achievements imported: {_lastImport.Summary}");
             await LoadAsync();
         }
         catch (AchievementImportException ex)
