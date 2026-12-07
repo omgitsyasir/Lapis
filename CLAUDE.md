@@ -2,7 +2,7 @@
 
 **Lapis** is our own game platform, built on a fork of `LANCommander/LANCommander` (`upstream`); `origin` is `omgitsyasir/LANCommander`. We own both halves, the server (`LANCommander.Server*`) and the launcher (`LANCommander.Launcher*`), and change either as the product needs. Custom work lives on `feat/custom-client`, and `main` is the PR base.
 
-"Lapis" is the user-facing name only. C# namespaces, project and `.csproj` names, assembly names and the `lancommander://` scheme stay `LANCommander.*` so upstream fixes still cherry-pick and merge cleanly.
+"Lapis" is the user-facing name only. C# namespaces, project and `.csproj` names and assembly names stay `LANCommander.*` so upstream fixes still cherry-pick and merge cleanly.
 
 ## Build
 
@@ -40,9 +40,10 @@ Lapis must run beside a stock LANCommander launcher on the same machine without 
 - `LapisBrand.cs`: product name, window title, tray tooltip, AppUserModelId, Linux desktop id, single-instance mutex and pipe names, data folder name, icon URI.
 - `LapisPaths.cs`: pins `AppPaths` to `%LocalAppData%\Lapis` (Windows), `$XDG_DATA_HOME/Lapis` i.e. `~/.local/share/Lapis` (Linux, SteamOS), `~/Library/Application Support/Lapis` (macOS). Called at the top of `Program.Main` (after the packaging-worker and update-handover early exits). Settings, `LANCommander.db`, media, caches, logs, script drafts and plugins all resolve under it. `LANCOMMANDER_DATA_DIR` and the headless `--DataDirectory` argument still override it. Bundled binaries (`Data\Libraries\`) stay beside the executable.
 - `Lapis.props`: window/exe icon (`Custom/Assets/lapis.ico`, multi-size, generated from `lapis.png`), `AssemblyTitle`/`Product`, and `Custom/Assets/**` as Avalonia resources. Imported at the end of `LANCommander.Launcher.csproj`.
+- `LapisProtocol.cs` + `LapisBrand.ProtocolScheme`: Lapis registers `lapis://` links (`lapis://game/{id}`, `/play`, `/join`, same paths and query as stock) with the OS, in `HKCU\Software\Classes\lapis` and `lapis-url-handler.desktop`. Stock keeps `lancommander://`. A `lancommander://` link handed to Lapis directly (command line, second instance) still opens. The server never builds these links, so it needs no change. Tests: `LANCommander.Launcher.Tests/Custom/LapisProtocolTests.cs`.
 - `Theme/LapisStyles.axaml`: every `Window`'s icon and the tray menu styles (the Win32 tray menu window is named after the tooltip, `AvaloniaTrayPopupRoot_Lapis`). Included from `Theme/AppStyles.axaml`.
 
-Not yet separated: the `lancommander://` protocol handler (Lapis and stock both register it, last one to start wins), `Path.GetTempPath()/LANCommander` scratch folders, and the splash/login/update `Assets/logo.svg` wordmark. The self-updater installs whatever launcher build the connected server offers.
+Not yet separated: `Path.GetTempPath()/LANCommander` scratch folders, and the splash/login/update `Assets/logo.svg` wordmark. The self-updater installs whatever launcher build the connected server offers.
 
 ## Bridge Profiles (game-to-launcher integrations)
 

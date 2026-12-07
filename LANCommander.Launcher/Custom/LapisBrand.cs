@@ -25,8 +25,20 @@ public static class LapisBrand
     /// <summary>The Linux desktop file id the taskbar progress is reported against.</summary>
     public const string DesktopFileId = "lapis";
 
-    /// <summary>Name for the lancommander:// handler in the registry and the Linux desktop entry.</summary>
+    /// <summary>Name for the link handler in the registry and the Linux desktop entry.</summary>
     public const string ProtocolHandlerName = "Lapis";
+
+    /// <summary>
+    /// The link scheme Lapis registers with the OS (<c>lapis://game/{id}/play</c>). Stock LANCommander keeps
+    /// <c>lancommander://</c>, so each launcher opens its own links.
+    /// </summary>
+    public const string ProtocolScheme = "lapis";
+
+    /// <summary>Stock's scheme: not registered by Lapis, but still opened when handed to it directly.</summary>
+    public const string LegacyProtocolScheme = "lancommander";
+
+    /// <summary>The Linux link-handler entry; stock writes lancommander-url-handler.desktop.</summary>
+    public const string LinuxUrlHandlerDesktopFile = "lapis-url-handler.desktop";
 
     // Stock LANCommander uses "lancommander-launcher"; sharing them would let either launcher swallow
     // the other's start and surface the wrong window

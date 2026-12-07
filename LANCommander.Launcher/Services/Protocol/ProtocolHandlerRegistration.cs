@@ -21,7 +21,7 @@ namespace LANCommander.Launcher.Services.Protocol;
 /// </summary>
 public static class ProtocolHandlerRegistration
 {
-    public const string LinuxDesktopFileName = "lancommander-url-handler.desktop";
+    public const string LinuxDesktopFileName = LANCommander.Launcher.Custom.LapisBrand.LinuxUrlHandlerDesktopFile; // CUSTOM: apart from stock
 
     private const string MimeType = $"x-scheme-handler/{ProtocolRequest.Scheme}";
 
@@ -130,7 +130,7 @@ public static class ProtocolHandlerRegistration
         "[Desktop Entry]\n" +
         "Type=Application\n" +
         $"Name={LANCommander.Launcher.Custom.LapisBrand.ProtocolHandlerName}\n" + // CUSTOM: Lapis
-        "Comment=Opens lancommander:// links\n" +
+        $"Comment=Opens {ProtocolRequest.Scheme}:// links\n" + // CUSTOM: Lapis scheme
         $"Exec={exec} %u\n" +
         "Icon=lancommander\n" +
         "Terminal=false\n" +

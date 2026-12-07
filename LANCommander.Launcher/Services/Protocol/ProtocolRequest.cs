@@ -35,13 +35,14 @@ public sealed partial record ProtocolRequest(
     Guid? ActionId,
     IReadOnlyDictionary<string, string> Parameters)
 {
-    public const string Scheme = "lancommander";
+    public const string Scheme = LANCommander.Launcher.Custom.LapisBrand.ProtocolScheme; // CUSTOM: lapis://, apart from stock
 
     private const string ActionParameter = "action";
 
     /// <summary>Whether <paramref name="value"/> is meant for this handler, whether or not it is well formed.</summary>
     public static bool IsProtocolUrl(string? value) =>
-        value != null && value.StartsWith($"{Scheme}:", StringComparison.OrdinalIgnoreCase);
+        value != null && (value.StartsWith($"{Scheme}:", StringComparison.OrdinalIgnoreCase)
+            || LANCommander.Launcher.Custom.LapisProtocol.IsLegacyUrl(value)); // CUSTOM: still open lancommander:// links handed to Lapis
 
     public static bool TryParse(string? value, out ProtocolRequest? request, out string? error)
     {
@@ -50,7 +51,7 @@ public sealed partial record ProtocolRequest(
 
         if (!IsProtocolUrl(value) || !Uri.TryCreate(value, UriKind.Absolute, out var uri))
         {
-            error = "The link isn't a valid LANCommander link.";
+            error = $"The link isn't a valid {LANCommander.Launcher.Custom.LapisBrand.Name} link."; // CUSTOM: Lapis
             return false;
         }
 
