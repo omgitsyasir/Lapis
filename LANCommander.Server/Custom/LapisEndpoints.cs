@@ -34,10 +34,12 @@ public static class LapisEndpoints
 
         group.MapGet("/BridgeProfile", GetBridgeProfileAsync);
         group.MapPut("/BridgeProfile", PutBridgeProfileAsync).RequireAuthorization(RoleService.AdministratorRoleName);
+        group.MapDelete("/BridgeProfile", DeleteBridgeProfileAsync).RequireAuthorization(RoleService.AdministratorRoleName);
 
         group.MapGet("/Games/{id:guid}/Achievements", GetAchievementsAsync);
         group.MapPost("/Games/{id:guid}/Achievements/Unlock", UnlockAchievementsAsync);
         group.MapGet("/Achievements/{id:guid}/Icon", GetAchievementIconAsync);
+        group.MapGet("/Games/{id:guid}/Achievements/SteamSettings.zip", GetSteamSettingsAsync).RequireAuthorization(RoleService.AdministratorRoleName);
 
         return routes;
     }
@@ -61,11 +63,20 @@ public static class LapisEndpoints
         return TypedResults.Ok(await profiles.GetEffectiveAsync(gameId, cancellationToken));
     }
 
+    /// <summary>Saves the default profile, or with <c>?gameId=</c> (which wins over the body's) a game's override.</summary>
     internal static async Task<IResult> PutBridgeProfileAsync(
+        Guid? gameId,
         [FromBody] BridgeProfileDocument document,
         [FromServices] BridgeProfileService profiles,
+        [FromServices] IDbContextFactory<DatabaseContext> databaseContextFactory,
         CancellationToken cancellationToken)
     {
+        if (gameId != null)
+            document.GameId = gameId;
+
+        if (document.GameId is { } id && !await GameExistsAsync(id, databaseContextFactory, cancellationToken))
+            return TypedResults.NotFound();
+
         try
         {
             await profiles.SaveAsync(document, cancellationToken);
@@ -74,6 +85,37 @@ public static class LapisEndpoints
         catch (BridgeProfileValidationException ex)
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["profile"] = ex.Errors.ToArray() });
+        }
+    }
+
+    /// <summary>Removes a game's override (<c>?gameId=</c> is required; the default can't be deleted).</summary>
+    internal static async Task<IResult> DeleteBridgeProfileAsync(
+        Guid? gameId,
+        [FromServices] BridgeProfileService profiles,
+        CancellationToken cancellationToken)
+    {
+        if (gameId is not { } id)
+            return TypedResults.BadRequest("Name the game with ?gameId=; the default profile can't be deleted.");
+
+        return await profiles.DeleteForGameAsync(id, cancellationToken) ? TypedResults.NoContent() : TypedResults.NotFound();
+    }
+
+    internal static async Task<IResult> GetSteamSettingsAsync(
+        Guid id,
+        [FromServices] GoldbergSteamSettingsExporter exporter,
+        [FromServices] IDbContextFactory<DatabaseContext> databaseContextFactory,
+        CancellationToken cancellationToken)
+    {
+        if (!await GameExistsAsync(id, databaseContextFactory, cancellationToken))
+            return TypedResults.NotFound();
+
+        try
+        {
+            return TypedResults.File(await exporter.ExportAsync(id, cancellationToken), "application/zip", "steam_settings.zip");
+        }
+        catch (AchievementImportException ex)
+        {
+            return TypedResults.Problem(ex.Message, statusCode: StatusCodes.Status409Conflict);
         }
     }
 
@@ -134,6 +176,13 @@ public static class LapisEndpoints
             : TypedResults.NotFound();
     }
 
+    static async Task<bool> GameExistsAsync(Guid gameId, IDbContextFactory<DatabaseContext> databaseContextFactory, CancellationToken cancellationToken)
+    {
+        await using var context = await databaseContextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await context.Set<Game>().AnyAsync(g => g.Id == gameId, cancellationToken);
+    }
+
     /// <summary>The game exists and, for anyone but an administrator, is published.</summary>
     static async Task<bool> CanSeeGameAsync(
         Guid gameId,
@@ -142,9 +191,7 @@ public static class LapisEndpoints
         IDbContextFactory<DatabaseContext> databaseContextFactory,
         CancellationToken cancellationToken)
     {
-        await using var context = await databaseContextFactory.CreateDbContextAsync(cancellationToken);
-
-        if (!await context.Set<Game>().AnyAsync(g => g.Id == gameId, cancellationToken))
+        if (!await GameExistsAsync(gameId, databaseContextFactory, cancellationToken))
             return false;
 
         if (principal.IsInRole(RoleService.AdministratorRoleName))

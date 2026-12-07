@@ -1,6 +1,4 @@
 @page "/Settings/Integrations/Steam"
-@using System.Text.Json
-@using System.Text.Json.Nodes
 @attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
 @inject LapisSettingsService LapisSettings
 @inject BridgeProfileService BridgeProfiles
@@ -74,8 +72,6 @@
 </PageContent>
 
 @code {
-    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-
     SteamSettingsModel? _model;
     string? _loadError;
     bool _saving;
@@ -92,9 +88,9 @@
                 SteamWebApiKey = await LapisSettings.GetAsync(LapisSettingsService.SteamWebApiKey),
                 Transport = profile.Transport,
                 EndpointName = profile.EndpointName,
-                EnvironmentVariables = string.Join('\n', profile.EnvironmentVariables.Select(p => $"{p.Key}={p.Value}")),
-                FieldMappings = string.Join('\n', profile.FieldMappings.Select(p => $"{p.Key}={p.Value}")),
-                Bridges = JsonSerializer.Serialize(profile.Bridges, Json),
+                EnvironmentVariables = BridgeProfileText.FormatPairs(profile.EnvironmentVariables),
+                FieldMappings = BridgeProfileText.FormatPairs(profile.FieldMappings),
+                Bridges = BridgeProfileText.FormatBridges(profile.Bridges),
             };
         }
         catch (Exception ex)
@@ -119,9 +115,9 @@
                 GameId = null,
                 Transport = _model.Transport,
                 EndpointName = _model.EndpointName,
-                EnvironmentVariables = ParsePairs(_model.EnvironmentVariables, "environment variable"),
-                FieldMappings = ParsePairs(_model.FieldMappings, "field mapping"),
-                Bridges = ParseBridges(_model.Bridges),
+                EnvironmentVariables = BridgeProfileText.ParsePairs(_model.EnvironmentVariables, "environment variable", _errors),
+                FieldMappings = BridgeProfileText.ParsePairs(_model.FieldMappings, "field mapping", _errors),
+                Bridges = BridgeProfileText.ParseBridges(_model.Bridges, _errors),
             };
 
             if (_errors.Count > 0)
@@ -143,42 +139,6 @@
         finally
         {
             _saving = false;
-        }
-    }
-
-    Dictionary<string, string> ParsePairs(string? text, string what)
-    {
-        var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        foreach (var line in (text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var separator = line.IndexOf('=');
-
-            if (separator <= 0)
-            {
-                _errors.Add($"The {what} '{line}' needs the form name=value.");
-                continue;
-            }
-
-            pairs[line[..separator].Trim()] = line[(separator + 1)..].Trim();
-        }
-
-        return pairs;
-    }
-
-    List<BridgeProfileEntry> ParseBridges(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return [];
-
-        try
-        {
-            return JsonSerializer.Deserialize<List<BridgeProfileEntry>>(text, Json) ?? [];
-        }
-        catch (JsonException ex)
-        {
-            _errors.Add($"Bridges isn't a valid JSON array: {ex.Message}");
-            return [];
         }
     }
 

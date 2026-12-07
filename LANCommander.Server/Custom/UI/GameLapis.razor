@@ -1,0 +1,271 @@
+@page "/Games/{id:guid}/Lapis"
+@using LANCommander.Server.Custom.Steam
+@attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
+@inject SteamStoreImporter StoreImporter
+@inject SteamAchievementImporter SteamIds
+@inject BridgeProfileService BridgeProfiles
+@inject AlertService Alerts
+@inject NotificationService Notifications
+@inject ILogger<GameLapis> Logger
+
+@* Lapis: per-game Steam store import and bridge profile override *@
+<GameEditView Id="Id" Title="Lapis" Context="game" OnLoaded="_ => LoadAsync()">
+    <ChildContent>
+        <Card Title="Steam store" Subtitle="@(_steamAppId != null ? $"App {_steamAppId}" : "No Steam id")">
+            <Extra>
+                <Button Primary Icon="IconType.SteamLogo" Loading="_fetching" Disabled="_steamAppId == null" OnClick="FetchAsync">Fetch Steam Artwork &amp; Metadata</Button>
+            </Extra>
+            <ChildContent>
+                <Typography Secondary>
+                    Downloads the official Steam CDN artwork into the game's media: the cover (library_600x900_2x, else library_600x900),
+                    the hero as background, the logo, and store screenshots. A cover, background or logo already present is replaced.
+                </Typography>
+
+                @if (_steamAppId == null)
+                {
+                    <Alert Info Title="No Steam id">Add the game's Steam app id as an external id on the General page.</Alert>
+                }
+
+                <div>
+                    <Checkbox @bind-Value="_storeOptions.Artwork">Cover, hero and logo</Checkbox>
+                    <Checkbox @bind-Value="_storeOptions.Screenshots">Screenshots</Checkbox>
+                    <Checkbox @bind-Value="_storeOptions.FillEmptyMetadata">Fill empty description, release date, developers, publishers and genres</Checkbox>
+                </div>
+
+                @if (_storeResult != null)
+                {
+                    <Alert Success="_storeResult.Warnings.Count == 0" Warning="_storeResult.Warnings.Count > 0" Title="@_storeResult.Summary" Closable OnClose="() => _storeResult = null">
+                        @if (_storeResult.Warnings.Count > 0)
+                        {
+                            <ul>
+                                @foreach (var warning in _storeResult.Warnings)
+                                {
+                                    <li>@warning</li>
+                                }
+                            </ul>
+                        }
+                    </Alert>
+                }
+            </ChildContent>
+        </Card>
+
+        <Card Title="Bridge override" Subtitle="@(_hasOverride ? "This game has its own profile" : "Using the server default")">
+            <Extra>
+                @if (_hasOverride)
+                {
+                    <Button Danger Text Disabled="_savingBridge" OnClick="RemoveOverrideAsync">Use the default</Button>
+                }
+                <Button Primary Loading="_savingBridge" Disabled="_bridge == null" OnClick="SaveOverrideAsync">Save override</Button>
+            </Extra>
+            <ChildContent>
+                @if (_bridgeError != null)
+                {
+                    <Alert Danger Title="The bridge profile is unavailable">@_bridgeError</Alert>
+                }
+                else if (_bridge != null)
+                {
+                    <Typography Secondary>
+                        Merged over the default profile (Settings, Integrations, Steam): the transport and a non-empty endpoint replace the default's,
+                        and the lines below add to or replace the default's variables, mappings and bridges by name.
+                        The launcher gets the result from <code>GET /api/Custom/BridgeProfile?gameId=@Id</code>; this form saves what
+                        <code>PUT /api/Custom/BridgeProfile?gameId=@Id</code> does.
+                    </Typography>
+
+                    @if (_bridgeErrors.Count > 0)
+                    {
+                        <Alert Danger Title="The override wasn't saved">
+                            <ul>
+                                @foreach (var error in _bridgeErrors)
+                                {
+                                    <li>@error</li>
+                                }
+                            </ul>
+                        </Alert>
+                    }
+
+                    <Form Model="_bridge" OnSubmit="SaveOverrideAsync">
+                        <FormItem Label="Transport">
+                            <EnumSelect TEnum="BridgeTransportMode" @bind-Value="_bridge.Transport" />
+                        </FormItem>
+
+                        <FormItem Label="Endpoint" Help="Empty keeps the default's endpoint">
+                            <TextInput @bind-Value="_bridge.EndpointName" Placeholder="@_default?.EndpointName" />
+                        </FormItem>
+
+                        <FormItem Label="Launch environment variables" Help="NAME=value per line; added to the default's, replacing any of the same name">
+                            <TextArea @bind-Value="_bridge.EnvironmentVariables" Rows="4" />
+                        </FormItem>
+
+                        <FormItem Label="Payload field mappings" Help="lapis.field=payload.path per line, e.g. achievement.apiName=$.id">
+                            <TextArea @bind-Value="_bridge.FieldMappings" Rows="4" />
+                        </FormItem>
+
+                        <FormItem Label="Bridges" Help='JSON array of { "bridge": "key", "settings": { ... } }; replaces default entries with the same key'>
+                            <TextArea @bind-Value="_bridge.Bridges" Rows="5" />
+                        </FormItem>
+                    </Form>
+
+                    @if (_effective != null)
+                    {
+                        <Collapse>
+                            <Panel Header="Effective profile (what the launcher gets)">
+                                <pre>@_effective</pre>
+                            </Panel>
+                        </Collapse>
+                    }
+                }
+            </ChildContent>
+        </Card>
+    </ChildContent>
+</GameEditView>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    string? _steamAppId;
+    bool _fetching;
+    SteamStoreImportOptions _storeOptions = new();
+    SteamStoreImportResult? _storeResult;
+
+    BridgeOverrideModel? _bridge;
+    BridgeProfileDocument? _default;
+    bool _hasOverride;
+    bool _savingBridge;
+    string? _bridgeError;
+    string? _effective;
+    List<string> _bridgeErrors = [];
+
+    async Task LoadAsync()
+    {
+        try
+        {
+            _steamAppId = await SteamIds.GetAppIdAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not read the Steam id of game {GameId}", Id);
+        }
+
+        await LoadBridgeAsync();
+        StateHasChanged();
+    }
+
+    async Task LoadBridgeAsync()
+    {
+        try
+        {
+            _default = await BridgeProfiles.GetDefaultAsync();
+            var own = await BridgeProfiles.GetForGameAsync(Id);
+
+            _hasOverride = own != null;
+            _bridge = new BridgeOverrideModel
+            {
+                Transport = own?.Transport ?? _default.Transport,
+                EndpointName = own?.EndpointName,
+                EnvironmentVariables = own != null ? BridgeProfileText.FormatPairs(own.EnvironmentVariables) : "",
+                FieldMappings = own != null ? BridgeProfileText.FormatPairs(own.FieldMappings) : "",
+                Bridges = own is { Bridges.Count: > 0 } ? BridgeProfileText.FormatBridges(own.Bridges) : "",
+            };
+
+            _effective = BridgeProfileText.FormatDocument(await BridgeProfiles.GetEffectiveAsync(Id));
+            _bridgeError = null;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load the bridge profile of game {GameId}", Id);
+            _bridgeError = ex.Message;
+        }
+    }
+
+    async Task FetchAsync()
+    {
+        _fetching = true;
+
+        try
+        {
+            _storeResult = await StoreImporter.ImportAsync(Id, _storeOptions);
+            Notifications.Success("Steam store import finished", _storeResult.Summary);
+        }
+        catch (AchievementImportException ex)
+        {
+            Notifications.Warning(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Steam store import failed for game {GameId}", Id);
+            Notifications.Error(ex, "Could not fetch from the Steam store");
+        }
+        finally
+        {
+            _fetching = false;
+        }
+    }
+
+    async Task SaveOverrideAsync()
+    {
+        if (_bridge == null)
+            return;
+
+        _savingBridge = true;
+        _bridgeErrors = [];
+
+        try
+        {
+            var document = new BridgeProfileDocument
+            {
+                GameId = Id,
+                Transport = _bridge.Transport,
+                EndpointName = _bridge.EndpointName,
+                EnvironmentVariables = BridgeProfileText.ParsePairs(_bridge.EnvironmentVariables, "environment variable", _bridgeErrors),
+                FieldMappings = BridgeProfileText.ParsePairs(_bridge.FieldMappings, "field mapping", _bridgeErrors),
+                Bridges = BridgeProfileText.ParseBridges(_bridge.Bridges, _bridgeErrors),
+            };
+
+            if (_bridgeErrors.Count > 0)
+                return;
+
+            await BridgeProfiles.SaveAsync(document);
+            await LoadBridgeAsync();
+
+            Notifications.Success("Bridge override saved");
+        }
+        catch (BridgeProfileValidationException ex)
+        {
+            _bridgeErrors = ex.Errors.ToList();
+        }
+        catch (Exception ex)
+        {
+            Notifications.Error(ex, "The bridge override could not be saved");
+        }
+        finally
+        {
+            _savingBridge = false;
+        }
+    }
+
+    async Task RemoveOverrideAsync()
+    {
+        if (!await Alerts.ConfirmAsync("The game will use the server's default bridge profile.", "Remove the bridge override?", "Remove", danger: true))
+            return;
+
+        try
+        {
+            await BridgeProfiles.DeleteForGameAsync(Id);
+            await LoadBridgeAsync();
+            Notifications.Success("The game uses the default bridge profile again");
+        }
+        catch (Exception ex)
+        {
+            Notifications.Error(ex, "The bridge override could not be removed");
+        }
+    }
+
+    sealed class BridgeOverrideModel
+    {
+        public BridgeTransportMode Transport { get; set; }
+        public string? EndpointName { get; set; }
+        public string? EnvironmentVariables { get; set; }
+        public string? FieldMappings { get; set; }
+        public string? Bridges { get; set; }
+    }
+}

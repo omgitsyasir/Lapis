@@ -84,6 +84,22 @@ public sealed partial class BridgeProfileService(LapisDatabase database)
         await context.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>Removes a game's own profile, so it gets the default again. False if it had none.</summary>
+    public async Task<bool> DeleteForGameAsync(Guid gameId, CancellationToken cancellationToken = default)
+    {
+        await using var context = await database.CreateAsync(cancellationToken);
+
+        var stored = await context.BridgeProfiles.Where(p => p.GameId == gameId).ToListAsync(cancellationToken);
+
+        if (stored.Count == 0)
+            return false;
+
+        context.BridgeProfiles.RemoveRange(stored);
+        await context.SaveChangesAsync(cancellationToken);
+
+        return true;
+    }
+
     /// <summary>Why <paramref name="document"/> can't be saved; empty when it can.</summary>
     public static IReadOnlyList<string> Validate(BridgeProfileDocument document)
     {

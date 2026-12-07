@@ -2,6 +2,7 @@ using LANCommander.Server.Custom.Achievements;
 using LANCommander.Server.Custom.Bridges;
 using LANCommander.Server.Custom.Data;
 using LANCommander.Server.Custom.Settings;
+using LANCommander.Server.Custom.Steam;
 
 namespace LANCommander.Server.Custom;
 
@@ -28,6 +29,10 @@ public static class CustomServices
         services.AddScoped<AchievementService>();
         services.AddScoped<SteamAchievementImporter>();
         services.AddScoped<GoldbergAchievementImporter>();
+        services.AddScoped<GoldbergSteamSettingsExporter>();
+
+        // Steam store artwork and metadata
+        services.AddScoped<SteamStoreImporter>();
 
         // The Web API key is in the query string, so the client logs nothing
         services.AddHttpClient(SteamAchievementImporter.HttpClientName, client =>
