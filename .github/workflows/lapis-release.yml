@@ -1,0 +1,196 @@
+# Lapis release: the linux/amd64 server image on GHCR and the self-contained launcher archives on
+# the GitHub Release. Runs for v* tags whose commit is on main, or by hand for such a tag; never for
+# branch pushes.
+#
+# Builds go through upstream's own reusable workflows (LANCommander.Server.yml, LANCommander.Launcher.yml),
+# so packaging workers, the Interposer and libvlc are handled exactly as upstream ships them. They are
+# built with the LANCommander base version from Directory.Build.props, not the Lapis tag: assemblies
+# keep the base version for X-API-Version compatibility and the updater (see Lapis.Version.props).
+# The upstream-named launcher zips are attached too, because the server's updater looks for those names.
+
+name: Lapis Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag on main (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: lapis-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      base_version: ${{ steps.version.outputs.base_version }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Check the tag is on main
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          case "$TAG" in v*) ;; *) echo "::error::$TAG is not a v* tag"; exit 1 ;; esac
+          git rev-parse -q --verify "refs/tags/$TAG^{commit}" >/dev/null || { echo "::error::Tag $TAG does not exist"; exit 1; }
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "refs/tags/$TAG^{commit}" origin/main \
+            || { echo "::error::$TAG is not on main; Lapis releases only ship from main"; exit 1; }
+
+      - name: Versions
+        id: version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          BASE=$(grep -oP '<Version>\K[^<]+' Directory.Build.props | head -1)
+          LAPIS=$(grep -oP '<LapisVersion>\K[^<]+' Lapis.Version.props | head -1)
+          [ "v$LAPIS" = "$TAG" ] || echo "::warning::Tag $TAG differs from LapisVersion $LAPIS in Lapis.Version.props"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "base_version=$BASE" >> "$GITHUB_OUTPUT"
+          if [[ "$TAG" == *-* ]]; then echo "is_prerelease=true" >> "$GITHUB_OUTPUT"; else echo "is_prerelease=false" >> "$GITHUB_OUTPUT"; fi
+          echo "Lapis $TAG, based on LANCommander $BASE"
+
+  server_linux_x64:
+    needs: prep
+    uses: ./.github/workflows/LANCommander.Server.yml
+    secrets: inherit
+    with:
+      build_dotnet_version: '10.0.x'
+      version_semver: ${{ needs.prep.outputs.base_version }}
+      version_tag: ${{ needs.prep.outputs.base_version }}
+      build_runtime: linux-x64
+      build_arch: x64
+      build_platform: Linux
+      build_configuration: Release
+
+  launcher_win_x64:
+    needs: prep
+    uses: ./.github/workflows/LANCommander.Launcher.yml
+    secrets: inherit
+    with:
+      build_dotnet_version: '10.0.x'
+      version_semver: ${{ needs.prep.outputs.base_version }}
+      version_tag: ${{ needs.prep.outputs.base_version }}
+      build_runtime: win-x64
+      build_arch: x64
+      build_platform: Windows
+      build_configuration: Release
+
+  launcher_linux_x64:
+    needs: prep
+    uses: ./.github/workflows/LANCommander.Launcher.yml
+    secrets: inherit
+    with:
+      build_dotnet_version: '10.0.x'
+      version_semver: ${{ needs.prep.outputs.base_version }}
+      version_tag: ${{ needs.prep.outputs.base_version }}
+      build_runtime: linux-x64
+      build_arch: x64
+      build_platform: Linux
+      build_configuration: Release
+
+  docker:
+    needs: [prep, server_linux_x64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prep.outputs.tag }}
+
+      - name: Download the Linux x64 server
+        uses: actions/download-artifact@v4
+        with:
+          name: LANCommander.Server-Linux-x64-v${{ needs.prep.outputs.base_version }}.zip
+          path: server-artifact
+
+      - name: Stage for the Dockerfile
+        run: |
+          set -euo pipefail
+          mkdir -p LANCommander.Server/published-amd64
+          unzip -q server-artifact/*.zip -d LANCommander.Server/published-amd64
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/omgitsyasir/lapis-server
+          tags: |
+            type=raw,value=${{ needs.prep.outputs.tag }}
+            type=raw,value=latest,enable=${{ needs.prep.outputs.is_prerelease == 'false' }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./LANCommander.Server
+          file: ./LANCommander.Server/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  release:
+    needs: [prep, launcher_win_x64, launcher_linux_x64]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prep.outputs.tag }}
+      BASE: ${{ needs.prep.outputs.base_version }}
+    steps:
+      - name: Download launcher builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: LANCommander.Launcher-*-x64-v${{ needs.prep.outputs.base_version }}.zip
+          path: artifacts
+          merge-multiple: true
+
+      - name: Package Lapis archives
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp "artifacts/LANCommander.Launcher-Windows-x64-v$BASE.zip" out/Lapis-win-x64.zip
+
+          # tar keeps the executable bits a zip from the build loses
+          mkdir -p linux/Lapis
+          unzip -q "artifacts/LANCommander.Launcher-Linux-x64-v$BASE.zip" -d linux/Lapis
+          # ELF binaries and libraries by magic number (LANCommander.Launcher has a dot in its name), and scripts
+          find linux/Lapis -type f -name '*.sh' -exec chmod +x {} +
+          find linux/Lapis -type f -exec sh -c 'for f; do [ "$(head -c 4 "$f" | od -An -c | tr -d " ")" = "177ELF" ] && chmod +x "$f"; done; true' _ {} +
+          tar -C linux -czf out/Lapis-linux-x64.tar.gz Lapis
+
+          # The names the server's updater matches
+          cp artifacts/LANCommander.Launcher-*-x64-v"$BASE".zip out/
+          ls -la out
+
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            flags=(--verify-tag --title "Lapis $TAG" --generate-notes)
+            [ "${{ needs.prep.outputs.is_prerelease }}" = "true" ] && flags+=(--prerelease)
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          fi
+          gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber

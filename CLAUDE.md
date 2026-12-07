@@ -43,6 +43,8 @@ Assemblies keep the LANCommander base `Version` from `Directory.Build.props`: `X
 
 Updates: `Custom/Updates/LapisGitHubService.cs` replaces `IGitHubService` so update checks, release notes and online launcher artifacts come from `omgitsyasir/Lapis`. Releases are tagged `v{LapisVersion}` and keep upstream's asset names (which carry the base version). The running base version's tag maps to this build's Lapis release, and a newer Lapis release reads as just above the running base. GitHub errors mean "no update". The launcher's self-updater still compares base versions in file names, so a Lapis release on an unchanged base doesn't prompt launchers to update.
 
+Releases: `.github/workflows/lapis-release.yml` runs for `v*` tags on `main` (or by hand for one). It calls upstream's `LANCommander.Server.yml`/`LANCommander.Launcher.yml` with the base version, pushes `ghcr.io/omgitsyasir/lapis-server:{tag}` (+`latest` for non-prereleases, linux/amd64), and attaches `Lapis-win-x64.zip`, `Lapis-linux-x64.tar.gz` and the upstream-named launcher zips the updater looks for. Locally: `pwsh Scripts/build-lapis.ps1` (`-SkipDocker`, `-SkipLauncher`) writes the same to `artifacts/lapis/`.
+
 ## Lapis identity and side-by-side install
 
 Lapis must run beside a stock LANCommander launcher on the same machine without sharing state. All of it is in the launcher's `Custom/`:
