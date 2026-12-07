@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -10,6 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 using LANCommander.Custom.Contracts;
 using LANCommander.Custom.Contracts.Bridges;
 using LANCommander.Launcher.Custom.Bridges;
+using LANCommander.Launcher.Custom.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LANCommander.Launcher.Custom.Integrations;
@@ -27,6 +29,16 @@ public sealed partial class IntegrationsSettingsViewModel : ObservableObject, ID
     private readonly LapisCapabilityService _capabilities;
     private readonly BridgeProfileStore _profiles;
     private readonly BridgeConnectionTester _tester;
+    private readonly DiagnosticsBundle? _diagnostics;
+
+    /// <summary>
+    /// Asks where to save the diagnostics bundle (set by the view, which has the window's file picker):
+    /// a writable stream and a name to show, or <c>null</c> when the player cancels.
+    /// </summary>
+    public Func<string, Task<(Stream Stream, string Name)?>>? PickDiagnosticsTarget { get; set; }
+
+    [ObservableProperty]
+    private string _diagnosticsResult = "";
 
     [ObservableProperty]
     private string _serverStatus = "";
@@ -82,6 +94,7 @@ public sealed partial class IntegrationsSettingsViewModel : ObservableObject, ID
         _capabilities = services.GetRequiredService<LapisCapabilityService>();
         _profiles = services.GetRequiredService<BridgeProfileStore>();
         _tester = services.GetRequiredService<BridgeConnectionTester>();
+        _diagnostics = services.GetService<DiagnosticsBundle>();
 
         BridgeHelp = string.Join("\n", services.GetServices<IGameBridge>().Select(b => $"{b.Key}: {b.Description}"));
 
@@ -153,6 +166,48 @@ public sealed partial class IntegrationsSettingsViewModel : ObservableObject, ID
         {
             TestSucceeded = false;
             TestResult = "The test failed: " + ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Zips recent logs, the cached Bridge Profile, the capability handshake and redacted settings.</summary>
+    [RelayCommand]
+    private async Task ExportDiagnosticsAsync()
+    {
+        if (_diagnostics == null)
+            return;
+
+        IsBusy = true;
+        DiagnosticsResult = "Exporting...";
+
+        try
+        {
+            if (PickDiagnosticsTarget == null)
+            {
+                var path = await _diagnostics.WriteToDirectoryAsync(DiagnosticsBundle.DefaultDirectory);
+                DiagnosticsResult = $"Saved to {path}";
+                return;
+            }
+
+            var target = await PickDiagnosticsTarget(DiagnosticsBundle.SuggestedFileName(DateTime.Now));
+
+            if (target is not { } picked)
+            {
+                DiagnosticsResult = "";
+                return;
+            }
+
+            await using (picked.Stream)
+                await _diagnostics.WriteAsync(picked.Stream);
+
+            DiagnosticsResult = $"Saved {picked.Name}. Look it over before you share it.";
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsResult = "Could not export diagnostics: " + ex.Message;
         }
         finally
         {

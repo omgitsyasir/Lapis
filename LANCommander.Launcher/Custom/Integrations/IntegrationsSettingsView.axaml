@@ -95,6 +95,17 @@
                        IsVisible="{Binding TestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
 
+        <!-- Diagnostics -->
+        <StackPanel Spacing="6">
+            <TextBlock Text="Diagnostics" Opacity="0.7" />
+            <TextBlock Text="A zip for bug reports: recent logs, the cached Bridge Profile and your override, what the server said it supports, and your settings with tokens, passwords and keys removed."
+                       Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+            <Button Content="Export Diagnostics Bundle" Command="{Binding ExportDiagnosticsCommand}" IsEnabled="{Binding !IsBusy}"
+                    HorizontalAlignment="Left" Padding="12,8" Classes="Secondary" />
+            <SelectableTextBlock Text="{Binding DiagnosticsResult}" TextWrapping="Wrap" Opacity="0.7"
+                                 IsVisible="{Binding DiagnosticsResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+
         <Expander Header="Bridges this launcher has">
             <TextBlock Text="{Binding BridgeHelp}" Classes="Mono" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
         </Expander>

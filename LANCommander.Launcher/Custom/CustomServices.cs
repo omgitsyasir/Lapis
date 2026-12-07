@@ -5,6 +5,7 @@ using LANCommander.Launcher.Custom.Achievements;
 using LANCommander.Launcher.Custom.Bridges;
 using LANCommander.Launcher.Custom.Bridges.Transports;
 using LANCommander.Launcher.Custom.CloudSync;
+using LANCommander.Launcher.Custom.Diagnostics;
 using LANCommander.Launcher.Custom.Integrations;
 using LANCommander.Launcher.Plugins.Extensions;
 using LANCommander.SDK.Abstractions;
@@ -55,6 +56,7 @@ public static class CustomServices
 
         // Settings → Integrations
         services.AddSingleton<ISettingsPageExtension, IntegrationsSettingsExtension>();
+        services.AddSingleton<DiagnosticsBundle>();
 
         return services;
     }
