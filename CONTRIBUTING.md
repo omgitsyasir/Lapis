@@ -14,8 +14,8 @@ Thanks for your interest in contributing to LANCommander! This project is primar
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/LANCommander/LANCommander.git
-   cd LANCommander
+   git clone https://github.com/omgitsyasir/Lapis.git
+   cd Lapis
    ```
 
 2. Restore dependencies:
@@ -104,16 +104,16 @@ reruns. `LANCommander.Version.Tests.yml` runs them on relevant pull requests.
 
 ### Reporting Bugs
 
-Use the [GitHub Issues](https://github.com/LANCommander/LANCommander/issues) page with the bug report template. Include:
+Use the [GitHub Issues](https://github.com/omgitsyasir/Lapis/issues) page with the bug report template. Include:
 - Steps to reproduce the issue
 - Expected vs. actual behavior
-- Your OS and LANCommander version
+- Your OS and Lapis version (Settings → Updates in the launcher, or the server's footer)
 - Relevant logs or screenshots
 
 ### Submitting Changes
 
 1. Fork the repository
-2. Create a feature branch from `main` (`git checkout -b my-feature`)
+2. Create a feature branch from `dev` (`git checkout -b my-feature`)
 3. Make your changes
 4. Test your changes locally
 5. Commit with a clear, descriptive message
@@ -121,7 +121,7 @@ Use the [GitHub Issues](https://github.com/LANCommander/LANCommander/issues) pag
 
 ### What to Work On
 
-- Check [open issues](https://github.com/LANCommander/LANCommander/issues) for bugs or feature requests
+- Check [open issues](https://github.com/omgitsyasir/Lapis/issues) for bugs or feature requests
 - Documentation improvements are always welcome at our [documentation site](https://docs.lancommander.app/)
 - Game packaging scripts and guides for the community
 

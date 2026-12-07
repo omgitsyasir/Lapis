@@ -35,8 +35,8 @@ public interface IMyExtension
 Are you working around this today (reflection, forking, a separate service)? If so, describe how.
 
 **Versions:**
- - LANCommander.Server version: [e.g. 2.2.1]
- - LANCommander.Launcher version: [e.g. 2.2.1]
+ - Lapis server version: [e.g. Lapis v0.1.0 (based on LANCommander v2.2.1)]
+ - Lapis launcher version: [e.g. Lapis v0.1.0 (based on LANCommander v2.2.1)]
  - Plugin package version(s) targeted: [e.g. 2.2.1]
 
 **Links**

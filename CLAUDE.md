@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-**Lapis** is our own game platform, built on a fork of `LANCommander/LANCommander` (`upstream`); `origin` is `omgitsyasir/LANCommander`. We own both halves, the server (`LANCommander.Server*`) and the launcher (`LANCommander.Launcher*`), and change either as the product needs. Custom work lives on `feat/custom-client`, and `main` is the PR base.
+**Lapis** is our own game platform, built on a fork of `LANCommander/LANCommander` (`upstream`); `origin` is `omgitsyasir/Lapis`. We own both halves, the server (`LANCommander.Server*`) and the launcher (`LANCommander.Launcher*`), and change either as the product needs.
+
+Branches: `lancommander` tracks `upstream/main`; `main` is the Lapis release branch; `dev` (off `main`) is where work happens and is committed. Commits are authored by Yasir Mumtaz Soomro and carry no `Co-Authored-By` trailers.
 
 "Lapis" is the user-facing name only. C# namespaces, project and `.csproj` names and assembly names stay `LANCommander.*` so upstream fixes still cherry-pick and merge cleanly.
 
@@ -32,6 +34,14 @@ These apply to both halves. "Upstream file" means any file that exists in `upstr
 6. **New projects** that both halves share (contracts, DTOs) are named `LANCommander.Custom.*` (e.g. `LANCommander.Custom.Contracts`), referenced from the `Custom/` code of each host. They never depend on the launcher or server apps, only on the SDK.
 7. **Server-side data** for Lapis features goes in its own tables and its own EF migrations under `LANCommander.Server/Custom/` (or a `LANCommander.Custom.*` data project), never as columns on upstream entities.
 8. **Launcher <-> server contracts** are versioned. A launcher must keep working, degraded, against a server without a Lapis feature (feature-detect, don't assume), and against stock LANCommander servers where practical.
+
+## Versioning
+
+`Lapis.Version.props` (repo root) holds `LapisVersion` (0.1.0) and the Lapis repository URL; bump `LapisVersion` there for each release. It is imported by `LANCommander.Custom.Contracts` and each host's `Custom/Lapis.props`, and stamps `AssemblyMetadata` (`LapisVersion`, `LANCommanderVersion`) read by `LapisVersionInfo` (`LANCommander.Custom.Contracts/LapisVersionInfo.cs`: `Display` = `Lapis v0.1.0 (based on LANCommander v2.2.1)`, repository owner/name/URL).
+
+Assemblies keep the LANCommander base `Version` from `Directory.Build.props`: `X-API-Version` compatibility checks, the updater's asset-name matching and plugin host versions all depend on it, so never set it to the Lapis version. Lapis's version is shown in the launcher's Settings → Updates card, the server's footer and sidebar, and the `X-Lapis-Version` header on every server response (`Custom/Updates/LapisVersionHeaderStartupFilter.cs`).
+
+Updates: `Custom/Updates/LapisGitHubService.cs` replaces `IGitHubService` so update checks, release notes and online launcher artifacts come from `omgitsyasir/Lapis`. Releases are tagged `v{LapisVersion}` and keep upstream's asset names (which carry the base version). The running base version's tag maps to this build's Lapis release, and a newer Lapis release reads as just above the running base. GitHub errors mean "no update". The launcher's self-updater still compares base versions in file names, so a Lapis release on an unchanged base doesn't prompt launchers to update.
 
 ## Lapis identity and side-by-side install
 
@@ -73,19 +83,21 @@ Rules:
 - Env injection: `BridgeEnvironmentProcessStarter` decorates the registered `IGameProcessStarter` (Interposer on Windows) and sets the profile's env vars on `StartInfo` (switching off `UseShellExecute` only for .exe/.com/.bat/.cmd on Windows). The Interposer's injector path builds its own start info and drops them.
 - Achievements (`Custom/Achievements/`): `AchievementService` queues unlocks, toasts new ones (`AchievementToastWindow`: borderless, never activated, click-through on Windows only, bottom-right of the foreground window's display; exclusive-fullscreen games hide it), posts to `.../Achievements/Unlock`, caches lists and icons (`Cache/Lapis/Achievements/`). UI: `Custom/Views/AchievementsSummaryView` (hooked at the top of `GameDetailView.axaml`'s details rail) and the Achievements tab (`AchievementsTabExtension`, an `IGameDetailTabExtension`).
 - Settings → Integrations: `Custom/Integrations/` via `ISettingsPageExtension` (the launcher's settings page is one list of cards; there's no Advanced section). Shows server status and profile, edits the local override, tests the transport on a private endpoint and previews mappings.
-- Tests: `LANCommander.Launcher.Tests/Custom/` (`BridgePayloadMapperTests`, `BridgeTransportTests`).
+- Diagnostics: `Custom/Diagnostics/DiagnosticsBundle.cs`, the Export Diagnostics Bundle button in Settings → Integrations. A zip of the newest 5 logs (last 2 MB each), the cached default Bridge Profile and local override, the capability handshake, and `Settings.yml` through `DiagnosticsRedactor` (secret-looking keys and blocks, bearer tokens, JWTs, `key=value` secrets, the user's home folder). Saved through the window's file picker, else to `Diagnostics/` in the data folder.
+- Tests: `LANCommander.Launcher.Tests/Custom/` (`BridgePayloadMapperTests`, `BridgeTransportTests`, `DiagnosticsRedactorTests`).
 
 ## Lapis server (`LANCommander.Server/Custom/`)
 
 - Entry points: `CustomServices.AddCustomServer` (hooked in `Program.cs`), `LapisEndpoints.MapLapisEndpoints` (hooked in `Startup/Endpoints.cs`), `Lapis.props` (hooked at the end of the csproj; references `LANCommander.Custom.Contracts`).
-- Data: `Custom/Data/` (`LapisDbContext`, one derived context and migrations folder per engine, `Lapis_` tables, `__EFMigrationsHistory_Lapis`, FKs to upstream `Games`/`Users` through stub entities). Read `Custom/Data/README.md` before changing the model. Server settings Lapis adds live in `Lapis_Settings` (`LapisSettingsService`), not in upstream's `Settings`.
+- Data: `Custom/Data/` (`LapisDbContext`, one derived context and migrations folder per engine, `Lapis_` tables, `__EFMigrationsHistory_Lapis`, FKs to upstream `Games`/`Users` through stub entities). Read `Custom/Data/README.md` before changing the model. Before pending Lapis migrations run on SQLite, `LapisDatabaseBackup` copies the database (SQLite online backup) to `Backups/pre-lapis-{LapisVersion}-{yyyyMMdd-HHmmss}.db` under the config folder; if the backup fails the migrations don't run. Server settings Lapis adds live in `Lapis_Settings` (`LapisSettingsService`), not in upstream's `Settings`.
 - API: `/api/Custom/...`, routes and DTOs in `LANCommander.Custom.Contracts` (`LapisApi`). Every response has `X-Lapis-Api-Version`; launchers feature-detect with anonymous `GET /api/Custom/Capabilities`. Stock servers answer 200 with their web UI's HTML (the Blazor fallback), not 404, so check the header, not the status.
 - Achievements: `Custom/Achievements/`. Schema import from Steam (`ISteamUserStats/GetSchemaForGame/v2`, game's `Steam` external id, key from Settings → Integrations → Steam) or a Goldberg `achievements.json` (upload, zip with images, or found in the game's latest archive). Icons are files under the default media storage location's `Lapis/Achievements/`, not upstream `Media` rows. Endpoints: `GET /api/Custom/Games/{id}/Achievements`, `POST .../Achievements/Unlock` (idempotent, earliest time wins), `GET /api/Custom/Achievements/{id}/Icon[?variant=gray]`.
 - Goldberg export: `Custom/Achievements/GoldbergSteamSettingsExporter.cs`, `GET /api/Custom/Games/{id}/Achievements/SteamSettings.zip` (admin): a `steam_settings/` folder with `steam_appid.txt`, `achievements.json` (`icon`, `icon_gray` and legacy `icongray`), `achievement_images/` and `configs.user.ini` (`[user::saves] local_save_path=./saves`). 409 when the game has no Steam id.
 - Steam store: `Custom/Steam/SteamStoreImporter.cs` downloads CDN artwork into upstream `Media` through `MediaService` (cover `library_600x900_2x`, else `library_600x900`; `library_hero` as `Background`; `logo.png`; replacing the existing one of each) and `appdetails` screenshots (deduplicated by source URL), and fills only empty description, release date, developers, publishers and genres (finding companies and genres by name, ignoring case).
 - Bridge overrides: `PUT /api/Custom/BridgeProfile?gameId=` (query wins over the body) and `DELETE ...?gameId=`; the game's Lapis tab calls `BridgeProfileService` directly (Blazor Server), the same code the endpoint runs. A game's override always states its transport; an empty endpoint inherits the default's.
+- Branding: `wwwroot/custom/` (`lapis.svg`, `lapis.png`, `lapis.ico`, `lapis-wordmark.svg`, `lapis.css`). `CUSTOM:` hooks set the tab title and icon (`UI/App.razor`, `UI/Views/Shared/_Layout*.cshtml`), swap the logos (sidebar, mobile header, login/register/external login, first-time setup), show the Lapis version (`BasicLayout.razor`, `SidebarProfile.razor`, `Settings/Updates.razor`) and point the GitHub link at Lapis (`Social.razor`). `lapis.css` turns off the sidebar logo's rainbow sweep, which was made for upstream's cut-out logo.
 - UI: `Custom/UI/SteamIntegration.razor` (`/Settings/Integrations/Steam`, linked from `UI/Shared/MainMenu.razor`), `Custom/UI/GameAchievements.razor` (`/Games/{id}/Achievements`) and `Custom/UI/GameLapis.razor` (`/Games/{id}/Lapis`: Steam store fetch and bridge override), both linked from `GameEditView.razor`'s section menu.
-- Tests: `LANCommander.Server.Tests/Custom/`.
+- Tests: `LANCommander.Server.Tests/Custom/` (incl. `LapisVersionTests`: version metadata, update mapping, pre-migration backup).
 - The server build runs `npm run package` in `LANCommander.Server` and `LANCommander.Server.UI`; run `npm ci` in both on a fresh clone.
 
 ## Architecture

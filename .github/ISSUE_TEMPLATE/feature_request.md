@@ -8,7 +8,7 @@ assignees: ''
 ---
 
 **Component**
-Which part of LANCommander this affects:
+Which part of Lapis this affects:
 - [ ] Server
 - [ ] Launcher
 - [ ] SDK / scripting
@@ -28,8 +28,8 @@ A clear and concise description of any alternative solutions, workarounds, or ex
 If applicable, add screenshots or mockups to help explain your idea.
 
 **Versions:**
- - LANCommander.Server version: [e.g. 2.2.1]
- - LANCommander.Launcher version: [e.g. 2.2.1]
+ - Lapis server version: [e.g. Lapis v0.1.0 (based on LANCommander v2.2.1)]
+ - Lapis launcher version: [e.g. Lapis v0.1.0 (based on LANCommander v2.2.1)]
 
 **Additional context**
 Add any other context about the feature request here. If this needs a new or expanded plugin API, use the Plugin API request template instead.

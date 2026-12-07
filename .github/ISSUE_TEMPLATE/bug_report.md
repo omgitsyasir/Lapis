@@ -27,8 +27,9 @@ If applicable, add screenshots to help explain your problem.
 Put relevant logs here in a code block
 
 **Versions:**
- - LANCommander.Server version: [e.g. 1.1.4]
- - LANCommander.Launcher version: [e.g. 1.1.4]
+ - Lapis server version: [e.g. Lapis v0.1.0 (based on LANCommander v2.2.1)]
+ - Lapis launcher version: [e.g. Lapis v0.1.0 (based on LANCommander v2.2.1)]
+ - Diagnostics bundle attached (launcher Settings → Integrations → Export Diagnostics Bundle): [yes/no]
 
 **Additional Info**
 - Running in Docker: [e.g. yes/no]
