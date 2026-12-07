@@ -8,7 +8,7 @@ namespace LANCommander.Server.Custom.Data;
 /// <summary>
 /// Creates the Lapis context for the engine and connection the server's own database uses
 /// (<see cref="DatabaseContext.Provider"/>, <see cref="DatabaseContext.ConnectionString"/>), and applies
-/// the Lapis migrations once, after upstream's. Every caller goes through <see cref="CreateAsync"/>,
+/// the Lapis migrations once, after upstream's, backing a SQLite database up first (<see cref="LapisDatabaseBackup"/>). Every caller goes through <see cref="CreateAsync"/>,
 /// so the tables exist before they're used, even if the server's database was set up after start.
 /// </summary>
 public sealed class LapisDatabase(ILogger<LapisDatabase> logger)
@@ -55,6 +55,16 @@ public sealed class LapisDatabase(ILogger<LapisDatabase> logger)
 
             if (pending.Count > 0)
             {
+                // Never change a SQLite database without a copy to roll back to; a failed backup leaves
+                // the database as it was, and the next use tries again
+                if (DatabaseContext.Provider == DatabaseProvider.SQLite)
+                {
+                    var backup = await LapisDatabaseBackup.BackupAsync(DatabaseContext.ConnectionString, cancellationToken: cancellationToken);
+
+                    if (backup != null)
+                        logger.LogInformation("Backed up the database to {Backup} before the Lapis migrations", backup);
+                }
+
                 logger.LogInformation("Applying {Count} Lapis migration(s): {Migrations}", pending.Count, string.Join(", ", pending));
 
                 await context.Database.MigrateAsync(cancellationToken);
