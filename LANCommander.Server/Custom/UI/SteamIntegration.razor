@@ -29,6 +29,10 @@
                 <PasswordInput @bind-Value="_model.SteamWebApiKey" />
             </FormItem>
 
+            <FormItem Label="Steam Icon CDN Base URLs" Help="Tried in order for each achievement icon ({base}/{appId}/{file}) until one answers 200; the URL Steam's schema gives is tried last. One https URL per line; leave empty for the defaults.">
+                <TextArea @bind-Value="_model.SteamIconCdnBaseUrls" Rows="3" />
+            </FormItem>
+
             <Divider />
 
             <Typography Secondary>
@@ -38,7 +42,7 @@
 
             @if (_errors.Count > 0)
             {
-                <Alert Danger Title="The bridge profile wasn't saved">
+                <Alert Danger Title="The settings weren't saved">
                     <ul>
                         @foreach (var error in _errors)
                         {
@@ -86,6 +90,7 @@
             _model = new SteamSettingsModel
             {
                 SteamWebApiKey = await LapisSettings.GetAsync(LapisSettingsService.SteamWebApiKey),
+                SteamIconCdnBaseUrls = string.Join("\n", await LapisSettings.GetSteamIconCdnBaseUrlsAsync()),
                 Transport = profile.Transport,
                 EndpointName = profile.EndpointName,
                 EnvironmentVariables = BridgeProfileText.FormatPairs(profile.EnvironmentVariables),
@@ -120,11 +125,20 @@
                 Bridges = BridgeProfileText.ParseBridges(_model.Bridges, _errors),
             };
 
+            var cdnLines = (_model.SteamIconCdnBaseUrls ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList();
+            var cdnUrls = LapisSettingsService.ParseUrlList(_model.SteamIconCdnBaseUrls);
+
+            if (cdnUrls.Count < cdnLines.Count)
+                _errors.Add("Each Steam Icon CDN Base URL must be an absolute https URL, one per line.");
+
             if (_errors.Count > 0)
                 return;
 
             await BridgeProfiles.SaveAsync(document);
             await LapisSettings.SetAsync(LapisSettingsService.SteamWebApiKey, _model.SteamWebApiKey);
+            await LapisSettings.SetAsync(LapisSettingsService.SteamIconCdnBaseUrls,
+                cdnUrls.SequenceEqual(LapisSettingsService.DefaultSteamIconCdnBaseUrls) ? null : string.Join("\n", cdnUrls));
+            _model.SteamIconCdnBaseUrls = string.Join("\n", cdnUrls.Count > 0 ? cdnUrls : LapisSettingsService.DefaultSteamIconCdnBaseUrls);
 
             Notifications.Success("Settings saved!");
         }
@@ -145,6 +159,7 @@
     sealed class SteamSettingsModel
     {
         public string? SteamWebApiKey { get; set; }
+        public string? SteamIconCdnBaseUrls { get; set; }
         public BridgeTransportMode Transport { get; set; }
         public string? EndpointName { get; set; }
         public string? EnvironmentVariables { get; set; }

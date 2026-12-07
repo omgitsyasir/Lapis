@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using LANCommander.Server.Custom.Settings;
 using LANCommander.Server.Data;
@@ -68,6 +69,7 @@ public sealed class SteamAchievementImporter(
         if (achievements.Count == 0)
             throw new AchievementImportException($"Steam lists no achievements for app {appId}.");
 
+        var cdnBaseUrls = await settings.GetSteamIconCdnBaseUrlsAsync(cancellationToken);
         var result = new AchievementImportResult { Source = Source };
         var imported = new ImportedAchievement[achievements.Count];
 
@@ -76,8 +78,8 @@ public sealed class SteamAchievementImporter(
             async (i, ct) =>
             {
                 var a = achievements[i];
-                var icon = await DownloadIconAsync(client, a.Icon, result, ct);
-                var gray = await DownloadIconAsync(client, a.IconGray, result, ct);
+                var icon = await DownloadIconAsync(client, a.Icon, cdnBaseUrls, result, ct);
+                var gray = await DownloadIconAsync(client, a.IconGray, cdnBaseUrls, result, ct);
 
                 imported[i] = new ImportedAchievement(
                     a.Name ?? "",
@@ -95,30 +97,73 @@ public sealed class SteamAchievementImporter(
         return await writer.WriteAsync(gameId, Source, imported, result, cancellationToken);
     }
 
-    async Task<byte[]?> DownloadIconAsync(HttpClient client, string? url, AchievementImportResult result, CancellationToken cancellationToken)
+    static readonly Regex AppIconPath = new(@"/apps/(?<app>\d+)/(?<file>[^/?#]+)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The URLs to try for one schema icon: each CDN base URL with the icon's <c>{appId}/{file}</c>, in order,
+    /// then the schema's own URL if it isn't already one of them.
+    /// </summary>
+    public static IReadOnlyList<Uri> GetIconCandidates(string? schemaUrl, IReadOnlyList<string> cdnBaseUrls)
     {
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-            return null;
+        if (string.IsNullOrWhiteSpace(schemaUrl) || !Uri.TryCreate(schemaUrl.Trim(), UriKind.Absolute, out var original))
+            return [];
 
-        try
+        var candidates = new List<Uri>();
+        var match = AppIconPath.Match(original.AbsolutePath);
+
+        if (match.Success)
         {
-            using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-
-            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > AchievementIconStore.MaxIconBytes)
+            foreach (var baseUrl in cdnBaseUrls)
             {
-                lock (result) result.Warnings.Add($"Could not download {uri}: {(int)response.StatusCode}.");
-                return null;
+                if (Uri.TryCreate($"{baseUrl.TrimEnd('/')}/{match.Groups["app"].Value}/{match.Groups["file"].Value}", UriKind.Absolute, out var candidate)
+                    && candidate.Scheme == Uri.UriSchemeHttps)
+                    candidates.Add(candidate);
             }
-
-            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-
-            return bytes.Length <= AchievementIconStore.MaxIconBytes ? bytes : null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+
+        if (original.Scheme == Uri.UriSchemeHttps && !candidates.Contains(original))
+            candidates.Add(original);
+
+        return candidates;
+    }
+
+    async Task<byte[]?> DownloadIconAsync(HttpClient client, string? url, IReadOnlyList<string> cdnBaseUrls, AchievementImportResult result, CancellationToken cancellationToken)
+    {
+        var candidates = GetIconCandidates(url, cdnBaseUrls);
+        var failures = new List<string>();
+
+        foreach (var uri in candidates)
         {
-            lock (result) result.Warnings.Add($"Could not download {uri}: {ex.Message}");
-            return null;
+            try
+            {
+                using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+                if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentLength > AchievementIconStore.MaxIconBytes)
+                {
+                    failures.Add($"{uri.Host} {(int)response.StatusCode}");
+                    continue;
+                }
+
+                var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+
+                if (bytes.Length > 0 && bytes.Length <= AchievementIconStore.MaxIconBytes)
+                    return bytes;
+
+                failures.Add($"{uri.Host} returned {bytes.Length} bytes");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                failures.Add($"{uri.Host}: {ex.Message}");
+            }
         }
+
+        if (candidates.Count > 0)
+        {
+            var file = candidates[^1].Segments[^1];
+            lock (result) result.Warnings.Add($"Could not download icon {file} ({string.Join("; ", failures)}).");
+        }
+
+        return null;
     }
 
     sealed class SchemaResponse
