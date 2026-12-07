@@ -11,7 +11,7 @@ jobs:
   # Installers are built for prereleases too and attached to the GitHub release; only the
   # WinGet submission below is limited to stable releases. Other releases (e.g. nightly) are skipped.
   create-installers:
-    if: startsWith(github.event.release.tag_name, 'v')
+    if: (github.repository == 'LANCommander/LANCommander' || github.event_name == 'workflow_dispatch') && (startsWith(github.event.release.tag_name, 'v'))  # CUSTOM: Lapis runs upstream's automatic workflows only by hand
     runs-on: windows-latest
     environment: release
     strategy:

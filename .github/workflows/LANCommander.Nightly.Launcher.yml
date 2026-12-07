@@ -24,6 +24,7 @@ permissions:
 
 jobs:
   prep:
+    if: github.repository == 'LANCommander/LANCommander' || github.event_name == 'workflow_dispatch'  # CUSTOM: Lapis runs upstream's automatic workflows only by hand
     uses: ./.github/workflows/LANCommander.Nightly.Prep.yml
     with:
       component: launcher

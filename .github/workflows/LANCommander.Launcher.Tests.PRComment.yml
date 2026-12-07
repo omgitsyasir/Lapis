@@ -18,7 +18,7 @@ permissions:
 jobs:
     comment:
         runs-on: ubuntu-latest
-        if: github.event.workflow_run.event == 'pull_request'
+        if: (github.repository == 'LANCommander/LANCommander' || github.event_name == 'workflow_dispatch') && (github.event.workflow_run.event == 'pull_request')  # CUSTOM: Lapis runs upstream's automatic workflows only by hand
         steps:
             - name: Checkout for branch push
               uses: actions/checkout@v4

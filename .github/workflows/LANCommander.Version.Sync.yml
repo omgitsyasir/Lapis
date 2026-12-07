@@ -26,7 +26,7 @@ concurrency:
 jobs:
   sync:
     # Nightly and VLC releases are not LANCommander version releases.
-    if: inputs.release_tag != '' || startsWith(github.event.release.tag_name, 'v')
+    if: (github.repository == 'LANCommander/LANCommander' || github.event_name == 'workflow_dispatch') && (inputs.release_tag != '' || startsWith(github.event.release.tag_name, 'v'))  # CUSTOM: Lapis runs upstream's automatic workflows only by hand
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -23,6 +23,7 @@ jobs:
   #    skip the rest of the workflow.
   # --------------------------------------------------------------------------
   prep:
+    if: github.repository == 'LANCommander/LANCommander' || github.event_name == 'workflow_dispatch'  # CUSTOM: Lapis runs upstream's automatic workflows only by hand
     runs-on: ubuntu-latest
     outputs:
       version_semver: ${{ steps.set_version.outputs.VERSION_SEMVER }}

@@ -17,6 +17,7 @@ on:
 
 jobs:
   build-win9x:
+    if: github.repository == 'LANCommander/LANCommander' || github.event_name == 'workflow_dispatch'  # CUSTOM: Lapis runs upstream's automatic workflows only by hand
     name: Build (Win9x / MinGW-w64 i686)
     runs-on: windows-latest
 

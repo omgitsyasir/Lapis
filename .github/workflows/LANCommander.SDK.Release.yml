@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   prep:
+    if: github.repository == 'LANCommander/LANCommander' || github.event_name == 'workflow_dispatch'  # CUSTOM: Lapis runs upstream's automatic workflows only by hand
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.version.outputs.publish }}

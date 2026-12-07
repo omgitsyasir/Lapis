@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   deploy_server_win-x64:
+    if: github.repository == 'LANCommander/LANCommander' || github.event_name == 'workflow_dispatch'  # CUSTOM: Lapis runs upstream's automatic workflows only by hand
     runs-on: [self-hosted, LANCommander Server]
     env:
       DOTNET_VERSION: '9.0.x'   # Define the .NET version here
