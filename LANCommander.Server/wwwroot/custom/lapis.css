@@ -1,0 +1,11 @@
+/* Lapis server branding, linked from App.razor and the Razor Pages layouts through CUSTOM hooks. */
+
+/* Upstream's sidebar logo is a cut-out its rainbow sweep shows through; the Lapis wordmark is solid */
+.lc-sidebar-logo .logo::before {
+    display: none;
+}
+
+.login-box-logo img,
+.first-time-setup-logo img {
+    max-height: 96px;
+}

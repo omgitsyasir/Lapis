@@ -12,7 +12,9 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - LANCommander</title>
+    <title>@ViewData["Title"] - Lapis</title> @* CUSTOM: Lapis tab title, icon and branding styles *@
+    <link rel="icon" type="image/png" href="~/custom/lapis.png" />
+    <link rel="stylesheet" href="~/custom/lapis.css?v=@v" />
     <link href="~/css/tabler.min.css?v=@v" rel="stylesheet" />
     <link href="~/lib/selectize.js/css/selectize.bootstrap5.min.css?v=@v" rel="stylesheet" />
     <link href="~/lib/tabler-icons/iconfont/tabler-icons.min.css?v=@v" rel="stylesheet" />
@@ -26,7 +28,7 @@
 			</button>
 			<h1 class="navbar-brand navbar-brand-autodark d-none-navbar-horizontal pe-0 pe-md-3">
 				<a href="/">
-					<img src="~/static/logo.svg" height="32" />
+					<img src="~/custom/lapis-wordmark.svg" height="32" alt="Lapis" /> @* CUSTOM: Lapis logo *@
 				</a>
 			</h1>
 			<partial name="_LoginPartial" />
