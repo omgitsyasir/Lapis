@@ -96,3 +96,18 @@ public class SteamSlice6Tests
     [InlineData("http://video.akamai.steamstatic.com/x.mp4", false)]
     public void OnlySteamHostsAreRedirectedTo(string url, bool allowed) => SteamStoreClient.IsSteamHost(url).ShouldBe(allowed);
 }
+
+public class LapisReleaseTagTests
+{
+    [Theory]
+    [InlineData("lapis-v0.1.1", "0.1.1")]
+    [InlineData("v0.1.0", "0.1.0")]
+    [InlineData("lapis-v1.0.0-rc.1", "1.0.0-rc.1")]
+    [InlineData("nightly", null)]
+    public void ParsesLapisReleaseTags(string tag, string? version) =>
+        (LANCommander.Server.Custom.Updates.LapisGitHubService.ParseTag(tag)?.ToString()).ShouldBe(version);
+
+    [Fact]
+    public void ReleaseTagIsPrefixed() =>
+        LANCommander.Server.Custom.Updates.LapisGitHubService.ReleaseTag("0.1.1").ShouldBe("lapis-v0.1.1");
+}

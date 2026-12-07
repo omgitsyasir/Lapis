@@ -1,24 +1,27 @@
 # Lapis release: the linux/amd64 server image on GHCR and the self-contained launcher archives on
-# the GitHub Release. Runs for v* tags whose commit is on main, or by hand for such a tag; never for
-# branch pushes.
+# the GitHub Release. Runs for lapis-v* tags whose commit is on main, or by hand on such a tag; never for
+# branch pushes, and never for upstream's v* tags (upstream used v0.0.1-v0.9.1 and v1.x/v2.x, so a bare
+# v0.1.1 would name upstream's 2023 code). Push a release with Scripts/release.ps1.
 #
 # Builds go through upstream's own reusable workflows (LANCommander.Server.yml, LANCommander.Launcher.yml),
-# so packaging workers, the Interposer and libvlc are handled exactly as upstream ships them. They are
-# built with the LANCommander base version from Directory.Build.props, not the Lapis tag: assemblies
-# keep the base version for X-API-Version compatibility and the updater (see Lapis.Version.props).
-# The upstream-named launcher zips are attached too, because the server's updater looks for those names.
+# so packaging workers, the Interposer and libvlc are handled exactly as upstream ships them. Those check
+# out the run's own ref, so a manual run must be started on the tag ("Use workflow from: lapis-v0.1.1"),
+# not on a branch. They are built with the LANCommander base version (Directory.Build.props), not the
+# Lapis version: assemblies keep the base version for X-API-Version compatibility and the updater (see
+# Lapis.Version.props). The upstream-named launcher zips are attached too, because the server's updater
+# looks for those names.
 
 name: Lapis Release
 
 on:
   push:
     tags:
-      - 'v*'
+      - 'lapis-v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag on main (e.g. v0.1.0)'
-        required: true
+        description: 'Optional: the lapis-v* tag, to double-check (run this workflow on that tag)'
+        required: false
         type: string
 
 permissions:
@@ -26,7 +29,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: lapis-release-${{ inputs.tag || github.ref_name }}
+  group: lapis-release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -34,38 +37,44 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
       base_version: ${{ steps.version.outputs.base_version }}
       is_prerelease: ${{ steps.version.outputs.is_prerelease }}
     steps:
+      - name: Check the run is on a Lapis tag
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          case "$REF" in
+            refs/tags/lapis-v*) ;;
+            *) echo "::error::Run Lapis Release on a lapis-v* tag (Use workflow from: lapis-vX.Y.Z), not $REF: the builds check out the run's own ref"; exit 1 ;;
+          esac
+          if [ -n "$INPUT_TAG" ] && [ "$INPUT_TAG" != "$REF_NAME" ]; then
+            echo "::error::The tag input ($INPUT_TAG) differs from the tag the workflow runs on ($REF_NAME)"; exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ github.ref }}
           fetch-depth: 0
 
       - name: Check the tag is on main
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          case "$TAG" in v*) ;; *) echo "::error::$TAG is not a v* tag"; exit 1 ;; esac
           git rev-parse -q --verify "refs/tags/$TAG^{commit}" >/dev/null || { echo "::error::Tag $TAG does not exist"; exit 1; }
           git fetch --no-tags origin main
-          git merge-base --is-ancestor "refs/tags/$TAG^{commit}" origin/main \
-            || { echo "::error::$TAG is not on main; Lapis releases only ship from main"; exit 1; }
+          git merge-base --is-ancestor "refs/tags/$TAG^{commit}" origin/main             || { echo "::error::$TAG is not on main; Lapis releases only ship from main"; exit 1; }
 
       - name: Versions
         id: version
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          set -euo pipefail
-          BASE=$(grep -oP '<Version>\K[^<]+' Directory.Build.props | head -1)
-          LAPIS=$(grep -oP '<LapisVersion>\K[^<]+' Lapis.Version.props | head -1)
-          [ "v$LAPIS" = "$TAG" ] || echo "::warning::Tag $TAG differs from LapisVersion $LAPIS in Lapis.Version.props"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "base_version=$BASE" >> "$GITHUB_OUTPUT"
-          if [[ "$TAG" == *-* ]]; then echo "is_prerelease=true" >> "$GITHUB_OUTPUT"; else echo "is_prerelease=false" >> "$GITHUB_OUTPUT"; fi
-          echo "Lapis $TAG, based on LANCommander $BASE"
+          TAG: ${{ github.ref_name }}
+        run: bash Scripts/lapis-versions.sh
 
   server_linux_x64:
     needs: prep
@@ -140,7 +149,7 @@ jobs:
         with:
           images: ghcr.io/omgitsyasir/lapis-server
           tags: |
-            type=raw,value=${{ needs.prep.outputs.tag }}
+            type=raw,value=v${{ needs.prep.outputs.version }}
             type=raw,value=latest,enable=${{ needs.prep.outputs.is_prerelease == 'false' }}
 
       - uses: docker/build-push-action@v6
@@ -189,7 +198,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            flags=(--verify-tag --title "Lapis $TAG" --generate-notes)
+            flags=(--verify-tag --title "Lapis v${{ needs.prep.outputs.version }}" --generate-notes)
             [ "${{ needs.prep.outputs.is_prerelease }}" = "true" ] && flags+=(--prerelease)
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
           fi

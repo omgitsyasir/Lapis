@@ -12,7 +12,8 @@ namespace LANCommander.Server.Custom.Updates;
 /// LANCommander's.
 /// </summary>
 /// <remarks>
-/// <para>Lapis releases are tagged with Lapis's version (<c>v0.1.0</c>) and keep upstream's asset names,
+/// <para>Lapis releases are tagged with Lapis's version (<c>lapis-v0.1.1</c>; <c>v0.1.0</c> before the prefix,
+/// which upstream's own v0.x-v2.x tags made necessary) and keep upstream's asset names,
 /// which carry the LANCommander base version (<c>LANCommander.Launcher-Windows-x64-v2.2.1.zip</c>), so
 /// <c>UpdateService</c> parses them unchanged.</para>
 /// <para><c>UpdateService</c> works in the base version's space: it asks for the release tagged
@@ -27,6 +28,24 @@ public sealed class LapisGitHubService(ILogger<LapisGitHubService> logger, IVers
     const string Owner = LapisVersionInfo.RepositoryOwner;
     const string Repository = LapisVersionInfo.RepositoryName;
     const string NightlyWorkflowFile = "LANCommander.Nightly.yml";
+
+    /// <summary>Lapis release tags: <c>lapis-v{LapisVersion}</c>.</summary>
+    public const string TagPrefix = "lapis-v";
+
+    /// <summary>This build's release tag.</summary>
+    public static string ReleaseTag(string lapisVersion) => TagPrefix + lapisVersion;
+
+    /// <summary>A Lapis release tag's version: <c>lapis-vX.Y.Z</c>, or a bare <c>vX.Y.Z</c> from before the prefix.</summary>
+    public static SemVersion? ParseTag(string? tag)
+    {
+        if (string.IsNullOrWhiteSpace(tag))
+            return null;
+
+        if (tag.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase))
+            tag = tag[TagPrefix.Length..];
+
+        return SemVersion.TryParse(tag, SemVersionStyles.AllowV, out var version) ? version : null;
+    }
 
     readonly GitHubClient _client = new(new ProductHeaderValue(Repository));
 
@@ -43,7 +62,7 @@ public sealed class LapisGitHubService(ILogger<LapisGitHubService> logger, IVers
 
             var latest = releases
                 .Where(r => !r.Draft && (releaseChannel == ReleaseChannel.Prerelease || !r.Prerelease))
-                .Select(r => SemVersion.TryParse(r.TagName, SemVersionStyles.AllowV, out var v) ? v : null)
+                .Select(r => ParseTag(r.TagName))
                 .Where(v => v != null)
                 .OrderByDescending(v => v, SemVersion.PrecedenceComparer)
                 .FirstOrDefault();
@@ -67,11 +86,16 @@ public sealed class LapisGitHubService(ILogger<LapisGitHubService> logger, IVers
     {
         // The running LANCommander base's tag means this build's Lapis release
         if (string.Equals(tag, $"v{versionProvider.GetCurrentVersion().WithoutMetadata()}", StringComparison.OrdinalIgnoreCase))
-            tag = $"v{LapisVersionInfo.Version}";
+            tag = ReleaseTag(LapisVersionInfo.Version);
 
         try
         {
             return await _client.Repository.Release.Get(Owner, Repository, tag);
+        }
+        catch (NotFoundException) when (tag.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            // Releases from before the prefix (v0.1.0)
+            return await GetReleaseAsync("v" + tag[TagPrefix.Length..]);
         }
         catch (Exception ex) when (ex is ApiException or HttpRequestException or TaskCanceledException)
         {

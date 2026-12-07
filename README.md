@@ -58,7 +58,7 @@ See the [LANCommander documentation](https://docs.lancommander.app) for the plat
 
 Lapis has its own version beside the LANCommander version it's built on, shown as `Lapis v0.1.0 (based on LANCommander v2.2.1)` in the launcher's settings, the server's footer and the `X-Lapis-Version` response header. Both come from one place: `LapisVersion` in [`Lapis.Version.props`](Lapis.Version.props), with the base version in `Directory.Build.props`.
 
-The assemblies keep the LANCommander base version, which launchers and servers compare for compatibility. Releases are published to [omgitsyasir/Lapis](https://github.com/omgitsyasir/Lapis/releases), tagged with the Lapis version.
+The assemblies keep the LANCommander base version, which launchers and servers compare for compatibility. Releases are published to [omgitsyasir/Lapis](https://github.com/omgitsyasir/Lapis/releases), tagged `lapis-v` plus the Lapis version (`lapis-v0.1.1`; upstream's own `v0.x`–`v2.x` tags would clash with a bare `v`).
 
 ## Building
 
