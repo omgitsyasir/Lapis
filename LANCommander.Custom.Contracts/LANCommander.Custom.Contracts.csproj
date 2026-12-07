@@ -8,4 +8,7 @@
     <RootNamespace>LANCommander.Custom.Contracts</RootNamespace>
   </PropertyGroup>
 
+  <!-- LapisVersion and the LANCommander base version, read by LapisVersionInfo -->
+  <Import Project="..\Lapis.Version.props" />
+
 </Project>

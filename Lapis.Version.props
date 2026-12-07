@@ -1,0 +1,25 @@
+<!--
+  Lapis's own version, separate from the LANCommander base version in Directory.Build.props.
+
+  The assemblies keep the base version (Version, AssemblyVersion, InformationalVersion): launchers and
+  servers compare it in X-API-Version to decide whether they can talk, and the updater matches release
+  file names against it. Lapis's version rides alongside as assembly metadata, read at runtime by
+  LANCommander.Custom.Contracts.LapisVersionInfo. Bump LapisVersion here for each Lapis release.
+
+  Imported by LANCommander.Custom.Contracts and by each host's Custom/Lapis.props.
+-->
+<Project>
+  <PropertyGroup>
+    <LapisVersion>0.1.0</LapisVersion>
+    <LapisRepositoryUrl>https://github.com/omgitsyasir/Lapis</LapisRepositoryUrl>
+
+    <PackageProjectUrl>$(LapisRepositoryUrl)</PackageProjectUrl>
+    <RepositoryUrl>$(LapisRepositoryUrl)</RepositoryUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="LapisVersion" Value="$(LapisVersion)" />
+    <AssemblyMetadata Include="LANCommanderVersion" Value="$(Version)" />
+    <AssemblyMetadata Include="LapisRepositoryUrl" Value="$(LapisRepositoryUrl)" />
+  </ItemGroup>
+</Project>

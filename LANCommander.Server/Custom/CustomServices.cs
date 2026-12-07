@@ -3,6 +3,9 @@ using LANCommander.Server.Custom.Bridges;
 using LANCommander.Server.Custom.Data;
 using LANCommander.Server.Custom.Settings;
 using LANCommander.Server.Custom.Steam;
+using LANCommander.Server.Custom.Updates;
+using LANCommander.Server.Services.Abstractions;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LANCommander.Server.Custom;
 
@@ -15,6 +18,10 @@ public static class CustomServices
     public static WebApplicationBuilder AddCustomServer(this WebApplicationBuilder builder)
     {
         var services = builder.Services;
+
+        // Version header on every response, and update checks against Lapis's repository
+        services.AddTransient<IStartupFilter, LapisVersionHeaderStartupFilter>();
+        services.Replace(ServiceDescriptor.Scoped<IGitHubService, LapisGitHubService>());
 
         // Lapis-owned tables, migrated after upstream's
         services.AddSingleton<LapisDatabase>();

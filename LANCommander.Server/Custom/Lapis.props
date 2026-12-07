@@ -1,5 +1,13 @@
 <Project>
   <!-- Lapis server additions, imported at the end of LANCommander.Server.csproj. -->
+
+  <!-- LapisVersion (assembly metadata) and the Lapis repository URLs -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Lapis.Version.props" />
+
+  <PropertyGroup>
+    <Description>Lapis Server v$(LapisVersion) (based on LANCommander v$(Version))</Description>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\LANCommander.Custom.Contracts\LANCommander.Custom.Contracts.csproj" />
   </ItemGroup>

@@ -49,7 +49,7 @@
 
 @* Social links and the server's version stay visible at the foot of the rail, signed in or out *@
 <Social />
-<div class="lc-sidebar-version">LANCommander v@(_version)</div>
+<div class="lc-sidebar-version">@LANCommander.Custom.Contracts.LapisVersionInfo.Display</div> @* CUSTOM: Lapis version beside its LANCommander base *@
 
 @code {
     string? _name;

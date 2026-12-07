@@ -41,7 +41,7 @@
         }
         else if (!Loading && UpdateAvailable)
         {
-            <Alert Info>A newer version of LANCommander is available</Alert>
+            <Alert Info>A newer version of @LANCommander.Custom.Contracts.LapisVersionInfo.ProductName is available</Alert> @* CUSTOM: product name *@
         }
         else
         {
@@ -61,7 +61,8 @@
                             <Tag Warning>Latest</Tag>
                         }
 
-                        @if (release.TagName == $"v{CurrentVersion}")
+                        @* CUSTOM: Lapis releases are tagged with Lapis's version *@
+                        @if (release.TagName == $"v{CurrentVersion}" || release.TagName == $"v{LANCommander.Custom.Contracts.LapisVersionInfo.Version}")
                         {
                             <Tag Primary>Current</Tag>
                         }

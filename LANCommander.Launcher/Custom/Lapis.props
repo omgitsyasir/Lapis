@@ -1,7 +1,12 @@
 <!-- Lapis build settings for LANCommander.Launcher. Imported at the end of the launcher's csproj, so these
      override what the project sets above. Project and assembly names stay LANCommander.* for upstream merges. -->
 <Project>
+  <!-- LapisVersion (assembly metadata) and the Lapis repository URLs -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Lapis.Version.props" />
+
   <PropertyGroup>
+    <!-- "Lapis v0.1.0 (based on LANCommander v2.2.1)" in the file's description -->
+    <Description>Lapis v$(LapisVersion) (based on LANCommander v$(Version))</Description>
     <ApplicationIcon>$(MSBuildThisFileDirectory)Assets\lapis.ico</ApplicationIcon>
     <!-- File description and product name in Explorer's properties and Task Manager -->
     <AssemblyTitle>Lapis</AssemblyTitle>

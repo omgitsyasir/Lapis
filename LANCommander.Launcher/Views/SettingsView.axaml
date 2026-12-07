@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:LANCommander.Launcher.ViewModels"
              xmlns:components="using:LANCommander.Launcher.Views.Components"
+             xmlns:lapis="using:LANCommander.Custom.Contracts"
              x:Class="LANCommander.Launcher.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
     
@@ -204,10 +205,12 @@
                     <StackPanel Spacing="12">
                         <TextBlock Text="Updates" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeSection}" />
 
-                        <TextBlock Opacity="0.7">
+                        <!-- CUSTOM: Lapis version beside its LANCommander base, in place of upstream's line -->
+                        <TextBlock Opacity="0.7" IsVisible="False">
                             <Run Text="Version" />
                             <Run Text="{Binding CurrentVersion, Mode=OneWay}" />
                         </TextBlock>
+                        <TextBlock Opacity="0.7" Text="{x:Static lapis:LapisVersionInfo.Display}" />
 
                         <TextBlock Text="{Binding UpdateStatus}"
                                    Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
