@@ -5,7 +5,8 @@
 
 .DESCRIPTION
     Everything is written under -Output (default artifacts/lapis, ignored by git):
-      Lapis-win-x64.zip, Lapis-linux-x64.tar.gz, and the Docker build context in docker/.
+      Lapis-win-x64-v<LapisVersion>.zip, Lapis-linux-x64-v<LapisVersion>.tar.gz, and the Docker build
+      context in docker/.
     The image is tagged <ImageName>:v<LapisVersion> and <ImageName>:latest.
 
     Assemblies get the LANCommander base version from Directory.Build.props, not the Lapis version
@@ -156,7 +157,7 @@ if (-not $SkipLauncher) {
                 Write-Warning 'No x86 packaging worker in the win-x64 build (workers only build on Windows); game packaging will not work for 32-bit installers.'
             }
 
-            $zip = Join-Path $Output 'Lapis-win-x64.zip'
+            $zip = Join-Path $Output "Lapis-win-x64-v$lapis.zip"
             Remove-Item -Force $zip -ErrorAction SilentlyContinue
             [IO.Compression.ZipFile]::CreateFromDirectory($publish, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
             Write-Host "    $zip"
@@ -164,7 +165,7 @@ if (-not $SkipLauncher) {
         else {
             Invoke-Native "Publish launcher ($rid)" { dotnet publish @publishArgs }
 
-            $tarGz = Join-Path $Output 'Lapis-linux-x64.tar.gz'
+            $tarGz = Join-Path $Output "Lapis-linux-x64-v$lapis.tar.gz"
             New-TarGz $publish $tarGz 'Lapis'
             Write-Host "    $tarGz"
         }

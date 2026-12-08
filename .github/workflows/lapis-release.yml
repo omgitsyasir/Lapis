@@ -8,8 +8,10 @@
 # out the run's own ref, so a manual run must be started on the tag ("Use workflow from: lapis-v0.1.1"),
 # not on a branch. They are built with the LANCommander base version (Directory.Build.props), not the
 # Lapis version: assemblies keep the base version for X-API-Version compatibility and the updater (see
-# Lapis.Version.props). The upstream-named launcher zips are attached too, because the server's updater
-# looks for those names.
+# Lapis.Version.props). Users download Lapis-win-x64-vX.Y.Z.zip and Lapis-linux-x64-vX.Y.Z.tar.gz, named
+# from the tag (lapis-v0.1.4 -> v0.1.4). The upstream-named launcher zips (LANCommander.Launcher-*-x64-v{base}.zip)
+# are attached too and must stay: the server's launcher updater (UpdateService) only lists and parses assets
+# with those names, so without them launchers stop self-updating.
 
 name: Lapis Release
 
@@ -179,8 +181,12 @@ jobs:
       - name: Package Lapis archives
         run: |
           set -euo pipefail
+          # The release's own version, from the tag: lapis-v0.1.4 -> v0.1.4
+          REL="${TAG#lapis-}"
+          case "$REL" in v*) ;; *) REL="v$REL" ;; esac
+
           mkdir -p out
-          cp "artifacts/LANCommander.Launcher-Windows-x64-v$BASE.zip" out/Lapis-win-x64.zip
+          cp "artifacts/LANCommander.Launcher-Windows-x64-v$BASE.zip" "out/Lapis-win-x64-$REL.zip"
 
           # tar keeps the executable bits a zip from the build loses
           mkdir -p linux/Lapis
@@ -188,9 +194,9 @@ jobs:
           # ELF binaries and libraries by magic number (LANCommander.Launcher has a dot in its name), and scripts
           find linux/Lapis -type f -name '*.sh' -exec chmod +x {} +
           find linux/Lapis -type f -exec sh -c 'for f; do [ "$(head -c 4 "$f" | od -An -c | tr -d " ")" = "177ELF" ] && chmod +x "$f"; done; true' _ {} +
-          tar -C linux -czf out/Lapis-linux-x64.tar.gz Lapis
+          tar -C linux -czf "out/Lapis-linux-x64-$REL.tar.gz" Lapis
 
-          # The names the server's updater matches
+          # The names the server's launcher updater matches (see the header): keep them
           cp artifacts/LANCommander.Launcher-*-x64-v"$BASE".zip out/
           ls -la out
 
