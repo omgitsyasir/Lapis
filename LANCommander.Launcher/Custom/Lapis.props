@@ -40,9 +40,16 @@
       <Output TaskParameter="TargetOutputs" ItemName="LapisPipeRelayExe" />
     </MSBuild>
 
+    <!-- One item per file first: metadata in an Include that transforms @(LapisPipeRelayExe) batches over that list,
+         so %(Filename)%(Extension) gave the .config the exe's name too (two publish files named lapis-pipe-relay.exe,
+         NETSDK1152, and a build that never copied the .config). Remove before adding, so a second run adds nothing. -->
     <ItemGroup>
-      <ContentWithTargetPath Include="@(LapisPipeRelayExe);@(LapisPipeRelayExe->'%(FullPath).config')" Condition="Exists('%(FullPath)')"
-                             TargetPath="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <_LapisPipeRelayFile Include="@(LapisPipeRelayExe->'%(FullPath)')" />
+      <_LapisPipeRelayFile Include="@(LapisPipeRelayExe->'%(FullPath).config')" />
+      <ContentWithTargetPath Remove="@(_LapisPipeRelayFile)" />
+      <ContentWithTargetPath Include="@(_LapisPipeRelayFile)" Condition="Exists('%(FullPath)')"
+                             TargetPath="%(_LapisPipeRelayFile.Filename)%(_LapisPipeRelayFile.Extension)"
+                             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
 </Project>
