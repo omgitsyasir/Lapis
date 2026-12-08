@@ -10,7 +10,7 @@
 -->
 <Project>
   <PropertyGroup>
-    <LapisVersion>0.1.2</LapisVersion>
+    <LapisVersion>0.1.3</LapisVersion>
     <LapisRepositoryUrl>https://github.com/omgitsyasir/Lapis</LapisRepositoryUrl>
 
     <PackageProjectUrl>$(LapisRepositoryUrl)</PackageProjectUrl>
