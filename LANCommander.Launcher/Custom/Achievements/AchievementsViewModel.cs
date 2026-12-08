@@ -82,8 +82,11 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
     [ObservableProperty]
     private bool _hasNext;
 
-    public AchievementsViewModel(AchievementService? service, BridgeScanner? scanner = null, LapisDeveloperOptions? developer = null)
+    private readonly BridgeRuntime? _runtime;
+
+    public AchievementsViewModel(AchievementService? service, BridgeScanner? scanner = null, LapisDeveloperOptions? developer = null, BridgeRuntime? runtime = null)
     {
+        _runtime = runtime;
         _service = service;
         _scanner = scanner;
         _developer = developer;
@@ -176,6 +179,11 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
             return;
 
         await _service.ReportUnlocksAsync(GameId, [new BridgeAchievementUnlock(item.ApiName, DateTime.UtcNow)], announce: true);
+
+        // A running game connected over a pipe or socket hears about it too
+        if (_runtime != null)
+            await _runtime.NotifyAchievementUnlockAsync(GameId, item.ApiName);
+
         await _service.SyncAndReloadAsync(GameId, _cancellation.Token);
     }
 

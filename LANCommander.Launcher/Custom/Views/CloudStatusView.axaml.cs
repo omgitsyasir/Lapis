@@ -50,10 +50,13 @@ public partial class CloudStatusView : UserControl
         _viewModel = new CloudStatusViewModel(actionBar, tracker);
         Root.DataContext = _viewModel;
 
-        // Developer Options' bridge pill; absent (hidden) in fixtures
+        var profiles = App.Services?.GetService<BridgeProfileStore>();
+
+        // Developer Options' bridge pill; absent (hidden) in fixtures. It also fetches the game's profile
+        // when the page opens, so the cache follows the server even with the pill hidden.
         if (App.Services?.GetService<BridgeScanner>() is { } scanner && App.Services.GetService<LapisDeveloperOptions>() is { } options)
         {
-            _bridgePill = new BridgeStatusPillViewModel(actionBar, scanner, App.Services.GetService<BridgeRuntime>(), options);
+            _bridgePill = new BridgeStatusPillViewModel(actionBar, scanner, App.Services.GetService<BridgeRuntime>(), options, profiles);
             BridgePill.DataContext = _bridgePill;
         }
     }

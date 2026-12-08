@@ -68,7 +68,8 @@ public abstract class AchievementsHost : UserControl
 
         if (_viewModel == null)
         {
-            _viewModel = new AchievementsViewModel(service, App.Services?.GetService<BridgeScanner>(), App.Services?.GetService<LapisDeveloperOptions>());
+            _viewModel = new AchievementsViewModel(service, App.Services?.GetService<BridgeScanner>(), App.Services?.GetService<LapisDeveloperOptions>(),
+                App.Services?.GetService<BridgeRuntime>());
             _viewModel.PropertyChanged += OnViewModelChanged;
             Root.DataContext = _viewModel;
         }

@@ -34,6 +34,13 @@ public static class LapisApi
 
         /// <summary>GET: an achievement's icon; <c>?variant=gray</c> for the locked one.</summary>
         public static string AchievementIcon(Guid achievementId) => $"{Base}/Achievements/{achievementId}/Icon";
+
+        /// <summary>
+        /// POST (administrators): imports <c>steam_settings/achievements.json</c> and its icons from the game's
+        /// latest archive, returns <see cref="Achievements.AchievementArchiveImportResponse"/>. Listed as
+        /// <see cref="Features.AchievementArchiveImport"/>.
+        /// </summary>
+        public static string ImportAchievementsFromArchive(Guid gameId) => $"{Base}/Games/{gameId}/Achievements/ImportFromArchive";
     }
 
     /// <summary>Feature keys listed in <see cref="LapisCapabilities.Features"/>.</summary>
@@ -41,6 +48,9 @@ public static class LapisApi
     {
         public const string BridgeProfiles = "bridge-profiles";
         public const string Achievements = "achievements";
+
+        /// <summary>The server can import a game's achievements from its archive in one call.</summary>
+        public const string AchievementArchiveImport = "achievements.archive-import";
     }
 }
 

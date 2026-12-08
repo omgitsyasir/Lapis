@@ -41,6 +41,7 @@ public static class LapisEndpoints
         group.MapPost("/Games/{id:guid}/Achievements/Unlock", UnlockAchievementsAsync);
         group.MapGet("/Achievements/{id:guid}/Icon", GetAchievementIconAsync);
         group.MapGet("/Games/{id:guid}/Achievements/SteamSettings.zip", GetSteamSettingsAsync).RequireAuthorization(RoleService.AdministratorRoleName);
+        group.MapPost("/Games/{id:guid}/Achievements/ImportFromArchive", ImportAchievementsFromArchiveAsync).RequireAuthorization(RoleService.AdministratorRoleName);
 
         // Called by the server itself when the media search downloads a Steam trailer; signed, loopback only
         group.MapGet(SteamTrailerRemuxer.RemuxRoute, RemuxSteamTrailerAsync).AllowAnonymous().ExcludeFromDescription();
@@ -78,7 +79,7 @@ public static class LapisEndpoints
 
     internal static IResult GetCapabilities() => TypedResults.Ok(new LapisCapabilities
     {
-        Features = [LapisApi.Features.BridgeProfiles, LapisApi.Features.Achievements],
+        Features = [LapisApi.Features.BridgeProfiles, LapisApi.Features.Achievements, LapisApi.Features.AchievementArchiveImport],
     });
 
     internal static async Task<IResult> GetBridgeProfileAsync(
@@ -144,6 +145,41 @@ public static class LapisEndpoints
         try
         {
             return TypedResults.File(await exporter.ExportAsync(id, cancellationToken), "application/zip", "steam_settings.zip");
+        }
+        catch (AchievementImportException ex)
+        {
+            return TypedResults.Problem(ex.Message, statusCode: StatusCodes.Status409Conflict);
+        }
+    }
+
+    /// <summary>
+    /// Imports the game's <c>steam_settings/achievements.json</c> and icons from its latest archive, as the
+    /// game's Achievements page does: 404 for an unknown game, 409 when the archive has nothing to import.
+    /// </summary>
+    internal static async Task<IResult> ImportAchievementsFromArchiveAsync(
+        Guid id,
+        [FromServices] GoldbergAchievementImporter importer,
+        [FromServices] AchievementService achievements,
+        [FromServices] IDbContextFactory<DatabaseContext> databaseContextFactory,
+        CancellationToken cancellationToken)
+    {
+        if (!await GameExistsAsync(id, databaseContextFactory, cancellationToken))
+            return TypedResults.NotFound();
+
+        try
+        {
+            var result = await importer.ImportFromArchiveAsync(id, cancellationToken);
+            var schema = await achievements.GetSchemaAsync(id, cancellationToken);
+
+            return TypedResults.Ok(new AchievementArchiveImportResponse
+            {
+                Imported = result.Added,
+                Updated = result.Updated,
+                Total = schema.Count,
+                IconsSaved = result.IconsSaved,
+                NotInSource = [.. result.NotInSource],
+                Warnings = [.. result.Warnings],
+            });
         }
         catch (AchievementImportException ex)
         {

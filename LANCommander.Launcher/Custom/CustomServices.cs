@@ -7,6 +7,7 @@ using LANCommander.Launcher.Custom.Bridges.Transports;
 using LANCommander.Launcher.Custom.CloudSync;
 using LANCommander.Launcher.Custom.Developer;
 using LANCommander.Launcher.Custom.Diagnostics;
+using LANCommander.Launcher.Custom.Identity;
 using LANCommander.Launcher.Custom.Integrations;
 using LANCommander.Launcher.Plugins.Extensions;
 using LANCommander.SDK.Abstractions;
@@ -44,6 +45,10 @@ public static class CustomServices
         services.AddSingleton<LapisCapabilityService>();
         services.AddSingleton<LapisUserContext>();
         services.AddSingleton<LapisClientStartup>();
+
+        // Player Identity: the name and SteamID64 every game is given
+        services.AddSingleton<LapisPlayerIdentity>();
+        services.AddSingleton<ISettingsPageExtension, PlayerIdentitySettingsExtension>();
 
         // Bridge Profiles: the transports are bridges like any other; plugins may register more IGameBridges
         services.AddSingleton<BridgeProfileStore>();
@@ -108,7 +113,7 @@ public static class CustomServices
             };
 
             return new BridgeEnvironmentProcessStarter(inner, sp.GetRequiredService<BridgeRuntime>(), sp.GetRequiredService<ILogger<BridgeEnvironmentProcessStarter>>(),
-                sp.GetService<LapisDevTrace>());
+                sp.GetService<LapisDevTrace>(), sp.GetService<LapisPlayerIdentity>());
         });
     }
 }

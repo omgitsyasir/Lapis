@@ -13,13 +13,14 @@ namespace LANCommander.Launcher.Custom.Bridges.Transports;
 /// <summary>
 /// Listens on a Unix domain socket for newline-delimited JSON: the native choice on Linux and SteamOS, and
 /// what Proton games reach through Wine's AF_UNIX support. Also works on Windows 10 and later. A bare name
-/// becomes <c>$XDG_RUNTIME_DIR/{name}.sock</c> (the temp folder when that isn't set).
+/// becomes <c>$XDG_RUNTIME_DIR/{name}.sock</c> (the temp folder when that isn't set). Duplex, like
+/// <see cref="NamedPipeBridge"/>.
 /// </summary>
 public sealed class UnixSocketBridge(ILogger<UnixSocketBridge> logger) : TransportBridge
 {
     public override BridgeTransportMode Mode => BridgeTransportMode.UnixSocket;
 
-    public override string Description => "Newline-delimited JSON over a Unix domain socket.";
+    public override string Description => "Newline-delimited JSON over a Unix domain socket, both ways.";
 
     public override Task<IGameBridgeSession> StartAsync(GameBridgeContext context, CancellationToken cancellationToken)
     {
@@ -37,6 +38,7 @@ public sealed class UnixSocketBridge(ILogger<UnixSocketBridge> logger) : Transpo
 
         var cancellation = new CancellationTokenSource();
         var clients = new ConcurrentBag<Task>();
+        var session = new DuplexListenerSession(path, cancellation);
 
         var loop = Task.Run(async () =>
         {
@@ -58,17 +60,13 @@ public sealed class UnixSocketBridge(ILogger<UnixSocketBridge> logger) : Transpo
                     break;
                 }
 
-                clients.Add(Task.Run(async () =>
-                {
-                    await using var stream = new NetworkStream(client, ownsSocket: true);
-                    await ReadLinesAsync(stream, context, logger, cancellation.Token);
-                }));
+                clients.Add(Task.Run(() => ServeClientAsync(new NetworkStream(client, ownsSocket: true), session, context, logger, cancellation.Token)));
             }
         });
 
         logger.LogInformation("Bridge listening on Unix socket {Path} for game {GameId}", path, context.GameId);
 
-        return Task.FromResult<IGameBridgeSession>(new ListenerSession(path, cancellation, async () =>
+        session.Stop = async () =>
         {
             listener.Dispose();
             await loop;
@@ -81,7 +79,9 @@ public sealed class UnixSocketBridge(ILogger<UnixSocketBridge> logger) : Transpo
             catch (IOException)
             {
             }
-        }));
+        };
+
+        return Task.FromResult<IGameBridgeSession>(session);
     }
 
     /// <summary>A rooted path stays; a bare name goes in the runtime directory, with <c>.sock</c> added when it has no extension.</summary>

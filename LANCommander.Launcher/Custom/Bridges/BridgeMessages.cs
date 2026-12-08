@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace LANCommander.Launcher.Custom.Bridges;
+
+/// <summary>
+/// The typed messages of the bridge protocol (v2), one JSON object per line on a duplex transport.
+/// From the game: <c>session.start</c>, <c>session.end</c>, <c>ping</c>, <c>pong</c>, and achievement
+/// events (anything with an <c>apiName</c>). From the launcher: <c>state.sync</c> (the achievements already
+/// unlocked, sent when the game connects and again on <c>session.start</c>), <c>achievement.unlock</c>
+/// (Test Unlock while the game runs) and <c>pong</c> (answering <c>ping</c>).
+/// </summary>
+public static class BridgeMessages
+{
+    public const int ProtocolVersion = 2;
+
+    public const string SessionStart = "session.start";
+    public const string SessionEnd = "session.end";
+    public const string Ping = "ping";
+    public const string Pong = "pong";
+    public const string StateSync = "state.sync";
+    public const string AchievementUnlock = "achievement.unlock";
+
+    /// <summary>Message types that carry no achievement; the mapper passes over them without a note.</summary>
+    public static readonly IReadOnlySet<string> ControlTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        SessionStart, SessionEnd, Ping, Pong, StateSync,
+    };
+
+    /// <summary><c>{"v":2,"type":"state.sync","unlocked":[...]}</c></summary>
+    public static string CreateStateSync(IEnumerable<string> unlockedApiNames) => new JsonObject
+    {
+        ["v"] = ProtocolVersion,
+        ["type"] = StateSync,
+        ["unlocked"] = new JsonArray(unlockedApiNames.Distinct(StringComparer.Ordinal).Select(n => (JsonNode)JsonValue.Create(n)!).ToArray()),
+    }.ToJsonString();
+
+    /// <summary><c>{"v":2,"type":"achievement.unlock","apiName":"..."}</c></summary>
+    public static string CreateAchievementUnlock(string apiName) => new JsonObject
+    {
+        ["v"] = ProtocolVersion,
+        ["type"] = AchievementUnlock,
+        ["apiName"] = apiName,
+    }.ToJsonString();
+
+    /// <summary><c>{"v":2,"type":"pong"}</c></summary>
+    public static string CreatePong() => new JsonObject { ["v"] = ProtocolVersion, ["type"] = Pong }.ToJsonString();
+
+    /// <summary>
+    /// The <c>type</c> of a single-line JSON object message that is a control message (see
+    /// <see cref="ControlTypes"/>), else null. Cheap: anything not shaped like one is left to the mapper.
+    /// </summary>
+    public static string? GetControlType(string text)
+    {
+        var trimmed = text.AsSpan().Trim();
+
+        if (trimmed.Length < 2 || trimmed[0] != '{' || trimmed[^1] != '}' || trimmed.IndexOf('\n') >= 0)
+            return null;
+
+        try
+        {
+            if (JsonNode.Parse(trimmed.ToString()) is JsonObject obj && GetType(obj) is { } type && ControlTypes.Contains(type))
+                return type.ToLowerInvariant();
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
+    }
+
+    /// <summary>A message object's <c>type</c>, matched ignoring case; null when absent or not a string.</summary>
+    public static string? GetType(JsonObject message)
+    {
+        foreach (var (key, value) in message)
+        {
+            if (string.Equals(key, "type", StringComparison.OrdinalIgnoreCase)
+                && value is JsonValue v && v.TryGetValue<string>(out var type) && !string.IsNullOrWhiteSpace(type))
+                return type.Trim();
+        }
+
+        return null;
+    }
+}

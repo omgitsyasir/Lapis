@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using LANCommander.Custom.Contracts.Achievements;
 using LANCommander.Custom.Contracts.Bridges;
 using LANCommander.Launcher.Custom.Achievements;
 using LANCommander.Launcher.Custom.Bridges.Transports;
@@ -29,6 +30,9 @@ public sealed class BridgeRuntime : IDisposable
 {
     private static readonly TimeSpan WatchdogInterval = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan StartGrace = TimeSpan.FromMinutes(2);
+
+    /// <summary>How long a <c>state.sync</c> waits for the launch's achievement fetch before sending what's cached.</summary>
+    private static readonly TimeSpan StateSyncFetchWait = TimeSpan.FromSeconds(3);
 
     private readonly IServiceProvider _services;
     private readonly BridgeProfileStore _profiles;
@@ -178,7 +182,9 @@ public sealed class BridgeRuntime : IDisposable
         Func<IReadOnlyList<BridgeAchievementUnlock>, BridgePayload, Task> onUnlocks,
         ILogger logger,
         CancellationToken cancellationToken,
-        LapisDevTrace? trace = null)
+        LapisDevTrace? trace = null,
+        Func<IGameBridgeConnection, ValueTask>? onConnected = null,
+        Func<string, BridgePayload, ValueTask>? onControlMessage = null)
     {
         var mappings = MappingsFor(profile, settings);
         var endpoint = EndpointFor(profile, settings);
@@ -192,13 +198,23 @@ public sealed class BridgeRuntime : IDisposable
             Settings = settings,
             Endpoint = endpoint,
             ResolvePlaceholders = placeholders.Resolve,
+            OnConnected = onConnected,
             OnPayload = async payload =>
             {
                 List<BridgeAchievementUnlock> unlocks;
                 var verbose = trace?.IsVerbose == true;
 
                 if (verbose)
-                    trace!.Bridge($"{bridge.Key} received{(payload.IsInitialState ? " initial state" : "")}{(payload.Source != null ? " from " + payload.Source : "")}: {LapisDevTrace.Clip(payload.Text)}");
+                    trace!.Bridge($"{bridge.Key} received{(payload.IsInitialState ? " initial state" : "")}{(payload.Source != null ? " from " + payload.Source : "")}{(payload.Connection != null ? " from " + payload.Connection.Id : "")}: {LapisDevTrace.Clip(payload.Text)}");
+
+                // session.start, session.end, ping, pong: protocol, not achievements
+                if (BridgeMessages.GetControlType(payload.Text) is { } controlType)
+                {
+                    if (onControlMessage != null)
+                        await onControlMessage(controlType, payload);
+
+                    return;
+                }
 
                 try
                 {
@@ -250,11 +266,12 @@ public sealed class BridgeRuntime : IDisposable
 
             var achievements = _services.GetService<AchievementService>();
 
-            // Fetch the schema now, so unlocks during play can be named in toasts even if the server drops
-            if (achievements is { IsAvailable: true })
-                _ = achievements.GetAsync(e.GameId, refresh: true, CancellationToken.None);
-
             var run = new GameRun(resolved);
+
+            // Fetch the schema now, so unlocks during play can be named in toasts even if the server drops,
+            // and so the state.sync a connecting game gets is the server's
+            if (achievements is { IsAvailable: true })
+                run.AchievementsFetch = achievements.GetAsync(e.GameId, refresh: true, CancellationToken.None);
 
             foreach (var (bridge, settings) in plan)
             {
@@ -262,7 +279,9 @@ public sealed class BridgeRuntime : IDisposable
                 {
                     var session = await StartBridgeAsync(bridge, settings, resolved.Profile, placeholders, e.GameId, userId, e.InstallDirectory,
                         (unlocks, payload) => achievements?.ReportUnlocksAsync(e.GameId, unlocks, announce: !payload.IsInitialState) ?? Task.CompletedTask,
-                        _logger, cancellationToken, _trace);
+                        _logger, cancellationToken, _trace,
+                        onConnected: connection => SendStateSyncAsync(e.GameId, run, bridge.Key, connection, "connected"),
+                        onControlMessage: (type, payload) => OnControlMessageAsync(e.GameId, run, bridge.Key, type, payload));
 
                     if (_trace?.IsVerbose == true)
                         _trace.Bridge($"{bridge.Key} started for game {e.GameId} at {session.Endpoint}");
@@ -307,6 +326,101 @@ public sealed class BridgeRuntime : IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Game {GameId}'s bridges couldn't be set up; it launches without them", e.GameId);
+        }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="message"/> (one line of JSON) to every game process connected to a duplex
+    /// bridge of <paramref name="gameId"/>'s run; returns how many took it. Zero when the game isn't running
+    /// or its transport only listens.
+    /// </summary>
+    public async Task<int> SendToGameAsync(Guid gameId, string message, CancellationToken cancellationToken = default)
+    {
+        if (!_runs.TryGetValue(gameId, out var run))
+            return 0;
+
+        var sent = 0;
+
+        foreach (var (key, session) in run.Sessions)
+        {
+            if (session is not IDuplexGameBridgeSession duplex)
+                continue;
+
+            try
+            {
+                var count = await duplex.SendAsync(message, cancellationToken);
+                sent += count;
+
+                _trace?.Bridge($"{key} sent to {count} client{(count == 1 ? "" : "s")}: {LapisDevTrace.Clip(message)}");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Bridge {Bridge} couldn't write to game {GameId}", key, gameId);
+            }
+        }
+
+        return sent;
+    }
+
+    /// <summary>Tells a running game an achievement unlocked (<c>achievement.unlock</c>), for Test Unlock.</summary>
+    public Task<int> NotifyAchievementUnlockAsync(Guid gameId, string apiName, CancellationToken cancellationToken = default)
+        => SendToGameAsync(gameId, BridgeMessages.CreateAchievementUnlock(apiName), cancellationToken);
+
+    /// <summary>A game process connected (or said <c>session.start</c>): sends it the achievements it has.</summary>
+    private async ValueTask SendStateSyncAsync(Guid gameId, GameRun run, string bridgeKey, IGameBridgeConnection connection, string reason)
+    {
+        var unlocked = await GetUnlockedAsync(gameId, run);
+
+        if (unlocked == null)
+        {
+            _trace?.Bridge($"{bridgeKey}: {connection.Id} {reason}; no achievement list to sync");
+            return;
+        }
+
+        var sent = await connection.SendAsync(BridgeMessages.CreateStateSync(unlocked));
+
+        _logger.LogDebug("Bridge {Bridge} sent state.sync ({Count} unlocked) to {Client} of game {GameId}: {Result}",
+            bridgeKey, unlocked.Count, connection.Id, gameId, sent ? "sent" : "client gone");
+        _trace?.Bridge($"{bridgeKey}: {connection.Id} {reason}; state.sync with {unlocked.Count} unlocked {(sent ? "sent" : "not sent (client gone)")}");
+    }
+
+    private async ValueTask OnControlMessageAsync(Guid gameId, GameRun run, string bridgeKey, string type, BridgePayload payload)
+    {
+        switch (type)
+        {
+            case BridgeMessages.SessionStart when payload.Connection != null:
+                await SendStateSyncAsync(gameId, run, bridgeKey, payload.Connection, "sent session.start");
+                break;
+
+            case BridgeMessages.Ping when payload.Connection != null:
+                await payload.Connection.SendAsync(BridgeMessages.CreatePong());
+                break;
+
+            case BridgeMessages.SessionEnd:
+                _trace?.Bridge($"{bridgeKey}: {payload.Connection?.Id ?? "game"} ended its session");
+                break;
+        }
+    }
+
+    /// <summary>The API names unlocked for the game: the server's list (waiting briefly for the launch's fetch), with queued unlocks.</summary>
+    private async Task<List<string>?> GetUnlockedAsync(Guid gameId, GameRun run)
+    {
+        if (_services.GetService<AchievementService>() is not { } achievements)
+            return null;
+
+        try
+        {
+            if (run.AchievementsFetch is { } fetch)
+                await Task.WhenAny(fetch, Task.Delay(StateSyncFetchWait));
+
+            var list = await achievements.GetAsync(gameId, refresh: false);
+
+            return list?.Achievements.Where(a => a.Unlocked).Select(a => a.ApiName).ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Couldn't read game {GameId}'s achievements for state.sync", gameId);
+            return null;
         }
     }
 
@@ -393,6 +507,9 @@ public sealed class BridgeRuntime : IDisposable
         public ResolvedBridgeProfile Profile { get; } = profile;
 
         public DateTime StartedOn { get; } = DateTime.UtcNow;
+
+        /// <summary>The launch's fetch of the achievement list, which <c>state.sync</c> waits on.</summary>
+        public Task<GameAchievementsResponse?>? AchievementsFetch { get; set; }
 
         public List<(string Key, IGameBridgeSession Session)> Sessions { get; } = new();
 

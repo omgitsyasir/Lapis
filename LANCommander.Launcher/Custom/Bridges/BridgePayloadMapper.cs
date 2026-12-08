@@ -154,6 +154,15 @@ public static partial class BridgePayloadMapper
 
             if (string.IsNullOrWhiteSpace(apiName))
             {
+                // Protocol messages (session.start, pong, ...) carry no achievement: not worth a note
+                if (record.Node is JsonObject message && BridgeMessages.GetType(message) is { } type)
+                {
+                    if (!BridgeMessages.ControlTypes.Contains(type))
+                        trace?.Invoke($"'{type}' message ignored: it names no achievement");
+
+                    continue;
+                }
+
                 trace?.Invoke($"Record {Describe(record)} skipped: missing apiName ({shape.ApiName})");
                 continue;
             }

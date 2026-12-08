@@ -34,6 +34,29 @@ public interface IGameBridgeSession : IAsyncDisposable
     string Endpoint { get; }
 }
 
+/// <summary>
+/// A started bridge that can also write to the game (newline-delimited JSON over a pipe or socket, say).
+/// Hosts check for it; a session without it only listens.
+/// </summary>
+public interface IDuplexGameBridgeSession : IGameBridgeSession
+{
+    /// <summary>Game processes connected right now.</summary>
+    int ConnectedClients { get; }
+
+    /// <summary>Writes one message (a line of JSON, without its newline) to every connected client; returns how many took it.</summary>
+    ValueTask<int> SendAsync(string message, CancellationToken cancellationToken = default);
+}
+
+/// <summary>One connected game process on a duplex bridge, for replying to it alone.</summary>
+public interface IGameBridgeConnection
+{
+    /// <summary>Unique within the bridge session, for logs.</summary>
+    string Id { get; }
+
+    /// <summary>Writes one message (a line of JSON, without its newline); false when the client has gone.</summary>
+    ValueTask<bool> SendAsync(string message, CancellationToken cancellationToken = default);
+}
+
 /// <summary>What a bridge gets when a game starts.</summary>
 public sealed class GameBridgeContext
 {
@@ -57,6 +80,9 @@ public sealed class GameBridgeContext
 
     /// <summary>Hands a payload the game sent to the host, which maps it through the profile's field mappings.</summary>
     public required Func<BridgePayload, ValueTask> OnPayload { get; init; }
+
+    /// <summary>A duplex bridge calls this when a game process connects, so the host can greet it (send it state). Optional.</summary>
+    public Func<IGameBridgeConnection, ValueTask>? OnConnected { get; init; }
 }
 
 /// <summary>One message from the game, as text (JSON or INI).</summary>
@@ -66,4 +92,5 @@ public sealed class GameBridgeContext
 /// records what it holds but doesn't announce it as new.
 /// </param>
 /// <param name="Source">Where it came from, for logs: the file a file watch read, say. Optional.</param>
-public sealed record BridgePayload(string Text, bool IsInitialState = false, string? Source = null);
+/// <param name="Connection">On a duplex bridge, the client that sent it, to reply to. Optional.</param>
+public sealed record BridgePayload(string Text, bool IsInitialState = false, string? Source = null, IGameBridgeConnection? Connection = null);

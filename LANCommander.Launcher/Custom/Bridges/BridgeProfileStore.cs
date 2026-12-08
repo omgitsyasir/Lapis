@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -60,7 +61,12 @@ public sealed class BridgeProfileStore(
     /// <summary>How long a launch waits for the server's profile before using the cached one.</summary>
     public static readonly TimeSpan LaunchFetchTimeout = TimeSpan.FromSeconds(3);
 
+    /// <summary>The least time between two page-open refreshes of one game's profile.</summary>
+    public static readonly TimeSpan PageRefreshInterval = TimeSpan.FromSeconds(10);
+
     private const string OverrideKey = "bridge-profile:local-override";
+
+    private readonly ConcurrentDictionary<Guid, DateTime> _pageRefreshes = new();
 
     /// <summary>Raised after a fetch or an override change.</summary>
     public event Action? Changed;
@@ -91,6 +97,36 @@ public sealed class BridgeProfileStore(
     /// <summary>Fetches a game's profile (merged over the default by the server). Returns null, keeping the cache, when it can't.</summary>
     public Task<BridgeProfileDocument?> RefreshForGameAsync(Guid gameId, CancellationToken cancellationToken = default)
         => FetchAsync(gameId, cancellationToken);
+
+    /// <summary>
+    /// Fetches a game's profile in the background when its page opens (online only, at most once per
+    /// <see cref="PageRefreshInterval"/>), so a change made on the server shows without launching the game.
+    /// <see cref="Changed"/> is raised when it arrives.
+    /// </summary>
+    public void RefreshForGameInBackground(Guid gameId)
+    {
+        if (gameId == Guid.Empty || !api.IsOnline)
+            return;
+
+        var now = DateTime.UtcNow;
+
+        if (_pageRefreshes.TryGetValue(gameId, out var last) && now - last < PageRefreshInterval)
+            return;
+
+        _pageRefreshes[gameId] = now;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await RefreshForGameAsync(gameId);
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug(ex, "Refreshing game {GameId}'s bridge profile failed", gameId);
+            }
+        });
+    }
 
     /// <summary>
     /// The profile a game runs under: the server's (fetched now when <paramref name="refresh"/>, waiting at

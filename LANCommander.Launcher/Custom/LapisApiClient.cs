@@ -55,7 +55,10 @@ public sealed class LapisApiClient(IServiceProvider services, ILogger<LapisApiCl
     public Task<LapisApiResult<T>> PostAsync<T>(string route, object body, CancellationToken cancellationToken = default) where T : class
         => SendAsync<T>(HttpMethod.Post, route, body, true, cancellationToken);
 
-    /// <summary>Downloads a file the server serves, such as an achievement icon; null when it can't.</summary>
+    /// <summary>
+    /// Downloads a file the server serves, such as an achievement icon; null when it can't, when the
+    /// response isn't a success, or when it's an HTML page (a stock server's web UI answering an unknown path).
+    /// </summary>
     public async Task<byte[]?> GetBytesAsync(string route, CancellationToken cancellationToken = default)
     {
         var factory = services.GetService<ApiRequestFactory>();
@@ -65,16 +68,29 @@ public sealed class LapisApiClient(IServiceProvider services, ILogger<LapisApiCl
 
         try
         {
-            await using var stream = await factory.Create()
+            // The builder buffers the body (and tries it as JSON, harmlessly), so it can be read again as bytes
+            var sent = await factory.Create()
+                .UseMethod(HttpMethod.Get)
                 .UseAuthenticationToken()
                 .UseRoute(route)
                 .UseCancellationToken(cancellationToken)
-                .StreamAsync();
+                .SendAsync<JsonNode>();
 
-            using var buffer = new MemoryStream();
-            await stream.CopyToAsync(buffer, cancellationToken);
+            using var response = sent.Response;
 
-            return buffer.ToArray();
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogDebug("Could not download {Route}: {Status}", route, (int)response.StatusCode);
+                return null;
+            }
+
+            if (response.Content.Headers.ContentType?.MediaType is { } mediaType && mediaType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase))
+            {
+                logger.LogDebug("Could not download {Route}: the server answered with a web page", route);
+                return null;
+            }
+
+            return await response.Content.ReadAsByteArrayAsync(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

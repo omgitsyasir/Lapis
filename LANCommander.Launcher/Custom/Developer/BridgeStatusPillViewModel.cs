@@ -12,7 +12,8 @@ namespace LANCommander.Launcher.Custom.Developer;
 /// The developer bridge status pill beside CLOUD STATUS: <c>Bridge: NamedPipe (Ready)</c>,
 /// <c>Bridge: FileWatch (Watching)</c>, <c>Bridge: FileWatch (Path not found)</c>. Shown only while
 /// Developer Options are on and the game is installed. Looks again every few seconds, since a watched
-/// file can appear at any time.
+/// file can appear at any time. Opening a game (or switching to another) fetches its profile from the
+/// server in the background, so a transport changed there shows here at once.
 /// </summary>
 public sealed partial class BridgeStatusPillViewModel : ObservableObject, IDisposable
 {
@@ -20,6 +21,7 @@ public sealed partial class BridgeStatusPillViewModel : ObservableObject, IDispo
     private readonly BridgeScanner _scanner;
     private readonly BridgeRuntime? _runtime;
     private readonly LapisDeveloperOptions _options;
+    private readonly BridgeProfileStore? _profiles;
     private readonly DispatcherTimer _poll = new() { Interval = TimeSpan.FromSeconds(5) };
     private int _version;
 
@@ -32,8 +34,10 @@ public sealed partial class BridgeStatusPillViewModel : ObservableObject, IDispo
     [ObservableProperty]
     private bool _isProblem;
 
-    public BridgeStatusPillViewModel(GameActionBarViewModel actionBar, BridgeScanner scanner, BridgeRuntime? runtime, LapisDeveloperOptions options)
+    public BridgeStatusPillViewModel(GameActionBarViewModel actionBar, BridgeScanner scanner, BridgeRuntime? runtime, LapisDeveloperOptions options,
+        BridgeProfileStore? profiles = null)
     {
+        _profiles = profiles;
         _actionBar = actionBar;
         _scanner = scanner;
         _runtime = runtime;
@@ -45,8 +49,12 @@ public sealed partial class BridgeStatusPillViewModel : ObservableObject, IDispo
         if (_runtime != null)
             _runtime.RunsChanged += OnRunsChanged;
 
+        if (_profiles != null)
+            _profiles.Changed += OnProfilesChanged;
+
         _poll.Tick += (_, _) => _ = RefreshAsync();
 
+        _profiles?.RefreshForGameInBackground(_actionBar.GameId);
         _ = RefreshAsync();
     }
 
@@ -55,7 +63,12 @@ public sealed partial class BridgeStatusPillViewModel : ObservableObject, IDispo
         if (e.PropertyName is nameof(GameActionBarViewModel.GameId) or nameof(GameActionBarViewModel.IsInstalled)
             or nameof(GameActionBarViewModel.IsRunning) or nameof(GameActionBarViewModel.InstallDirectory))
             _ = RefreshAsync();
+
+        if (e.PropertyName == nameof(GameActionBarViewModel.GameId))
+            _profiles?.RefreshForGameInBackground(_actionBar.GameId);
     }
+
+    private void OnProfilesChanged() => Dispatcher.UIThread.Post(() => _ = RefreshAsync());
 
     private void OnOptionsChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -111,5 +124,8 @@ public sealed partial class BridgeStatusPillViewModel : ObservableObject, IDispo
 
         if (_runtime != null)
             _runtime.RunsChanged -= OnRunsChanged;
+
+        if (_profiles != null)
+            _profiles.Changed -= OnProfilesChanged;
     }
 }

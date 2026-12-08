@@ -290,22 +290,50 @@ public sealed class AchievementService : IDisposable
         var bytes = await _api.GetBytesAsync(url, cancellationToken);
 
         if (bytes == null || bytes.Length == 0)
-            return null;
+            return File.Exists(path) ? path : null;
+
+        // Unlocks arriving together fetch the same icon at once: each writes its own temp file, and the
+        // first to finish wins the move
+        var temp = Path.Combine(IconDirectory, $"{Path.GetFileNameWithoutExtension(path)}.{Guid.NewGuid():N}.img.tmp");
 
         try
         {
             Directory.CreateDirectory(IconDirectory);
 
-            var temp = path + ".tmp";
             await File.WriteAllBytesAsync(temp, bytes, cancellationToken);
-            File.Move(temp, path, overwrite: true);
+
+            try
+            {
+                File.Move(temp, path, overwrite: false);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                // Another request cached it first; same icon
+            }
 
             return path;
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogDebug(ex, "Couldn't cache icon {Url}", url);
-            return null;
+            return File.Exists(path) ? path : null;
+        }
+        finally
+        {
+            TryDelete(temp);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A leftover temp file is harmless
         }
     }
 

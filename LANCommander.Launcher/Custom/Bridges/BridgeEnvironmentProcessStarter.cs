@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using LANCommander.Launcher.Custom.Developer;
+using LANCommander.Launcher.Custom.Identity;
 using LANCommander.SDK.Abstractions;
 using Microsoft.Extensions.Logging;
 
@@ -13,32 +15,54 @@ namespace LANCommander.Launcher.Custom.Bridges;
 /// Wraps whichever <see cref="IGameProcessStarter"/> the launcher has (the Interposer's on Windows, none
 /// elsewhere) and sets the game's Bridge Profile environment variables on its start info first, so they
 /// reach the game whether the inner starter launches it or declines and the SDK does. This is how the
-/// profile's <c>LAPIS_*</c> variables get in without touching <c>GameClient.RunAsync</c>.
+/// profile's <c>LAPIS_*</c> variables get in without touching <c>GameClient.RunAsync</c>. Every game also
+/// gets the player's identity (<c>LAPIS_PLAYER_NAME</c>, <c>LAPIS_STEAM_ID</c>,
+/// <c>LAPIS_SUPPRESS_EMULATOR_OVERLAY</c>), profile or not; those win over a profile's variables of the same name.
 /// </summary>
 public sealed class BridgeEnvironmentProcessStarter(
     IGameProcessStarter? inner,
     BridgeRuntime runtime,
     ILogger<BridgeEnvironmentProcessStarter> logger,
-    LapisDevTrace? trace = null) : IGameProcessStarter
+    LapisDevTrace? trace = null,
+    LapisPlayerIdentity? identity = null) : IGameProcessStarter
 {
-    public Task<StartedGameProcess> StartAsync(GameProcessStartContext context, CancellationToken cancellationToken)
+    public async Task<StartedGameProcess> StartAsync(GameProcessStartContext context, CancellationToken cancellationToken)
     {
         try
         {
-            Apply(context);
+            Apply(context, await GetEnvironmentAsync(context, cancellationToken));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Couldn't set the bridge environment for game {GameId}; starting it without", context.GameId);
         }
 
-        return inner?.StartAsync(context, cancellationToken) ?? Task.FromResult<StartedGameProcess>(null!);
+        return inner != null ? await inner.StartAsync(context, cancellationToken) : null!;
     }
 
-    private void Apply(GameProcessStartContext context)
+    /// <summary>The profile's variables with the player's identity over them.</summary>
+    private async Task<IReadOnlyDictionary<string, string>> GetEnvironmentAsync(GameProcessStartContext context, CancellationToken cancellationToken)
     {
-        var environment = runtime.GetEnvironment(context.GameId);
+        var environment = new Dictionary<string, string>(runtime.GetEnvironment(context.GameId), StringComparer.Ordinal);
 
+        if (identity == null)
+            return environment;
+
+        try
+        {
+            foreach (var (name, value) in await identity.GetEnvironmentAsync(cancellationToken))
+                environment[name] = value;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Couldn't read the player identity for game {GameId}; starting it without", context.GameId);
+        }
+
+        return environment;
+    }
+
+    private void Apply(GameProcessStartContext context, IReadOnlyDictionary<string, string> environment)
+    {
         if (environment.Count == 0)
         {
             trace?.Launch($"Starting {context.StartInfo.FileName} for game {context.GameId}: no bridge environment to inject");

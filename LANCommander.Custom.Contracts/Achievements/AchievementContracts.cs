@@ -62,3 +62,23 @@ public sealed class AchievementUnlockResponse
     /// <summary>Names the game's schema doesn't have; ignored.</summary>
     public List<string> Unknown { get; set; } = [];
 }
+
+/// <summary>What importing a game's achievements from its archive changed.</summary>
+public sealed class AchievementArchiveImportResponse
+{
+    /// <summary>Achievements the import added.</summary>
+    public int Imported { get; set; }
+
+    /// <summary>Achievements already stored that the import updated.</summary>
+    public int Updated { get; set; }
+
+    /// <summary>Achievements the game has now.</summary>
+    public int Total { get; set; }
+
+    public int IconsSaved { get; set; }
+
+    /// <summary>Achievements already stored that the archive's file lacks; kept.</summary>
+    public List<string> NotInSource { get; set; } = [];
+
+    public List<string> Warnings { get; set; } = [];
+}
