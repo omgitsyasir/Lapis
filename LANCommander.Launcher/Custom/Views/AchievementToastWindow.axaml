@@ -1,5 +1,5 @@
-<!-- An achievement unlock toast: borderless, topmost, never activated, and click-through on Windows,
-     so it can sit over a running game without taking focus or input. -->
+<!-- An achievement unlock or progress milestone toast: borderless, topmost, never activated, and click-through
+     on Windows, so it can sit over a running game without taking focus or input. Slides in from the screen edge. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LANCommander.Launcher.Custom.Views.AchievementToastWindow"
@@ -23,13 +23,20 @@
         </Transitions>
     </Window.Transitions>
 
-    <Border Width="340"
+    <Border x:Name="Card"
+            Width="340"
             Padding="12"
+            RenderTransform="translateX(48px)"
             CornerRadius="10"
             Background="{DynamicResource SurfacePopoverBrush}"
             BorderBrush="{DynamicResource HairlineBorderStrongBrush}"
             BorderThickness="1"
             IsHitTestVisible="False">
+        <Border.Transitions>
+            <Transitions>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.32" Easing="CubicEaseOut" />
+            </Transitions>
+        </Border.Transitions>
         <Grid ColumnDefinitions="56,12,*">
             <Border Width="56" Height="56" CornerRadius="6" ClipToBounds="True"
                     Background="{DynamicResource SurfaceRaisedBrush}">
@@ -42,7 +49,7 @@
                 </Panel>
             </Border>
             <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center">
-                <TextBlock Text="ACHIEVEMENT UNLOCKED" Classes="Kicker"
+                <TextBlock x:Name="KickerText" Text="ACHIEVEMENT UNLOCKED" Classes="Kicker"
                            Foreground="{DynamicResource AccentTextBrush}" />
                 <TextBlock x:Name="TitleText" FontWeight="SemiBold"
                            FontSize="{DynamicResource FontSizeBody}"
@@ -51,6 +58,12 @@
                            FontSize="{DynamicResource FontSizeCaption}"
                            TextWrapping="Wrap" MaxLines="2"
                            TextTrimming="CharacterEllipsis" />
+                <Grid x:Name="ProgressRow" ColumnDefinitions="*,8,Auto" IsVisible="False" Margin="0,4,0,0">
+                    <ProgressBar x:Name="ProgressBar" Minimum="0" Maximum="100" Height="6" MinHeight="6"
+                                 VerticalAlignment="Center" CornerRadius="3" />
+                    <TextBlock x:Name="ProgressText" Grid.Column="2" Classes="Mono"
+                               FontSize="{DynamicResource FontSizeCaption}" Opacity="0.8" VerticalAlignment="Center" />
+                </Grid>
             </StackPanel>
         </Grid>
     </Border>

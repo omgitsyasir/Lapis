@@ -1,0 +1,31 @@
+<!-- A game's Manage dialog → Lapis Runtime: its own primary controller, controller isolation and DLC unlock. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ov="using:LANCommander.Launcher.Custom.Overlay"
+             x:Class="LANCommander.Launcher.Custom.Overlay.GameRuntimeManageView"
+             x:DataType="ov:GameRuntimeOverridesViewModel">
+
+    <StackPanel Spacing="16">
+        <TextBlock Text="What this game is told at launch. Default follows Settings → Overlay. The overlay's Controllers tab changes these too."
+                   Opacity="0.6" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="Primary controller" Opacity="0.7" />
+            <ComboBox ItemsSource="{Binding PrimaryChoices}" SelectedItem="{Binding PrimaryController}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="Isolate primary controller" Opacity="0.7" />
+            <ComboBox ItemsSource="{Binding IsolateChoices}" SelectedItem="{Binding IsolateController}" HorizontalAlignment="Stretch" />
+            <TextBlock Text="The game sees only the primary controller." Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="Unlock all DLC" Opacity="0.7" />
+            <ComboBox ItemsSource="{Binding DlcChoices}" SelectedItem="{Binding UnlockAllDlc}" HorizontalAlignment="Stretch" />
+            <TextBlock Text="Asks the game's Steam emulator to report every DLC as owned." Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" />
+        </StackPanel>
+
+        <TextBlock Text="{Binding EffectiveText}" Classes="Mono" Opacity="0.55" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

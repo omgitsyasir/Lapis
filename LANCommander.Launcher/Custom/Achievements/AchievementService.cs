@@ -9,6 +9,7 @@ using LANCommander.Custom.Contracts;
 using LANCommander.Custom.Contracts.Achievements;
 using LANCommander.Launcher.Custom.Bridges;
 using LANCommander.Launcher.Custom.Developer;
+using LANCommander.Launcher.Custom.Overlay;
 using LANCommander.SDK;
 using Microsoft.Extensions.Logging;
 
@@ -37,6 +38,7 @@ public sealed class AchievementService : IDisposable
     private readonly AchievementToastService? _toasts;
     private readonly ILogger<AchievementService> _logger;
     private readonly LapisDevTrace? _trace;
+    private readonly LapisOverlayOptions? _overlay;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
     private readonly object _cacheGate = new();
     private readonly SemaphoreSlim _progressSyncLock = new(1, 1);
@@ -51,9 +53,11 @@ public sealed class AchievementService : IDisposable
         LapisUserContext user,
         ILogger<AchievementService> logger,
         AchievementToastService? toasts = null,
-        LapisDevTrace? trace = null)
+        LapisDevTrace? trace = null,
+        LapisOverlayOptions? overlay = null)
     {
         _trace = trace;
+        _overlay = overlay;
         _api = api;
         _store = store;
         _capabilities = capabilities;
@@ -188,7 +192,11 @@ public sealed class AchievementService : IDisposable
             {
                 var iconPath = info != null ? await GetIconPathAsync(info, gray: false) : null;
 
-                _toasts.Show(new AchievementToast(info?.DisplayName is { Length: > 0 } name ? name : unlock.ApiName, info?.Description, iconPath));
+                _toasts.Show(new AchievementToast(info?.DisplayName is { Length: > 0 } name ? name : unlock.ApiName, info?.Description, iconPath)
+                {
+                    ApiName = unlock.ApiName,
+                    GameId = gameId,
+                });
             }
         }
 
@@ -221,6 +229,7 @@ public sealed class AchievementService : IDisposable
 
         var changes = new List<AchievementProgressChange>();
         var completed = new List<BridgeAchievementUnlock>();
+        var milestones = new List<(AchievementInfo? Info, string ApiName, int Current, int Max, int Percent)>();
 
         // One payload at a time, so two reports completing the same achievement unlock it once
         await _progressGate.WaitAsync();
@@ -249,6 +258,8 @@ public sealed class AchievementService : IDisposable
 
                 AchievementProgressRecord? stored = null;
                 var moved = false;
+                var previous = info?.CurrentProgress ?? 0;
+                var reachedMax = false;
 
                 foreach (var report in group.OrderBy(r => r.UpdatedAt))
                 {
@@ -262,6 +273,7 @@ public sealed class AchievementService : IDisposable
                     if (AchievementProgressMath.IsComplete(record.CurrentProgress, record.MaxProgress))
                     {
                         completed.Add(new BridgeAchievementUnlock(group.Key, report.UpdatedAt));
+                        reachedMax = true;
                         break;
                     }
                 }
@@ -276,6 +288,11 @@ public sealed class AchievementService : IDisposable
 
                 changes.Add(new AchievementProgressChange(group.Key, stored.CurrentProgress, stored.MaxProgress));
 
+                // A milestone toast for progress crossing 25%, 50%, ... (the unlock toasts at 100%); secrets stay secret
+                if (announce && !reachedMax && info?.Hidden != true
+                    && ProgressMilestones.Crossed(previous, stored.CurrentProgress, stored.MaxProgress, _overlay?.MilestoneStepPercent ?? 25) is { } percent)
+                    milestones.Add((info, group.Key, stored.CurrentProgress, stored.MaxProgress, percent));
+
                 if (info != null)
                 {
                     info.CurrentProgress = stored.CurrentProgress;
@@ -287,6 +304,24 @@ public sealed class AchievementService : IDisposable
             {
                 ProgressChanged?.Invoke(gameId, changes);
                 _progressSync.Trigger();
+            }
+
+            if (_toasts != null)
+            {
+                foreach (var (info, apiName, current, max, percent) in milestones)
+                {
+                    var iconPath = info != null ? await GetIconPathAsync(info, gray: true) : null;
+
+                    _toasts.Show(new AchievementToast(info?.DisplayName is { Length: > 0 } name ? name : apiName, info?.Description, iconPath)
+                    {
+                        Kind = AchievementToastKind.Milestone,
+                        ApiName = apiName,
+                        GameId = gameId,
+                        Current = current,
+                        Max = max,
+                        MilestonePercent = percent,
+                    });
+                }
             }
 
             // Completed: the standard unlock (queue, toast, server); the unlock it records stops later reports

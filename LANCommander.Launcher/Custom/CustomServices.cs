@@ -9,6 +9,8 @@ using LANCommander.Launcher.Custom.Developer;
 using LANCommander.Launcher.Custom.Diagnostics;
 using LANCommander.Launcher.Custom.Identity;
 using LANCommander.Launcher.Custom.Integrations;
+using LANCommander.Launcher.Custom.Overlay;
+using LANCommander.Launcher.Custom.Overlay.Input;
 using LANCommander.Launcher.Plugins.Extensions;
 using LANCommander.SDK.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,6 +52,16 @@ public static class CustomServices
         services.AddSingleton<LapisPlayerIdentity>();
         services.AddSingleton<ISettingsPageExtension, PlayerIdentitySettingsExtension>();
 
+        // Overlay: toast and drawer settings, per-game runtime overrides (env vars), live session telemetry,
+        // global input while a game runs, and the drawer itself
+        services.AddSingleton<LapisOverlayOptions>(sp => new LapisOverlayOptions(sp.GetRequiredService<LapisStore>(), sp.GetService<ILogger<LapisOverlayOptions>>()));
+        services.AddSingleton<LapisRuntimeOverrides>();
+        services.AddSingleton<LiveSessionStore>();
+        services.AddSingleton<OverlayInputService>();
+        services.AddSingleton<OverlayCoordinator>();
+        services.AddSingleton<ISettingsPageExtension, OverlaySettingsExtension>();
+        services.AddSingleton<IGameManageSectionExtension, GameRuntimeManageSection>();
+
         // Bridge Profiles: the transports are bridges like any other; plugins may register more IGameBridges
         services.AddSingleton<BridgeProfileStore>();
         services.AddSingleton<BridgeRuntime>();
@@ -88,6 +100,15 @@ public static class CustomServices
         {
             services.GetService<ILogger<LapisClientStartup>>()?.LogError(ex, "Lapis features couldn't start");
         }
+
+        try
+        {
+            services.GetRequiredService<OverlayCoordinator>().Start();
+        }
+        catch (Exception ex)
+        {
+            services.GetService<ILogger<OverlayCoordinator>>()?.LogError(ex, "[Overlay] The in-game overlay couldn't start");
+        }
     }
 
     /// <summary>
@@ -113,7 +134,7 @@ public static class CustomServices
             };
 
             return new BridgeEnvironmentProcessStarter(inner, sp.GetRequiredService<BridgeRuntime>(), sp.GetRequiredService<ILogger<BridgeEnvironmentProcessStarter>>(),
-                sp.GetService<LapisDevTrace>(), sp.GetService<LapisPlayerIdentity>());
+                sp.GetService<LapisDevTrace>(), sp.GetService<LapisPlayerIdentity>(), sp.GetService<LapisRuntimeOverrides>());
         });
     }
 }

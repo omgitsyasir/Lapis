@@ -1,30 +1,42 @@
 using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using LANCommander.Launcher.Custom.Overlay;
 using LANCommander.Launcher.Custom.Views;
 using Microsoft.Extensions.Logging;
 
 namespace LANCommander.Launcher.Custom.Achievements;
 
-/// <summary>An unlock to announce.</summary>
-public sealed record AchievementToast(string Title, string? Description, string? IconPath);
-
 /// <summary>
-/// Shows achievement unlocks one after another as <see cref="AchievementToastWindow"/>s in the bottom-right
-/// corner of the display the player is looking at. Safe to call from any thread.
+/// Shows achievement unlocks and progress milestones one after another as <see cref="AchievementToastWindow"/>s
+/// in the corner of the display the player is looking at that Settings → Overlay picks, for as long as it says,
+/// with the unlock chime when it's on. Queued through <see cref="ToastQueue"/>. Safe to call from any thread.
 /// </summary>
-public sealed class AchievementToastService(ILogger<AchievementToastService> logger)
+public sealed class AchievementToastService(ILogger<AchievementToastService> logger, LapisOverlayOptions? options = null)
 {
-    /// <summary>How long each toast stays up, fades included.</summary>
+    /// <summary>How long each toast stays up when no options are registered, fades included.</summary>
     public static readonly TimeSpan Duration = TimeSpan.FromSeconds(5);
 
-    private readonly Queue<AchievementToast> _queue = new();
+    private readonly ToastQueue _queue = new();
     private readonly object _gate = new();
     private bool _showing;
 
+    /// <summary>Raised (any thread) for every toast accepted, shown or not; the overlay drawer lists them.</summary>
+    public event Action<AchievementToast>? Announced;
+
     public void Show(AchievementToast toast)
     {
+        Announced?.Invoke(toast);
+
+        if (!toast.Force && options != null)
+        {
+            if (!options.ToastsEnabled)
+                return;
+
+            if (toast.Kind == AchievementToastKind.Milestone && !options.MilestoneToasts)
+                return;
+        }
+
         lock (_gate)
         {
             _queue.Enqueue(toast);
@@ -46,19 +58,20 @@ public sealed class AchievementToastService(ILogger<AchievementToastService> log
 
             lock (_gate)
             {
-                if (_queue.Count == 0)
+                if (!_queue.TryDequeue(out toast))
                 {
                     _showing = false;
                     return;
                 }
-
-                toast = _queue.Dequeue();
             }
 
             try
             {
+                if (toast.Kind == AchievementToastKind.Unlock && (options?.ToastSound ?? false))
+                    ToastChime.Play();
+
                 var window = new AchievementToastWindow(toast);
-                await window.PresentAsync(Duration);
+                await window.PresentAsync(options?.ToastDuration ?? Duration, options?.ToastCorner ?? ToastCorner.BottomRight);
             }
             catch (Exception ex)
             {

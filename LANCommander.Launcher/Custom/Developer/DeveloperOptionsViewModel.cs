@@ -169,8 +169,8 @@ public sealed partial class DeveloperOptionsViewModel : ObservableObject, IDispo
             return;
         }
 
-        _toasts.Show(new AchievementToast("Test Achievement", $"Toasts work. Shown {DateTime.Now:HH:mm:ss}.", SampleIconPath()));
-        StatusMessage = "Test toast sent: it shows at the bottom right of the display you're looking at.";
+        _toasts.Show(new AchievementToast("Test Achievement", $"Toasts work. Shown {DateTime.Now:HH:mm:ss}.", SampleIconPath()) { Force = true });
+        StatusMessage = "Test toast sent: it shows in the corner Settings → Overlay picks, on the display you're looking at.";
     }
 
     /// <summary>The Lapis gem as a file, which is what toasts take for an icon.</summary>

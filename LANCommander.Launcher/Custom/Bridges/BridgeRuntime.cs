@@ -39,13 +39,15 @@ public sealed class BridgeRuntime : IDisposable
     private readonly LapisUserContext _user;
     private readonly ILogger<BridgeRuntime> _logger;
     private readonly LapisDevTrace? _trace;
+    private readonly LiveSessionStore? _live;
     private readonly ConcurrentDictionary<Guid, GameRun> _runs = new();
     private readonly List<IDisposable> _subscriptions = new();
     private Timer? _watchdog;
     private int _started;
 
-    public BridgeRuntime(IServiceProvider services, BridgeProfileStore profiles, LapisUserContext user, ILogger<BridgeRuntime> logger, LapisDevTrace? trace = null)
+    public BridgeRuntime(IServiceProvider services, BridgeProfileStore profiles, LapisUserContext user, ILogger<BridgeRuntime> logger, LapisDevTrace? trace = null, LiveSessionStore? live = null)
     {
+        _live = live;
         _services = services;
         _profiles = profiles;
         _user = user;
@@ -103,7 +105,11 @@ public sealed class BridgeRuntime : IDisposable
         }
 
         _subscriptions.Add(bus.Subscribe<GameBeforeLaunchEvent>((e, ct) => OnBeforeLaunchAsync(e, ct)));
-        _subscriptions.Add(bus.Subscribe<GameAfterExitEvent>((e, _) => StopAsync(e.GameId)));
+        _subscriptions.Add(bus.Subscribe<GameAfterExitEvent>((e, _) =>
+        {
+            _live?.End(e.GameId);
+            return StopAsync(e.GameId);
+        }));
     }
 
     /// <summary>The environment variables for a game's process, placeholders filled; empty when it runs no profile.</summary>
@@ -120,6 +126,17 @@ public sealed class BridgeRuntime : IDisposable
 
         _runs[gameId] = run;
     }
+
+    /// <summary>Tests: adds a running bridge session to a game's run (creating the run).</summary>
+    internal void AddSessionForTest(Guid gameId, string key, IGameBridgeSession session)
+        => _runs.GetOrAdd(gameId, id => new GameRun(new ResolvedBridgeProfile(new BridgeProfileDocument { GameId = id }, BridgeProfileSource.None, false)))
+            .Sessions.Add((key, session));
+
+    /// <summary>Tests: handles a control message as a running game's bridge would.</summary>
+    internal ValueTask HandleControlMessageForTest(Guid gameId, string type, BridgePayload payload)
+        => OnControlMessageAsync(gameId,
+            _runs.GetOrAdd(gameId, id => new GameRun(new ResolvedBridgeProfile(new BridgeProfileDocument { GameId = id }, BridgeProfileSource.None, false))),
+            "test", type, payload);
 
     /// <summary>The profile's transport and listed bridges that this launcher knows, in start order.</summary>
     public List<(IGameBridge Bridge, JsonObject Settings)> PlanBridges(BridgeProfileDocument profile, out List<string> warnings)
@@ -257,6 +274,9 @@ public sealed class BridgeRuntime : IDisposable
         if (_runs.ContainsKey(e.GameId))
             return;
 
+        // The overlay's session timer starts now, bridges or not
+        _live?.Begin(e.GameId);
+
         try
         {
             var resolved = await _profiles.ResolveAsync(e.GameId, refresh: true, cancellationToken);
@@ -378,6 +398,24 @@ public sealed class BridgeRuntime : IDisposable
     public Task<int> NotifyAchievementUnlockAsync(Guid gameId, string apiName, CancellationToken cancellationToken = default)
         => SendToGameAsync(gameId, BridgeMessages.CreateAchievementUnlock(apiName), cancellationToken);
 
+    /// <summary>Tells a running game the overlay opened or closed (<c>overlay.state</c>), so it can pause.</summary>
+    public Task<int> SendOverlayStateAsync(Guid gameId, bool active, CancellationToken cancellationToken = default)
+        => SendToGameAsync(gameId, BridgeMessages.CreateOverlayState(active), cancellationToken);
+
+    /// <summary>Tells a running game which controller is player one (<c>controller.primary</c>).</summary>
+    public Task<int> SendPrimaryControllerAsync(Guid gameId, int index, bool isolate, CancellationToken cancellationToken = default)
+        => SendToGameAsync(gameId, BridgeMessages.CreateControllerPrimary(index, isolate), cancellationToken);
+
+    /// <summary>Asks a running game to take a screenshot (<c>screenshot.trigger</c>); zero when nothing connected took it.</summary>
+    public Task<int> SendTriggerScreenshotAsync(Guid gameId, CancellationToken cancellationToken = default)
+        => SendToGameAsync(gameId, BridgeMessages.CreateScreenshotTrigger(), cancellationToken);
+
+    /// <summary>How many game processes are connected to the game's duplex bridges; 0 when it runs none.</summary>
+    public int GetConnectedClients(Guid gameId)
+        => _runs.TryGetValue(gameId, out var run)
+            ? run.Sessions.Sum(s => s.Session is IDuplexGameBridgeSession duplex ? duplex.ConnectedClients : 0)
+            : 0;
+
     /// <summary>A game process connected (or said <c>session.start</c>): sends it the achievements it has.</summary>
     private async ValueTask SendStateSyncAsync(Guid gameId, GameRun run, string bridgeKey, IGameBridgeConnection connection, string reason)
     {
@@ -410,6 +448,16 @@ public sealed class BridgeRuntime : IDisposable
 
             case BridgeMessages.SessionEnd:
                 _trace?.Bridge($"{bridgeKey}: {payload.Connection?.Id ?? "game"} ended its session");
+                break;
+
+            case var telemetry when BridgeMessages.TelemetryTypes.Contains(telemetry):
+                var items = BridgePayloadMapper.MapTelemetry(payload.Text);
+
+                if (items.Count > 0)
+                    _live?.Apply(gameId, items);
+                else
+                    _trace?.Bridge($"{bridgeKey}: '{telemetry}' message missing its fields: {LapisDevTrace.Clip(payload.Text)}");
+
                 break;
         }
     }

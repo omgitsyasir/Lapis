@@ -350,6 +350,7 @@ public sealed partial class AchievementItemViewModel : ObservableObject, IDispos
     private readonly Func<AchievementItemViewModel, Task>? _testUnlock;
     private AchievementInfo _info;
     private string? _loadedIconKey;
+    private bool _revealSecret;
 
     [ObservableProperty]
     private Bitmap? _icon;
@@ -409,6 +410,22 @@ public sealed partial class AchievementItemViewModel : ObservableObject, IDispos
 
     public string ApiName => _info.ApiName;
 
+    /// <summary>A hidden achievement, locked or not (the overlay's spoiler toggle shows these).</summary>
+    public bool IsHidden => _info.Hidden;
+
+    /// <summary>The name, real even for a hidden achievement, for searching with spoilers shown.</summary>
+    public string RealName => _info.DisplayName;
+
+    /// <summary>Shows a locked hidden achievement's name and description (the overlay's spoiler toggle).</summary>
+    public void SetRevealSecret(bool reveal)
+    {
+        if (_revealSecret == reveal)
+            return;
+
+        _revealSecret = reveal;
+        Update(_info);
+    }
+
     /// <summary>Developer Options' Test Unlock, on locked rows.</summary>
     public bool ShowTestUnlock => ShowDeveloperTools && !Unlocked && _testUnlock != null;
 
@@ -438,7 +455,7 @@ public sealed partial class AchievementItemViewModel : ObservableObject, IDispos
     {
         _info = info;
         Unlocked = info.Unlocked;
-        IsSecret = info.Hidden && !info.Unlocked;
+        IsSecret = info.Hidden && !info.Unlocked && !_revealSecret;
         DisplayName = IsSecret ? "Hidden achievement" : info.DisplayName;
         Description = IsSecret ? "Keep playing to find out." : info.Description;
         UnlockedText = info.Unlocked && info.UnlockedAt is { } at

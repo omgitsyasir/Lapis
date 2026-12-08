@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using LANCommander.Launcher.Custom.Developer;
 using LANCommander.Launcher.Custom.Identity;
+using LANCommander.Launcher.Custom.Overlay;
 using LANCommander.SDK.Abstractions;
 using Microsoft.Extensions.Logging;
 
@@ -17,14 +18,17 @@ namespace LANCommander.Launcher.Custom.Bridges;
 /// reach the game whether the inner starter launches it or declines and the SDK does. This is how the
 /// profile's <c>LAPIS_*</c> variables get in without touching <c>GameClient.RunAsync</c>. Every game also
 /// gets the player's identity (<c>LAPIS_PLAYER_NAME</c>, <c>LAPIS_STEAM_ID</c>,
-/// <c>LAPIS_SUPPRESS_EMULATOR_OVERLAY</c>), profile or not; those win over a profile's variables of the same name.
+/// <c>LAPIS_SUPPRESS_EMULATOR_OVERLAY</c>) and its runtime settings (<c>LAPIS_PRIMARY_CONTROLLER</c>,
+/// <c>LAPIS_ISOLATE_CONTROLLER</c>, <c>LAPIS_UNLOCK_ALL_DLC</c>), profile or not; those win over a profile's
+/// variables of the same name.
 /// </summary>
 public sealed class BridgeEnvironmentProcessStarter(
     IGameProcessStarter? inner,
     BridgeRuntime runtime,
     ILogger<BridgeEnvironmentProcessStarter> logger,
     LapisDevTrace? trace = null,
-    LapisPlayerIdentity? identity = null) : IGameProcessStarter
+    LapisPlayerIdentity? identity = null,
+    LapisRuntimeOverrides? runtimeOverrides = null) : IGameProcessStarter
 {
     public async Task<StartedGameProcess> StartAsync(GameProcessStartContext context, CancellationToken cancellationToken)
     {
@@ -40,10 +44,23 @@ public sealed class BridgeEnvironmentProcessStarter(
         return inner != null ? await inner.StartAsync(context, cancellationToken) : null!;
     }
 
-    /// <summary>The profile's variables with the player's identity over them.</summary>
-    private async Task<IReadOnlyDictionary<string, string>> GetEnvironmentAsync(GameProcessStartContext context, CancellationToken cancellationToken)
+    /// <summary>The profile's variables with the player's identity and the game's runtime settings over them.</summary>
+    internal async Task<IReadOnlyDictionary<string, string>> GetEnvironmentAsync(GameProcessStartContext context, CancellationToken cancellationToken)
     {
         var environment = new Dictionary<string, string>(runtime.GetEnvironment(context.GameId), StringComparer.Ordinal);
+
+        if (runtimeOverrides != null)
+        {
+            try
+            {
+                foreach (var (name, value) in runtimeOverrides.GetEnvironment(context.GameId))
+                    environment[name] = value;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Couldn't read the runtime settings for game {GameId}; starting it without", context.GameId);
+            }
+        }
 
         if (identity == null)
             return environment;

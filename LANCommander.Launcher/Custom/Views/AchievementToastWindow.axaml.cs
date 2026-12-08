@@ -5,8 +5,10 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
+using Avalonia.Media.Transformation;
 using Avalonia.Platform;
 using LANCommander.Launcher.Custom.Achievements;
+using LANCommander.Launcher.Custom.Overlay;
 
 namespace LANCommander.Launcher.Custom.Views;
 
@@ -25,6 +27,18 @@ public partial class AchievementToastWindow : Window
         DescriptionText.Text = toast.Description;
         DescriptionText.IsVisible = !string.IsNullOrWhiteSpace(toast.Description);
 
+        if (toast.Kind == AchievementToastKind.Milestone)
+        {
+            KickerText.Text = toast.MilestonePercent > 0 ? $"MILESTONE · {toast.MilestonePercent}%" : "ACHIEVEMENT PROGRESS";
+            ProgressRow.IsVisible = toast.Max > 0;
+            ProgressBar.Value = toast.ProgressPercent;
+            ProgressText.Text = $"{toast.Current:N0} / {toast.Max:N0}";
+            DescriptionText.MaxLines = 1;
+        }
+
+        if (toast.Kicker != null)
+            KickerText.Text = toast.Kicker;
+
         if (toast.IconPath != null && File.Exists(toast.IconPath))
         {
             try
@@ -40,24 +54,29 @@ public partial class AchievementToastWindow : Window
         }
     }
 
-    /// <summary>Shows the toast, fades it in and out over <paramref name="duration"/>, and closes it.</summary>
-    public async Task PresentAsync(TimeSpan duration)
+    /// <summary>Shows the toast in <paramref name="corner"/>, slides and fades it in, out after <paramref name="duration"/>, and closes it.</summary>
+    public async Task PresentAsync(TimeSpan duration, ToastCorner corner = ToastCorner.BottomRight)
     {
+        var fromLeft = corner == ToastCorner.BottomLeft;
+        Card.RenderTransform = TransformOperations.Parse(fromLeft ? "translateX(-48px)" : "translateX(48px)");
+
         Show();
         MakeClickThrough();
-        PlaceBottomRight();
+        Place(corner);
 
         Opacity = 1;
+        Card.RenderTransform = TransformOperations.Parse("translateX(0px)");
         await Task.Delay(duration - TimeSpan.FromMilliseconds(250));
         Opacity = 0;
+        Card.RenderTransform = TransformOperations.Parse(fromLeft ? "translateX(-24px)" : "translateX(24px)");
         await Task.Delay(300);
 
         Close();
         (IconImage.Source as IDisposable)?.Dispose();
     }
 
-    /// <summary>The bottom-right corner of the working area of the display the player is on.</summary>
-    private void PlaceBottomRight()
+    /// <summary>A corner of the working area of the display the player is on.</summary>
+    private void Place(ToastCorner corner)
     {
         var screen = ActiveScreen();
 
@@ -75,9 +94,13 @@ public partial class AchievementToastWindow : Window
             size = (Content as Control)?.DesiredSize ?? new Size(340, 80);
         }
 
+        var margin = (int)(ScreenMargin * scaling);
+        var width = (int)Math.Ceiling(size.Width * scaling);
+        var height = (int)Math.Ceiling(size.Height * scaling);
+
         Position = new PixelPoint(
-            area.Right - (int)Math.Ceiling(size.Width * scaling) - (int)(ScreenMargin * scaling),
-            area.Bottom - (int)Math.Ceiling(size.Height * scaling) - (int)(ScreenMargin * scaling));
+            corner == ToastCorner.BottomLeft ? area.X + margin : area.Right - width - margin,
+            corner == ToastCorner.TopRight ? area.Y + margin : area.Bottom - height - margin);
     }
 
     /// <summary>The display holding the foreground window (the game), else the one under the pointer, else the primary.</summary>
