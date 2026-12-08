@@ -6,21 +6,54 @@
                          xmlns:ach="using:LANCommander.Launcher.Custom.Achievements"
                          x:Class="LANCommander.Launcher.Custom.Views.AchievementsTabView">
 
+    <custom:AchievementsHost.Styles>
+        <Style Selector="Icon.Spinning">
+            <Style.Animations>
+                <Animation Duration="0:0:1" IterationCount="Infinite">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="RotateTransform.Angle" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="RotateTransform.Angle" Value="360" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </custom:AchievementsHost.Styles>
+
     <StackPanel x:Name="RootPanel" x:DataType="ach:AchievementsViewModel" Spacing="18">
 
-        <TextBlock Text="{Binding EmptyText}" Opacity="0.6"
-                   IsVisible="{Binding !HasAchievements}" />
+        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !HasAchievements}">
+            <TextBlock Text="{Binding EmptyText}" Opacity="0.6" VerticalAlignment="Center" />
+            <Button Classes="Text" Padding="6" Command="{Binding RefreshCommand}" VerticalAlignment="Center"
+                    ToolTip.Tip="Refresh">
+                <Icon Type="Regular" Value="ArrowClockwise" Width="16" Height="16" />
+            </Button>
+            <TextBlock Text="{Binding RefreshStatus}" Opacity="0.6" VerticalAlignment="Center"
+                       FontSize="{DynamicResource FontSizeCaption}" />
+        </StackPanel>
 
         <!-- Progress -->
         <Border Classes="Card" Padding="16" IsVisible="{Binding HasAchievements}">
             <StackPanel Spacing="10">
                 <DockPanel>
+                    <!-- Refresh: scan the game's watched achievement file, then reload from the server -->
+                    <Button DockPanel.Dock="Right" Classes="Text" Padding="6" Margin="8,0,0,0"
+                            Command="{Binding RefreshCommand}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Refresh: scan the game's achievement file and reload from the server">
+                        <Icon Type="Regular" Value="ArrowClockwise" Width="16" Height="16"
+                              Classes.Spinning="{Binding IsRefreshing}" RenderTransform="rotate(0deg)" />
+                    </Button>
                     <TextBlock DockPanel.Dock="Right" Classes="Mono"
                                Text="{Binding ProgressText}"
                                Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                     <TextBlock Text="ACHIEVEMENT PROGRESS" Classes="Kicker" VerticalAlignment="Center" />
                 </DockPanel>
                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" Height="8" MinHeight="8" CornerRadius="4" />
+                <TextBlock Text="{Binding RefreshStatus}" Opacity="0.6" TextWrapping="Wrap"
+                           FontSize="{DynamicResource FontSizeCaption}"
+                           IsVisible="{Binding RefreshStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             </StackPanel>
         </Border>
 
@@ -49,6 +82,13 @@
                                            IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
                             <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="12,0,0,0" Spacing="4">
+                                <!-- Developer Options: a real unlock, to test server sync end to end -->
+                                <Button Content="Test Unlock" Classes="Secondary" Padding="10,4"
+                                        FontSize="{DynamicResource FontSizeCaption}"
+                                        HorizontalAlignment="Right"
+                                        Command="{Binding TestUnlockCommand}"
+                                        IsVisible="{Binding ShowTestUnlock}"
+                                        ToolTip.Tip="Unlock this achievement for real and send it to the server" />
                                 <Icon Type="Regular" Value="CheckCircle" Width="20" Height="20"
                                       HorizontalAlignment="Right"
                                       Foreground="{DynamicResource SuccessTextBrush}"

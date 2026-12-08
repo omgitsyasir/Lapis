@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using LANCommander.Custom.Contracts;
+using LANCommander.Launcher.Custom.Developer;
 using LANCommander.SDK.Services;
 using LANCommander.SDK.Factories;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +22,7 @@ namespace LANCommander.Launcher.Custom;
 /// Never throws for a server that's unreachable or lacks a route: callers get a <see cref="LapisApiResult{T}"/>
 /// saying what happened.
 /// </summary>
-public sealed class LapisApiClient(IServiceProvider services, ILogger<LapisApiClient> logger)
+public sealed class LapisApiClient(IServiceProvider services, ILogger<LapisApiClient> logger, LapisDevTrace? trace = null)
 {
     /// <summary>The server writes enums as numbers today; names are accepted too.</summary>
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -107,6 +108,9 @@ public sealed class LapisApiClient(IServiceProvider services, ILogger<LapisApiCl
             var response = await request.SendAsync<JsonNode>();
             var status = response.Response.StatusCode;
 
+            if (trace?.IsVerbose == true)
+                trace.Sync($"{method} {route} -> {(int)status} {status}{(response.Response.Headers.Contains(LapisApi.VersionHeader) ? "" : " (not a Lapis endpoint)")}");
+
             if (!response.Response.IsSuccessStatusCode)
                 return LapisApiResult<T>.Failed(status);
 
@@ -122,6 +126,7 @@ public sealed class LapisApiClient(IServiceProvider services, ILogger<LapisApiCl
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogDebug(ex, "Lapis request {Method} {Route} failed", method, route);
+            trace?.Sync($"{method} {route} failed: {ex.Message}");
             return LapisApiResult<T>.Unreachable();
         }
     }

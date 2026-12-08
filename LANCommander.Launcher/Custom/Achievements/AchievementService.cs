@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using LANCommander.Custom.Contracts;
 using LANCommander.Custom.Contracts.Achievements;
 using LANCommander.Launcher.Custom.Bridges;
+using LANCommander.Launcher.Custom.Developer;
 using LANCommander.SDK;
 using Microsoft.Extensions.Logging;
 
@@ -29,6 +30,7 @@ public sealed class AchievementService : IDisposable
     private readonly LapisUserContext _user;
     private readonly AchievementToastService? _toasts;
     private readonly ILogger<AchievementService> _logger;
+    private readonly LapisDevTrace? _trace;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
     private readonly object _cacheGate = new();
     private readonly Timer _syncTimer;
@@ -39,8 +41,10 @@ public sealed class AchievementService : IDisposable
         LapisCapabilityService capabilities,
         LapisUserContext user,
         ILogger<AchievementService> logger,
-        AchievementToastService? toasts = null)
+        AchievementToastService? toasts = null,
+        LapisDevTrace? trace = null)
     {
+        _trace = trace;
         _api = api;
         _store = store;
         _capabilities = capabilities;
@@ -78,6 +82,8 @@ public sealed class AchievementService : IDisposable
                 list = result.Data!;
                 WriteCache(userId.Value, gameId, list);
             }
+
+            _trace?.Sync($"Fetched achievements for game {gameId}: {StatusText(result.Status)}{(list != null ? $", {list.Achievements.Count(a => a.Unlocked)} of {list.Achievements.Count} unlocked" : "; using the cache")}");
         }
 
         list ??= ReadCache(userId.Value, gameId);
@@ -92,19 +98,22 @@ public sealed class AchievementService : IDisposable
 
     /// <summary>
     /// Records unlocks a bridge reported: queues the new ones, shows a toast for each when
-    /// <paramref name="announce"/>, and sends them to the server. Already-unlocked ones are ignored.
+    /// <paramref name="announce"/>, and sends them to the server. Already-unlocked ones are ignored unless
+    /// <paramref name="force"/>, which queues them again (the server keeps the earliest time). Returns how
+    /// many were queued.
     /// </summary>
-    public async Task ReportUnlocksAsync(Guid gameId, IReadOnlyCollection<BridgeAchievementUnlock> unlocks, bool announce)
+    public async Task<int> ReportUnlocksAsync(Guid gameId, IReadOnlyCollection<BridgeAchievementUnlock> unlocks, bool announce, bool force = false)
     {
         if (unlocks.Count == 0)
-            return;
+            return 0;
 
         var userId = await _user.GetUserIdAsync();
 
         if (userId == null)
         {
             _logger.LogWarning("Achievement unlocks for game {GameId} arrived with no signed-in user; dropping {Count}", gameId, unlocks.Count);
-            return;
+            _trace?.Sync($"Dropped {unlocks.Count} unlocks for game {gameId}: no signed-in user");
+            return 0;
         }
 
         var list = await GetAsync(gameId, refresh: false) ?? ReadCache(userId.Value, gameId);
@@ -114,23 +123,35 @@ public sealed class AchievementService : IDisposable
         {
             var known = list?.Achievements.ToDictionary(a => a.ApiName, StringComparer.Ordinal) ?? new Dictionary<string, AchievementInfo>();
 
-            foreach (var unlock in unlocks.DistinctBy(u => u.ApiName))
+            foreach (var group in unlocks.GroupBy(u => u.ApiName))
             {
+                // The earliest report of an achievement wins, as on the server
+                var unlock = group.MinBy(u => u.UnlockedAt)!;
+
+                if (group.Count() > 1)
+                    _trace?.Sync($"{unlock.ApiName}: {group.Count()} reports in one payload; keeping the earliest");
+
                 known.TryGetValue(unlock.ApiName, out var info);
 
-                if (info?.Unlocked == true)
+                if (info?.Unlocked == true && !force)
+                {
+                    _trace?.Sync($"{unlock.ApiName} skipped: duplicate unlock (already unlocked{(info.UnlockedAt is { } at ? " " + at.ToString("u") : "")})");
                     continue;
+                }
 
                 // Against a known schema, a name it lacks is noise the server would drop anyway
                 if (list != null && list.Achievements.Count > 0 && info == null)
                 {
                     _logger.LogDebug("Ignoring unlock of {ApiName}, which game {GameId}'s schema doesn't have", unlock.ApiName, gameId);
+                    _trace?.Sync($"{unlock.ApiName} skipped: not in game {gameId}'s achievement schema");
                     continue;
                 }
 
+                _trace?.Sync($"{unlock.ApiName} queued{(force && info?.Unlocked == true ? " again (forced)" : "")}, unlocked {unlock.UnlockedAt:u}");
+
                 _store.EnqueueUnlock(new PendingUnlock(userId.Value, gameId, unlock.ApiName, unlock.UnlockedAt));
 
-                if (info != null)
+                if (info is { Unlocked: false })
                 {
                     info.Unlocked = true;
                     info.UnlockedAt = unlock.UnlockedAt;
@@ -144,7 +165,7 @@ public sealed class AchievementService : IDisposable
         }
 
         if (fresh.Count == 0)
-            return;
+            return 0;
 
         _logger.LogInformation("Game {GameId} unlocked {Achievements}", gameId, string.Join(", ", fresh.Select(f => f.Unlock.ApiName)));
 
@@ -161,13 +182,42 @@ public sealed class AchievementService : IDisposable
         Changed?.Invoke(gameId);
 
         _ = SyncAsync();
+
+        return fresh.Count;
+    }
+
+    /// <summary>Forgets the cached list for a game, so the next read comes from the server.</summary>
+    public async Task ForgetCacheAsync(Guid gameId)
+    {
+        if (await _user.GetUserIdAsync() is { } userId)
+            _store.Set(CacheKey(userId, gameId), null);
+    }
+
+    /// <summary>
+    /// Sends queued unlocks, waiting for a sync already under way rather than skipping, then reloads the
+    /// game's list from the server. For the Refresh and Force Full Resync buttons.
+    /// </summary>
+    public async Task<GameAchievementsResponse?> SyncAndReloadAsync(Guid gameId, CancellationToken cancellationToken = default)
+    {
+        await _syncLock.WaitAsync(cancellationToken);
+        _syncLock.Release();
+
+        await SyncAsync(cancellationToken);
+
+        var list = await GetAsync(gameId, refresh: true, cancellationToken);
+        Changed?.Invoke(gameId);
+
+        return list;
     }
 
     /// <summary>Sends queued unlocks to the server. Safe to call often; does nothing offline.</summary>
     public async Task SyncAsync(CancellationToken cancellationToken = default)
     {
         if (!_api.IsOnline || !IsAvailable)
+        {
+            _trace?.Sync(!_api.IsOnline ? "Sync skipped: offline" : "Sync skipped: the server doesn't track achievements");
             return;
+        }
 
         if (!await _syncLock.WaitAsync(0, cancellationToken))
             return;
@@ -188,6 +238,8 @@ public sealed class AchievementService : IDisposable
 
                 var result = await _api.PostAsync<AchievementUnlockResponse>(LapisApi.Routes.UnlockAchievements(game.Key), request, cancellationToken);
 
+                _trace?.Sync($"Sent {request.Unlocks.Count} unlocks for game {game.Key} ({string.Join(", ", request.Unlocks.Select(u => u.ApiName))}): {StatusText(result.Status)}");
+
                 if (!result.Succeeded)
                 {
                     _logger.LogDebug("Couldn't send {Count} unlocks for game {GameId} ({Status}); keeping them queued", request.Unlocks.Count, game.Key, result.Status);
@@ -201,6 +253,8 @@ public sealed class AchievementService : IDisposable
                 var response = result.Data!;
 
                 _store.RemovePendingUnlocks(userId.Value, game.Key, response.Unlocked.Concat(response.AlreadyUnlocked).Concat(response.Unknown));
+
+                _trace?.Sync($"Server: {response.Unlocked.Count} unlocked, {response.AlreadyUnlocked.Count} already unlocked, {response.Unknown.Count} unknown");
 
                 if (response.Unknown.Count > 0)
                     _logger.LogInformation("The server doesn't know {Achievements} for game {GameId}; dropped", string.Join(", ", response.Unknown), game.Key);
@@ -254,6 +308,9 @@ public sealed class AchievementService : IDisposable
             return null;
         }
     }
+
+    internal static string StatusText(System.Net.HttpStatusCode? status)
+        => status is { } code ? $"{(int)code} {code}" : "no response";
 
     private static string IconDirectory => AppPaths.GetConfigPath("Cache", "Lapis", "Achievements");
 

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using LANCommander.Custom.Contracts.Bridges;
 using LANCommander.Launcher.Custom.Achievements;
 using LANCommander.Launcher.Custom.Bridges.Transports;
+using LANCommander.Launcher.Custom.Developer;
 using LANCommander.SDK.Services;
 using LANCommander.SDK.Plugins;
 using LANCommander.SDK.Plugins.Events;
@@ -33,17 +34,19 @@ public sealed class BridgeRuntime : IDisposable
     private readonly BridgeProfileStore _profiles;
     private readonly LapisUserContext _user;
     private readonly ILogger<BridgeRuntime> _logger;
+    private readonly LapisDevTrace? _trace;
     private readonly ConcurrentDictionary<Guid, GameRun> _runs = new();
     private readonly List<IDisposable> _subscriptions = new();
     private Timer? _watchdog;
     private int _started;
 
-    public BridgeRuntime(IServiceProvider services, BridgeProfileStore profiles, LapisUserContext user, ILogger<BridgeRuntime> logger)
+    public BridgeRuntime(IServiceProvider services, BridgeProfileStore profiles, LapisUserContext user, ILogger<BridgeRuntime> logger, LapisDevTrace? trace = null)
     {
         _services = services;
         _profiles = profiles;
         _user = user;
         _logger = logger;
+        _trace = trace;
     }
 
     /// <summary>Raised when a game's bridges start or stop.</summary>
@@ -54,6 +57,32 @@ public sealed class BridgeRuntime : IDisposable
         => _runs.TryGetValue(gameId, out var run)
             ? run.Sessions.ToDictionary(s => s.Key, s => s.Session.Endpoint)
             : new Dictionary<string, string>();
+
+    /// <summary>
+    /// A running game's profile and where each of its bridges listens, by key; null when the game runs
+    /// no bridges. For the developer status pill.
+    /// </summary>
+    public (ResolvedBridgeProfile Profile, IReadOnlyDictionary<string, string> Endpoints)? GetRunState(Guid gameId)
+        => _runs.TryGetValue(gameId, out var run)
+            ? (run.Profile, run.Sessions.ToDictionary(s => s.Key, s => s.Session.Endpoint))
+            : null;
+
+    /// <summary>The profile's field mappings with a bridge entry's own merged over them.</summary>
+    public static Dictionary<string, string> MappingsFor(BridgeProfileDocument profile, JsonObject settings)
+    {
+        var mappings = new Dictionary<string, string>(profile.FieldMappings, StringComparer.Ordinal);
+
+        foreach (var (key, value) in BridgeSettingsValidator.ReadStringMap(settings, "fieldMappings") ?? [])
+            mappings[key] = value;
+
+        return mappings;
+    }
+
+    /// <summary>A bridge entry's own endpoint, else the profile's; placeholders not yet filled.</summary>
+    public static string? EndpointFor(BridgeProfileDocument profile, JsonObject settings)
+        => settings["endpoint"] is JsonValue endpointValue && endpointValue.TryGetValue<string>(out var own) && !string.IsNullOrWhiteSpace(own)
+            ? own
+            : profile.EndpointName;
 
     /// <summary>Subscribes to launch and exit events. Safe to call repeatedly.</summary>
     public void Start()
@@ -148,16 +177,11 @@ public sealed class BridgeRuntime : IDisposable
         string? installDirectory,
         Func<IReadOnlyList<BridgeAchievementUnlock>, BridgePayload, Task> onUnlocks,
         ILogger logger,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        LapisDevTrace? trace = null)
     {
-        var mappings = new Dictionary<string, string>(profile.FieldMappings, StringComparer.Ordinal);
-
-        foreach (var (key, value) in BridgeSettingsValidator.ReadStringMap(settings, "fieldMappings") ?? [])
-            mappings[key] = value;
-
-        var endpoint = settings["endpoint"] is JsonValue endpointValue && endpointValue.TryGetValue<string>(out var own) && !string.IsNullOrWhiteSpace(own)
-            ? own
-            : profile.EndpointName;
+        var mappings = MappingsFor(profile, settings);
+        var endpoint = EndpointFor(profile, settings);
 
         var context = new GameBridgeContext
         {
@@ -171,16 +195,27 @@ public sealed class BridgeRuntime : IDisposable
             OnPayload = async payload =>
             {
                 List<BridgeAchievementUnlock> unlocks;
+                var verbose = trace?.IsVerbose == true;
+
+                if (verbose)
+                    trace!.Bridge($"{bridge.Key} received{(payload.IsInitialState ? " initial state" : "")}{(payload.Source != null ? " from " + payload.Source : "")}: {LapisDevTrace.Clip(payload.Text)}");
 
                 try
                 {
-                    unlocks = BridgePayloadMapper.MapAchievementUnlocks(payload.Text, mappings);
+                    unlocks = BridgePayloadMapper.MapAchievementUnlocks(payload.Text, mappings, trace: verbose ? m => trace!.Bridge($"{bridge.Key}: {m}") : null);
                 }
                 catch (FormatException ex)
                 {
                     logger.LogDebug(ex, "Bridge {Bridge} got a payload its mappings can't read", bridge.Key);
+
+                    if (verbose)
+                        trace!.Bridge($"{bridge.Key}: parse error, payload skipped ({ex.Message})");
+
                     return;
                 }
+
+                if (verbose)
+                    trace!.Bridge($"{bridge.Key}: {unlocks.Count} unlock{(unlocks.Count == 1 ? "" : "s")} in payload");
 
                 await onUnlocks(unlocks, payload);
             },
@@ -202,6 +237,7 @@ public sealed class BridgeRuntime : IDisposable
             if (resolved == null)
             {
                 _logger.LogDebug("No bridge profile for game {GameId}; it runs without bridges", e.GameId);
+                _trace?.Launch($"Game {e.GameId}: no bridge profile (stock server, never reached, no local override); launching without bridges");
                 return;
             }
 
@@ -226,13 +262,17 @@ public sealed class BridgeRuntime : IDisposable
                 {
                     var session = await StartBridgeAsync(bridge, settings, resolved.Profile, placeholders, e.GameId, userId, e.InstallDirectory,
                         (unlocks, payload) => achievements?.ReportUnlocksAsync(e.GameId, unlocks, announce: !payload.IsInitialState) ?? Task.CompletedTask,
-                        _logger, cancellationToken);
+                        _logger, cancellationToken, _trace);
+
+                    if (_trace?.IsVerbose == true)
+                        _trace.Bridge($"{bridge.Key} started for game {e.GameId} at {session.Endpoint}");
 
                     run.Sessions.Add((bridge.Key, session));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     _logger.LogWarning(ex, "Bridge {Bridge} couldn't start for game {GameId}; it's off until the game next launches", bridge.Key, e.GameId);
+                    _trace?.Bridge($"{bridge.Key} failed to start: {ex.Message}");
                 }
             }
 
@@ -258,6 +298,9 @@ public sealed class BridgeRuntime : IDisposable
                 run.Sessions.Count == 0 ? "no bridges" : string.Join(", ", run.Sessions.Select(s => $"{s.Key} at {s.Session.Endpoint}")),
                 run.Environment.Count);
 
+            if (_trace?.IsVerbose == true)
+                TraceLaunch(e, resolved, placeholders, run, warnings);
+
             EnsureWatchdog();
             RunsChanged?.Invoke(e.GameId);
         }
@@ -265,6 +308,34 @@ public sealed class BridgeRuntime : IDisposable
         {
             _logger.LogWarning(ex, "Game {GameId}'s bridges couldn't be set up; it launches without them", e.GameId);
         }
+    }
+
+    /// <summary>The resolved profile, as the game gets it, in the verbose log.</summary>
+    private void TraceLaunch(GameBeforeLaunchEvent e, ResolvedBridgeProfile resolved, BridgePlaceholders placeholders, GameRun run, List<string> warnings)
+    {
+        var profile = resolved.Profile;
+
+        _trace!.Launch($"Game {e.GameId} launching{(e.Action != null ? $" ({e.Action})" : "")} from {e.InstallDirectory}");
+        _trace.Launch($"Profile source: {resolved.Source}{(resolved.LocalOverrideApplied ? " + local override" : "")}, schema v{profile.SchemaVersion}");
+        _trace.Launch($"Transport: {profile.Transport}, endpoint '{profile.EndpointName}' -> '{placeholders.Resolve(profile.EndpointName ?? "")}'");
+
+        foreach (var (key, endpoint) in run.Sessions.Select(s => (s.Key, s.Session.Endpoint)))
+            _trace.Launch($"Bridge {key} listening at {endpoint}");
+
+        foreach (var (name, value) in run.Environment)
+            _trace.Launch($"Env {name}={value}");
+
+        if (profile.FieldMappings.Count == 0)
+            _trace.Launch("Field mappings: none (built-in formats: JSON events, NDJSON, Goldberg achievements.json, achievements.ini)");
+
+        foreach (var (field, path) in profile.FieldMappings)
+            _trace.Launch($"Mapping {field} = {path}");
+
+        foreach (var entry in profile.Bridges)
+            _trace.Launch($"Profile entry {entry.Bridge}: {entry.Settings?.ToJsonString() ?? "{}"}");
+
+        foreach (var warning in warnings)
+            _trace.Launch($"Warning: {warning}");
     }
 
     private async Task StopAsync(Guid gameId)
@@ -275,6 +346,7 @@ public sealed class BridgeRuntime : IDisposable
         await run.DisposeAsync();
 
         _logger.LogInformation("Stopped the bridges for game {GameId}", gameId);
+        _trace?.Launch($"Game {gameId} exited; bridges stopped");
         RunsChanged?.Invoke(gameId);
 
         if (_services.GetService<AchievementService>() is { } achievements)

@@ -65,4 +65,5 @@ public sealed class GameBridgeContext
 /// True for state that was already there when the bridge started (a file's first read): the host
 /// records what it holds but doesn't announce it as new.
 /// </param>
-public sealed record BridgePayload(string Text, bool IsInitialState = false);
+/// <param name="Source">Where it came from, for logs: the file a file watch read, say. Optional.</param>
+public sealed record BridgePayload(string Text, bool IsInitialState = false, string? Source = null);

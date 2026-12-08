@@ -1,7 +1,9 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using LANCommander.Launcher.Custom.Developer;
 using LANCommander.SDK.Abstractions;
 using Microsoft.Extensions.Logging;
 
@@ -16,7 +18,8 @@ namespace LANCommander.Launcher.Custom.Bridges;
 public sealed class BridgeEnvironmentProcessStarter(
     IGameProcessStarter? inner,
     BridgeRuntime runtime,
-    ILogger<BridgeEnvironmentProcessStarter> logger) : IGameProcessStarter
+    ILogger<BridgeEnvironmentProcessStarter> logger,
+    LapisDevTrace? trace = null) : IGameProcessStarter
 {
     public Task<StartedGameProcess> StartAsync(GameProcessStartContext context, CancellationToken cancellationToken)
     {
@@ -37,7 +40,10 @@ public sealed class BridgeEnvironmentProcessStarter(
         var environment = runtime.GetEnvironment(context.GameId);
 
         if (environment.Count == 0)
+        {
+            trace?.Launch($"Starting {context.StartInfo.FileName} for game {context.GameId}: no bridge environment to inject");
             return;
+        }
 
         var startInfo = context.StartInfo;
 
@@ -48,6 +54,7 @@ public sealed class BridgeEnvironmentProcessStarter(
             {
                 logger.LogWarning("Game {GameId} starts {File} through the shell, which can't take environment variables; bridge variables not set",
                     context.GameId, startInfo.FileName);
+                trace?.Launch($"Starting {startInfo.FileName} through the shell: bridge environment NOT injected");
                 return;
             }
 
@@ -58,6 +65,9 @@ public sealed class BridgeEnvironmentProcessStarter(
             startInfo.Environment[name] = value;
 
         logger.LogDebug("Set {Count} bridge environment variables for game {GameId}", environment.Count, context.GameId);
+
+        if (trace?.IsVerbose == true)
+            trace.Launch($"Starting {startInfo.FileName} {startInfo.Arguments} with injected {string.Join(", ", environment.Select(e => $"{e.Key}={e.Value}"))}");
     }
 
     internal static bool CanRunWithoutShell(string? fileName)

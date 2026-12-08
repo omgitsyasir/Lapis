@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -8,7 +9,10 @@ using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using LANCommander.Custom.Contracts.Achievements;
+using LANCommander.Launcher.Custom.Bridges;
+using LANCommander.Launcher.Custom.Developer;
 
 namespace LANCommander.Launcher.Custom.Achievements;
 
@@ -22,8 +26,23 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
     private const int NextCount = 3;
 
     private readonly AchievementService? _service;
+    private readonly BridgeScanner? _scanner;
+    private readonly LapisDeveloperOptions? _developer;
     private readonly CancellationTokenSource _cancellation = new();
     private int _loadVersion;
+
+    /// <summary>Refresh is scanning files or talking to the server.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RefreshCommand))]
+    private bool _isRefreshing;
+
+    /// <summary>What the last Refresh found; empty before one.</summary>
+    [ObservableProperty]
+    private string _refreshStatus = "";
+
+    /// <summary>Developer Options are on: rows get Test Unlock.</summary>
+    [ObservableProperty]
+    private bool _showDeveloperTools;
 
     [ObservableProperty]
     private Guid _gameId;
@@ -63,12 +82,101 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
     [ObservableProperty]
     private bool _hasNext;
 
-    public AchievementsViewModel(AchievementService? service)
+    public AchievementsViewModel(AchievementService? service, BridgeScanner? scanner = null, LapisDeveloperOptions? developer = null)
     {
         _service = service;
+        _scanner = scanner;
+        _developer = developer;
 
         if (_service != null)
             _service.Changed += OnServiceChanged;
+
+        if (_developer != null)
+        {
+            _developer.PropertyChanged += OnDeveloperChanged;
+            ShowDeveloperTools = _developer.Enabled;
+        }
+    }
+
+    private void OnDeveloperChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LapisDeveloperOptions.Enabled))
+            Dispatcher.UIThread.Post(() => ShowDeveloperTools = _developer?.Enabled == true);
+    }
+
+    partial void OnShowDeveloperToolsChanged(bool value)
+    {
+        foreach (var item in Items)
+            item.ShowDeveloperTools = value;
+    }
+
+    private bool CanRefresh() => !IsRefreshing && _service != null && GameId != Guid.Empty;
+
+    /// <summary>
+    /// Backfills from the game's watched files (a one-shot scan of the profile's FileWatch endpoint), sends
+    /// what's queued, and reloads the list from the server.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRefresh))]
+    private Task RefreshAsync() => ResyncAsync(force: false);
+
+    /// <summary>Refresh, but forgetting the cached list and sending every earned unlock again, even ones the launcher already has.</summary>
+    public Task ForceFullResyncAsync() => ResyncAsync(force: true);
+
+    private async Task ResyncAsync(bool force)
+    {
+        if (_service == null || GameId == Guid.Empty)
+            return;
+
+        var gameId = GameId;
+
+        IsRefreshing = true;
+        RefreshStatus = force ? "Resyncing..." : "Refreshing...";
+
+        try
+        {
+            BridgeScanResult? scan = null;
+            GameAchievementsResponse? list;
+
+            if (_scanner != null)
+            {
+                (scan, list) = await _scanner.ResyncAsync(gameId, force, _cancellation.Token);
+            }
+            else
+            {
+                if (force)
+                    await _service.ForgetCacheAsync(gameId);
+
+                list = await _service.SyncAndReloadAsync(gameId, _cancellation.Token);
+            }
+
+            if (gameId == GameId)
+                Apply(list, _loadVersion);
+
+            var server = !_service.IsAvailable ? " The server doesn't track achievements." : list == null ? " Couldn't reach the server." : "";
+
+            RefreshStatus = (scan is { HasProfile: true, FileWatches: > 0 } ? scan.Summary : "Reloaded from the server.") + server;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            RefreshStatus = "Refresh failed: " + ex.Message;
+        }
+        finally
+        {
+            IsRefreshing = false;
+        }
+    }
+
+    /// <summary>Developer Options: unlocks one achievement for real, end to end (queue, toast, server).</summary>
+    internal async Task TestUnlockAsync(AchievementItemViewModel item)
+    {
+        if (_service == null || GameId == Guid.Empty)
+            return;
+
+        await _service.ReportUnlocksAsync(GameId, [new BridgeAchievementUnlock(item.ApiName, DateTime.UtcNow)], announce: true);
+        await _service.SyncAndReloadAsync(GameId, _cancellation.Token);
     }
 
     /// <summary>Shows <paramref name="gameId"/>'s achievements: the cache at once, then the server's.</summary>
@@ -76,7 +184,11 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
     {
         var version = Interlocked.Increment(ref _loadVersion);
 
+        if (gameId != GameId)
+            RefreshStatus = "";
+
         GameId = gameId;
+        RefreshCommand.NotifyCanExecuteChanged();
 
         if (_service == null || gameId == Guid.Empty)
         {
@@ -145,7 +257,7 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
             if (existing.TryGetValue(info.Id, out var item))
                 item.Update(info);
             else
-                item = new AchievementItemViewModel(info, _service);
+                item = new AchievementItemViewModel(info, _service, TestUnlockAsync) { ShowDeveloperTools = ShowDeveloperTools };
 
             Items.Add(item);
         }
@@ -186,6 +298,9 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
         if (_service != null)
             _service.Changed -= OnServiceChanged;
 
+        if (_developer != null)
+            _developer.PropertyChanged -= OnDeveloperChanged;
+
         foreach (var item in Items)
             item.Dispose();
 
@@ -197,6 +312,7 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
 public sealed partial class AchievementItemViewModel : ObservableObject, IDisposable
 {
     private readonly AchievementService? _service;
+    private readonly Func<AchievementItemViewModel, Task>? _testUnlock;
     private AchievementInfo _info;
     private string? _loadedIconKey;
 
@@ -219,14 +335,51 @@ public sealed partial class AchievementItemViewModel : ObservableObject, IDispos
     [ObservableProperty]
     private string _unlockedText = "";
 
-    public AchievementItemViewModel(AchievementInfo info, AchievementService? service)
+    /// <summary>Developer Options are on.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTestUnlock))]
+    private bool _showDeveloperTools;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestUnlockCommand))]
+    private bool _isTestUnlocking;
+
+    public AchievementItemViewModel(AchievementInfo info, AchievementService? service, Func<AchievementItemViewModel, Task>? testUnlock = null)
     {
         _info = info;
         _service = service;
+        _testUnlock = testUnlock;
         Update(info);
     }
 
     public Guid Id => _info.Id;
+
+    public string ApiName => _info.ApiName;
+
+    /// <summary>Developer Options' Test Unlock, on locked rows.</summary>
+    public bool ShowTestUnlock => ShowDeveloperTools && !Unlocked && _testUnlock != null;
+
+    partial void OnUnlockedChanged(bool value) => OnPropertyChanged(nameof(ShowTestUnlock));
+
+    private bool CanTestUnlock() => !IsTestUnlocking;
+
+    [RelayCommand(CanExecute = nameof(CanTestUnlock))]
+    private async Task TestUnlockAsync()
+    {
+        if (_testUnlock == null)
+            return;
+
+        IsTestUnlocking = true;
+
+        try
+        {
+            await _testUnlock(this);
+        }
+        finally
+        {
+            IsTestUnlocking = false;
+        }
+    }
 
     public void Update(AchievementInfo info)
     {

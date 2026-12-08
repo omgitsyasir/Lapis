@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using LANCommander.Custom.Contracts.Bridges;
+using LANCommander.Launcher.Custom.Developer;
 using Microsoft.Extensions.Logging;
 
 namespace LANCommander.Launcher.Custom.Bridges.Transports;
@@ -18,7 +19,7 @@ namespace LANCommander.Launcher.Custom.Bridges.Transports;
 /// <c>{installDir}/saves/*/achievements.json</c>. Files there when the game starts are read once as initial
 /// state. A slow poll backs up the file system watcher, which can miss writes on some file systems.
 /// </summary>
-public sealed class FileWatchBridge(ILogger<FileWatchBridge> logger) : TransportBridge
+public sealed class FileWatchBridge(ILogger<FileWatchBridge> logger, LapisDevTrace? trace = null) : TransportBridge
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
@@ -35,11 +36,16 @@ public sealed class FileWatchBridge(ILogger<FileWatchBridge> logger) : Transport
             throw new InvalidOperationException("A file watch bridge needs a file path as its endpoint.");
 
         var pattern = new WatchPattern(endpoint);
-        var watcher = new Watcher(pattern, context, logger);
+        var watcher = new Watcher(pattern, context, logger, trace);
 
         await watcher.StartAsync();
 
         logger.LogInformation("Bridge watching {Path} for game {GameId}", pattern.Display, context.GameId);
+
+        if (trace?.IsVerbose == true)
+            trace.Bridge(Directory.Exists(pattern.Root)
+                ? $"File watch on {pattern.Display} (folder {pattern.Root}{(pattern.Recursive ? ", recursive" : "")})"
+                : $"File watch on {pattern.Display}: folder {pattern.Root} not found yet; polling until it appears");
 
         return watcher;
     }
@@ -136,7 +142,7 @@ public sealed class FileWatchBridge(ILogger<FileWatchBridge> logger) : Transport
         }
     }
 
-    private sealed class Watcher(WatchPattern pattern, GameBridgeContext context, ILogger logger) : IGameBridgeSession
+    private sealed class Watcher(WatchPattern pattern, GameBridgeContext context, ILogger logger, LapisDevTrace? trace) : IGameBridgeSession
     {
         private readonly ConcurrentDictionary<string, DateTime> _lastWrite = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<string, CancellationTokenSource> _pending = new(StringComparer.OrdinalIgnoreCase);
@@ -148,7 +154,12 @@ public sealed class FileWatchBridge(ILogger<FileWatchBridge> logger) : Transport
 
         public async Task StartAsync()
         {
-            foreach (var file in pattern.FindExisting())
+            var existing = pattern.FindExisting().ToList();
+
+            if (existing.Count == 0)
+                trace?.Bridge($"File not found: nothing matches {pattern.Display} yet");
+
+            foreach (var file in existing)
                 await ReadAsync(file, initial: true);
 
             TryWatch();
@@ -249,13 +260,16 @@ public sealed class FileWatchBridge(ILogger<FileWatchBridge> logger) : Transport
 
                     _lastWrite[path] = written;
 
+                    trace?.Bridge($"Scanned {path} ({text.Length} characters, written {written:u}){(initial ? " as initial state" : "")}");
+
                     if (!string.IsNullOrWhiteSpace(text))
-                        await context.OnPayload(new BridgePayload(text, initial));
+                        await context.OnPayload(new BridgePayload(text, initial, path));
 
                     return;
                 }
                 catch (FileNotFoundException)
                 {
+                    trace?.Bridge($"File not found: {path} went away before it could be read");
                     return;
                 }
                 catch (IOException)

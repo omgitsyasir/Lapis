@@ -3,6 +3,8 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using LANCommander.Launcher.Custom.Achievements;
+using LANCommander.Launcher.Custom.Bridges;
+using LANCommander.Launcher.Custom.Developer;
 using LANCommander.Launcher.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -66,7 +68,7 @@ public abstract class AchievementsHost : UserControl
 
         if (_viewModel == null)
         {
-            _viewModel = new AchievementsViewModel(service);
+            _viewModel = new AchievementsViewModel(service, App.Services?.GetService<BridgeScanner>(), App.Services?.GetService<LapisDeveloperOptions>());
             _viewModel.PropertyChanged += OnViewModelChanged;
             Root.DataContext = _viewModel;
         }

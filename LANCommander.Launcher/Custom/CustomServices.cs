@@ -5,6 +5,7 @@ using LANCommander.Launcher.Custom.Achievements;
 using LANCommander.Launcher.Custom.Bridges;
 using LANCommander.Launcher.Custom.Bridges.Transports;
 using LANCommander.Launcher.Custom.CloudSync;
+using LANCommander.Launcher.Custom.Developer;
 using LANCommander.Launcher.Custom.Diagnostics;
 using LANCommander.Launcher.Custom.Integrations;
 using LANCommander.Launcher.Plugins.Extensions;
@@ -22,6 +23,15 @@ public static class CustomServices
 {
     public static IServiceCollection AddCustomClient(this IServiceCollection services)
     {
+        // Developer Options: the setting, the verbose trace, and the in-memory log its viewer shows,
+        // fed by a logger provider beside the file and console ones
+        services.AddSingleton<LapisDeveloperOptions>();
+        services.AddSingleton<LapisDevTrace>();
+        services.AddSingleton<LapisDevLog>();
+        services.AddSingleton<ILoggerProvider, DevLogProvider>();
+        services.AddSingleton<ISettingsPageExtension, DeveloperOptionsSettingsExtension>();
+        services.AddSingleton<IContextMenuExtension, DeveloperMenuExtension>();
+
         // Cloud save status: the tracker follows launches through plugin events, and the handler
         // watches every /api/Saves/ request for the transfer results the SDK only logs.
         services.AddSingleton<CloudSyncTracker>();
@@ -39,6 +49,7 @@ public static class CustomServices
         services.AddSingleton<BridgeProfileStore>();
         services.AddSingleton<BridgeRuntime>();
         services.AddSingleton<BridgeConnectionTester>();
+        services.AddSingleton<BridgeScanner>();
         services.AddSingleton<NamedPipeBridge>();
         services.AddSingleton<UnixSocketBridge>();
         services.AddSingleton<LocalHttpBridge>();
@@ -96,7 +107,8 @@ public static class CustomServices
                 _ => null,
             };
 
-            return new BridgeEnvironmentProcessStarter(inner, sp.GetRequiredService<BridgeRuntime>(), sp.GetRequiredService<ILogger<BridgeEnvironmentProcessStarter>>());
+            return new BridgeEnvironmentProcessStarter(inner, sp.GetRequiredService<BridgeRuntime>(), sp.GetRequiredService<ILogger<BridgeEnvironmentProcessStarter>>(),
+                sp.GetService<LapisDevTrace>());
         });
     }
 }

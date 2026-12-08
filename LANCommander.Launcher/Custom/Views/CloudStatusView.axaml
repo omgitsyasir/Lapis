@@ -3,6 +3,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:cloud="using:LANCommander.Launcher.Custom.CloudSync"
+             xmlns:dev="using:LANCommander.Launcher.Custom.Developer"
              x:Class="LANCommander.Launcher.Custom.Views.CloudStatusView"
              VerticalAlignment="Center">
 
@@ -34,6 +35,7 @@
         </Style>
     </UserControl.Styles>
 
+    <StackPanel Orientation="Horizontal" Spacing="12">
     <StackPanel x:Name="Root"
                 x:DataType="cloud:CloudStatusViewModel"
                 Orientation="Horizontal"
@@ -55,5 +57,33 @@
                        FontSize="{DynamicResource FontSizeBody}"
                        FontWeight="Medium" />
         </StackPanel>
+    </StackPanel>
+
+    <!-- Developer Options: the game's bridge state -->
+    <Border x:Name="BridgePill"
+            x:DataType="dev:BridgeStatusPillViewModel"
+            IsVisible="{Binding IsVisible, FallbackValue=False}"
+            Classes.Problem="{Binding IsProblem}"
+            VerticalAlignment="Center"
+            CornerRadius="10"
+            Padding="9,3"
+            BorderThickness="1"
+            Background="{DynamicResource SurfaceRaisedBrush}"
+            ToolTip.Tip="Developer Options: the game's Bridge Profile transport and whether it can reach the game">
+        <Border.Styles>
+            <Style Selector="Border#BridgePill">
+                <Setter Property="BorderBrush" Value="{DynamicResource HairlineBorderBrush}" />
+            </Style>
+            <Style Selector="Border#BridgePill.Problem">
+                <Setter Property="BorderBrush" Value="{DynamicResource ErrorTextBrush}" />
+            </Style>
+            <Style Selector="Border#BridgePill.Problem TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+            </Style>
+        </Border.Styles>
+        <TextBlock Text="{Binding Text}" Classes="Mono"
+                   FontSize="{DynamicResource FontSizeCaption}"
+                   Foreground="{DynamicResource TextSecondaryBrush}" />
+    </Border>
     </StackPanel>
 </UserControl>

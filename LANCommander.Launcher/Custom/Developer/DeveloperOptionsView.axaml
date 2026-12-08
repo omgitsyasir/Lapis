@@ -1,0 +1,72 @@
+<!-- Settings → Developer Options: verbose bridge, launch and sync logging, a toast test, and a live log. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dev="using:LANCommander.Launcher.Custom.Developer"
+             x:Class="LANCommander.Launcher.Custom.Developer.DeveloperOptionsView"
+             x:DataType="dev:DeveloperOptionsViewModel">
+
+    <StackPanel Spacing="14" IsVisible="{Binding IsAvailable}">
+        <TextBlock Text="Tools for setting up and debugging game bridges and achievements. They show on game pages and in this card while on."
+                   Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+
+        <CheckBox IsChecked="{Binding Options.Enabled}"
+                  Content="Enable developer options (bridge status on game pages, Test Unlock, Force Full Resync)" />
+
+        <StackPanel Spacing="14" IsVisible="{Binding IsEnabled}">
+            <StackPanel Spacing="4">
+                <CheckBox IsChecked="{Binding Options.VerboseLogging}" Content="Verbose bridge and launch logging" />
+                <TextBlock Text="Logs each launch's resolved Bridge Profile (transport, expanded endpoint, injected LAPIS_* variables, mappings), every raw line or file scan, why each record matched or was skipped, and the server's status codes. Written to the log files too."
+                           Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" Margin="28,0,0,0" />
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="Achievement toast" Opacity="0.7" />
+                <Button Content="Test Achievement Toast" Command="{Binding TestToastCommand}"
+                        HorizontalAlignment="Left" Padding="12,8" Classes="Secondary" />
+            </StackPanel>
+
+            <!-- Live log -->
+            <StackPanel Spacing="6">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                        <Button Content="Copy Logs" Click="OnCopyLogs" Padding="10,6" Classes="Secondary" />
+                        <Button Content="Clear" Command="{Binding ClearCommand}" Padding="10,6" Classes="Secondary" />
+                        <Button Content="Open Log Folder" Command="{Binding OpenLogFolderCommand}" Padding="10,6" Classes="Secondary" />
+                    </StackPanel>
+                    <TextBlock Text="Bridge and dev log" Opacity="0.7" VerticalAlignment="Center" />
+                </DockPanel>
+
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <CheckBox IsChecked="{Binding ShowBridge}" Content="[Bridge]" />
+                    <CheckBox IsChecked="{Binding ShowLaunch}" Content="[Launch]" />
+                    <CheckBox IsChecked="{Binding ShowSync}" Content="[Sync]" />
+                    <CheckBox IsChecked="{Binding Follow}" Content="Follow" />
+                </StackPanel>
+
+                <Border Classes="Card" Padding="0" Height="320" ClipToBounds="True">
+                    <ListBox x:Name="LogList" ItemsSource="{Binding Lines}" Background="Transparent"
+                             SelectionMode="Multiple">
+                        <ListBox.Styles>
+                            <Style Selector="ListBoxItem">
+                                <Setter Property="Padding" Value="8,1" />
+                                <Setter Property="MinHeight" Value="0" />
+                            </Style>
+                        </ListBox.Styles>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="dev:DevLogEntry">
+                                <TextBlock Text="{Binding}" Classes="Mono" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSizeCaption}"
+                                           Foreground="{Binding Level, Converter={x:Static dev:DeveloperConverters.LevelBrush}}" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+                <TextBlock Text="Shows the last 2,000 bridge, launch and sync lines. Turn on verbose logging for the step-by-step detail."
+                           Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource AccentTextBrush}" TextWrapping="Wrap"
+                   IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+</UserControl>

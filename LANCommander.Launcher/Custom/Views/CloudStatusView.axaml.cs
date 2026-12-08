@@ -1,7 +1,9 @@
 using System;
 using Avalonia;
 using Avalonia.Controls;
+using LANCommander.Launcher.Custom.Bridges;
 using LANCommander.Launcher.Custom.CloudSync;
+using LANCommander.Launcher.Custom.Developer;
 using LANCommander.Launcher.ViewModels.Components;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,6 +12,7 @@ namespace LANCommander.Launcher.Custom.Views;
 public partial class CloudStatusView : UserControl
 {
     private CloudStatusViewModel? _viewModel;
+    private BridgeStatusPillViewModel? _bridgePill;
 
     public CloudStatusView()
     {
@@ -46,6 +49,13 @@ public partial class CloudStatusView : UserControl
 
         _viewModel = new CloudStatusViewModel(actionBar, tracker);
         Root.DataContext = _viewModel;
+
+        // Developer Options' bridge pill; absent (hidden) in fixtures
+        if (App.Services?.GetService<BridgeScanner>() is { } scanner && App.Services.GetService<LapisDeveloperOptions>() is { } options)
+        {
+            _bridgePill = new BridgeStatusPillViewModel(actionBar, scanner, App.Services.GetService<BridgeRuntime>(), options);
+            BridgePill.DataContext = _bridgePill;
+        }
     }
 
     private void Release()
@@ -53,5 +63,9 @@ public partial class CloudStatusView : UserControl
         _viewModel?.Dispose();
         _viewModel = null;
         Root.DataContext = null;
+
+        _bridgePill?.Dispose();
+        _bridgePill = null;
+        BridgePill.DataContext = null;
     }
 }
