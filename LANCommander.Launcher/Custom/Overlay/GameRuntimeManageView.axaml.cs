@@ -1,5 +1,6 @@
 using System;
 using Avalonia.Controls;
+using LANCommander.Launcher.Custom.Compatibility;
 using LANCommander.Launcher.Plugins.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -22,8 +23,25 @@ public sealed class GameRuntimeManageSection(IServiceProvider services) : IGameM
 
     public int Order => 100;
 
-    public Control BuildContent(Guid gameId) => new GameRuntimeManageView
+    public Control BuildContent(Guid gameId)
     {
-        DataContext = new GameRuntimeOverridesViewModel(gameId, services.GetRequiredService<LapisRuntimeOverrides>()),
-    };
+        var runtime = new GameRuntimeManageView
+        {
+            DataContext = new GameRuntimeOverridesViewModel(gameId, services.GetRequiredService<LapisRuntimeOverrides>()),
+        };
+
+        // Linux: the game's compatibility runner and prefix below the runtime settings
+        if (!LapisCompatibility.IsSupported || services.GetService<LapisCompatibility>() is not { } compatibility)
+            return runtime;
+
+        return new StackPanel
+        {
+            Spacing = 24,
+            Children =
+            {
+                runtime,
+                new GameCompatibilityView { DataContext = new GameCompatibilityViewModel(gameId, compatibility) },
+            },
+        };
+    }
 }

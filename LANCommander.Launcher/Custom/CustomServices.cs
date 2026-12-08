@@ -5,6 +5,7 @@ using LANCommander.Launcher.Custom.Achievements;
 using LANCommander.Launcher.Custom.Bridges;
 using LANCommander.Launcher.Custom.Bridges.Transports;
 using LANCommander.Launcher.Custom.CloudSync;
+using LANCommander.Launcher.Custom.Compatibility;
 using LANCommander.Launcher.Custom.Developer;
 using LANCommander.Launcher.Custom.Diagnostics;
 using LANCommander.Launcher.Custom.Identity;
@@ -61,6 +62,19 @@ public static class CustomServices
         services.AddSingleton<OverlayCoordinator>();
         services.AddSingleton<ISettingsPageExtension, OverlaySettingsExtension>();
         services.AddSingleton<IGameManageSectionExtension, GameRuntimeManageSection>();
+
+        // Linux compatibility: Proton / umu-run / Wine discovery, per-game prefixes, launch wrapping (in the process
+        // starter below), Windows save paths into the prefix, and the Wine named pipe relay
+        services.AddSingleton<LapisCompatibilitySettings>(sp => new LapisCompatibilitySettings(sp.GetRequiredService<LapisStore>(), sp.GetService<ILogger<LapisCompatibilitySettings>>()));
+        services.AddSingleton<LapisCompatibility>(sp => new LapisCompatibility(sp.GetRequiredService<LapisCompatibilitySettings>(), sp,
+            sp.GetRequiredService<ILogger<LapisCompatibility>>(), sp.GetService<LapisDevTrace>()));
+
+        if (LapisCompatibility.IsSupported)
+        {
+            services.AddTransient(sp => new PrefixSaveEnvironmentHandler(sp.GetRequiredService<LapisCompatibility>().SaveEnvironment));
+            services.ConfigureHttpClientDefaults(http => http.AddHttpMessageHandler<PrefixSaveEnvironmentHandler>());
+            services.AddSingleton<ISettingsPageExtension, CompatibilitySettingsExtension>();
+        }
 
         // Bridge Profiles: the transports are bridges like any other; plugins may register more IGameBridges
         services.AddSingleton<BridgeProfileStore>();
@@ -134,7 +148,7 @@ public static class CustomServices
             };
 
             return new BridgeEnvironmentProcessStarter(inner, sp.GetRequiredService<BridgeRuntime>(), sp.GetRequiredService<ILogger<BridgeEnvironmentProcessStarter>>(),
-                sp.GetService<LapisDevTrace>(), sp.GetService<LapisPlayerIdentity>(), sp.GetService<LapisRuntimeOverrides>());
+                sp.GetService<LapisDevTrace>(), sp.GetService<LapisPlayerIdentity>(), sp.GetService<LapisRuntimeOverrides>(), sp.GetService<LapisCompatibility>());
         });
     }
 }

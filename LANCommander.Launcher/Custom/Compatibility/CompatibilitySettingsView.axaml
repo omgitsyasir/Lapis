@@ -1,0 +1,40 @@
+<!-- Settings → Compatibility (Linux only): the runner Windows games use, where their prefixes go, Proton's
+     DXVK / esync / fsync switches, and the runners found on this machine. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:cp="using:LANCommander.Launcher.Custom.Compatibility"
+             x:Class="LANCommander.Launcher.Custom.Compatibility.CompatibilitySettingsView"
+             x:DataType="cp:CompatibilitySettingsViewModel">
+
+    <StackPanel Spacing="18">
+        <TextBlock Text="Linux builds run natively. Windows programs run through Proton, umu-run or Wine, each game in its own prefix. Games can choose their own runner in Manage → Lapis Runtime."
+                   Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="Default runner" Opacity="0.7" />
+            <ComboBox ItemsSource="{Binding RunnerChoices}" SelectedItem="{Binding DefaultRunner}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="Prefix root" Opacity="0.7" />
+            <TextBox Text="{Binding PrefixRoot, UpdateSourceTrigger=LostFocus}" Watermark="{Binding DefaultPrefixRoot}" />
+            <TextBlock Text="Each game's prefix is {root}/{game id}. Empty uses the Lapis data folder. Moving it doesn't move existing prefixes."
+                       Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="10">
+            <TextBlock Text="PROTON" Classes="Kicker" />
+            <ToggleSwitch IsChecked="{Binding Dxvk}" OnContent="DXVK for Direct3D 9-11" OffContent="WineD3D instead of DXVK" />
+            <ToggleSwitch IsChecked="{Binding Esync}" OnContent="Esync" OffContent="Esync off" />
+            <ToggleSwitch IsChecked="{Binding Fsync}" OnContent="Fsync" OffContent="Fsync off" />
+        </StackPanel>
+
+        <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="RUNNERS FOUND" Classes="Kicker" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Rescan" Command="{Binding RescanCommand}" Padding="10,6" Classes="Secondary" />
+            </Grid>
+            <TextBlock Text="{Binding RunnersText}" Classes="Mono" Opacity="0.6" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

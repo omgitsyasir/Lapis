@@ -9,6 +9,7 @@ using LANCommander.Custom.Contracts.Achievements;
 using LANCommander.Custom.Contracts.Bridges;
 using LANCommander.Launcher.Custom.Achievements;
 using LANCommander.Launcher.Custom.Bridges.Transports;
+using LANCommander.Launcher.Custom.Compatibility;
 using LANCommander.Launcher.Custom.Developer;
 using LANCommander.SDK.Services;
 using LANCommander.SDK.Plugins;
@@ -115,6 +116,29 @@ public sealed class BridgeRuntime : IDisposable
     /// <summary>The environment variables for a game's process, placeholders filled; empty when it runs no profile.</summary>
     public IReadOnlyDictionary<string, string> GetEnvironment(Guid gameId)
         => _runs.TryGetValue(gameId, out var run) ? run.Environment : new Dictionary<string, string>();
+
+    /// <summary>The named pipes a running game's Wine launch should relay, each with the Unix socket its bridge listens on.</summary>
+    public IReadOnlyList<(string PipeName, string SocketPath)> GetPipeRelays(Guid gameId)
+        => _runs.TryGetValue(gameId, out var run) ? run.PipeRelays.ToList() : [];
+
+    /// <summary>
+    /// Ties <paramref name="resource"/> to the game's run: disposed when the game exits, before its bridges stop.
+    /// False when the game has no run (the caller disposes it then).
+    /// </summary>
+    public bool Attach(Guid gameId, IAsyncDisposable resource)
+    {
+        if (!_runs.TryGetValue(gameId, out var run))
+            return false;
+
+        lock (run.Attachments)
+        {
+            if (run.IsDisposed)
+                return false;
+
+            run.Attachments.Add(resource);
+            return true;
+        }
+    }
 
     /// <summary>Tests: gives a game a resolved environment without launching it.</summary>
     internal void SetEnvironmentForTest(Guid gameId, IReadOnlyDictionary<string, string> environment)
@@ -288,6 +312,19 @@ public sealed class BridgeRuntime : IDisposable
                 return;
             }
 
+            // A Windows game under Proton or Wine can't reach a Linux named pipe: listen on a Unix socket of the
+            // same name, and the process starter runs a relay that joins it to the pipe inside Wine
+            var relayPipes = false;
+
+            if (WineBridgeProfile.UsesNamedPipe(resolved.Profile)
+                && _services.GetService<LapisCompatibility>() is { } compatibility
+                && await compatibility.PredictAsync(e.GameId, e.InstallDirectory, e.Action) is { } wine)
+            {
+                resolved = resolved with { Profile = WineBridgeProfile.ForRelay(resolved.Profile) };
+                relayPipes = true;
+                _trace?.Launch($"Game {e.GameId} runs through {wine.Runner?.Label}: named pipes become Unix sockets, relayed inside Wine");
+            }
+
             var userId = await _user.GetUserIdAsync();
             var placeholders = new BridgePlaceholders(e.GameId, userId, e.InstallDirectory);
             var plan = PlanBridges(resolved.Profile, out var warnings);
@@ -319,6 +356,13 @@ public sealed class BridgeRuntime : IDisposable
                         _trace.Bridge($"{bridge.Key} started for game {e.GameId} at {session.Endpoint}");
 
                     run.Sessions.Add((bridge.Key, session));
+
+                    if (relayPipes && bridge.Key == TransportBridge.KeyFor(BridgeTransportMode.UnixSocket))
+                    {
+                        var endpoint = EndpointFor(resolved.Profile, settings);
+
+                        run.PipeRelays.Add((placeholders.Resolve(string.IsNullOrWhiteSpace(endpoint) ? WineBridgeProfile.DefaultEndpoint : endpoint.Trim()), session.Endpoint));
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -329,6 +373,10 @@ public sealed class BridgeRuntime : IDisposable
 
             // {endpoint} is where the profile's transport actually listens, e.g. a free HTTP port
             var transportEndpoint = run.Sessions.FirstOrDefault(s => s.Key == TransportBridge.KeyFor(resolved.Profile.Transport)).Session?.Endpoint ?? "";
+
+            // The game inside Wine opens the pipe, not the socket
+            if (run.PipeRelays.FirstOrDefault(r => r.SocketPath == transportEndpoint) is { PipeName: { } relayedPipe })
+                transportEndpoint = WineBridgeProfile.PipePath(relayedPipe);
 
             foreach (var (name, template) in resolved.Profile.EnvironmentVariables)
             {
@@ -585,8 +633,37 @@ public sealed class BridgeRuntime : IDisposable
 
         public Dictionary<string, string> Environment { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>Named pipes inside Wine to relay to the Unix sockets their bridges listen on.</summary>
+        public List<(string PipeName, string SocketPath)> PipeRelays { get; } = new();
+
+        /// <summary>What else lives as long as the run, such as the pipe relays; stopped before the bridges.</summary>
+        public List<IAsyncDisposable> Attachments { get; } = new();
+
+        public bool IsDisposed { get; private set; }
+
         public async ValueTask DisposeAsync()
         {
+            List<IAsyncDisposable> attachments;
+
+            lock (Attachments)
+            {
+                IsDisposed = true;
+                attachments = Attachments.ToList();
+                Attachments.Clear();
+            }
+
+            foreach (var attachment in attachments)
+            {
+                try
+                {
+                    await attachment.DisposeAsync();
+                }
+                catch
+                {
+                    // Already stopping
+                }
+            }
+
             foreach (var (_, session) in Sessions)
             {
                 try

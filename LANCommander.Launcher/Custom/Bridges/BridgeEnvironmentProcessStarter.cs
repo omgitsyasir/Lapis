@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using LANCommander.Launcher.Custom.Compatibility;
 using LANCommander.Launcher.Custom.Developer;
 using LANCommander.Launcher.Custom.Identity;
 using LANCommander.Launcher.Custom.Overlay;
@@ -20,7 +21,9 @@ namespace LANCommander.Launcher.Custom.Bridges;
 /// gets the player's identity (<c>LAPIS_PLAYER_NAME</c>, <c>LAPIS_STEAM_ID</c>,
 /// <c>LAPIS_SUPPRESS_EMULATOR_OVERLAY</c>) and its runtime settings (<c>LAPIS_PRIMARY_CONTROLLER</c>,
 /// <c>LAPIS_ISOLATE_CONTROLLER</c>, <c>LAPIS_UNLOCK_ALL_DLC</c>), profile or not; those win over a profile's
-/// variables of the same name.
+/// variables of the same name. On Linux it then hands the start info to <see cref="LapisCompatibility"/>, which
+/// rewrites a Windows program's launch to go through Proton, umu-run or Wine in its own prefix (keeping every
+/// variable set here), and starts the Wine pipe relays the game's bridges asked for.
 /// </summary>
 public sealed class BridgeEnvironmentProcessStarter(
     IGameProcessStarter? inner,
@@ -28,7 +31,8 @@ public sealed class BridgeEnvironmentProcessStarter(
     ILogger<BridgeEnvironmentProcessStarter> logger,
     LapisDevTrace? trace = null,
     LapisPlayerIdentity? identity = null,
-    LapisRuntimeOverrides? runtimeOverrides = null) : IGameProcessStarter
+    LapisRuntimeOverrides? runtimeOverrides = null,
+    LapisCompatibility? compatibility = null) : IGameProcessStarter
 {
     public async Task<StartedGameProcess> StartAsync(GameProcessStartContext context, CancellationToken cancellationToken)
     {
@@ -41,7 +45,40 @@ public sealed class BridgeEnvironmentProcessStarter(
             logger.LogWarning(ex, "Couldn't set the bridge environment for game {GameId}; starting it without", context.GameId);
         }
 
+        // Linux: a Windows program goes through Proton, umu-run or Wine in its own prefix, bridge variables kept
+        if (compatibility != null && LapisCompatibility.IsSupported)
+        {
+            try
+            {
+                var plan = compatibility.Plan(context);
+
+                compatibility.Apply(context, plan);
+
+                if (plan.Wrap)
+                    StartPipeRelays(context, plan);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "[Compat] Couldn't wrap game {GameId} in its compatibility runner; starting it as it is", context.GameId);
+            }
+        }
+
         return inner != null ? await inner.StartAsync(context, cancellationToken) : null!;
+    }
+
+    /// <summary>One relay per named pipe the game's bridges turned into Unix sockets, stopped with the game's bridges.</summary>
+    private void StartPipeRelays(GameProcessStartContext context, CompatibilityLaunchPlan plan)
+    {
+        foreach (var (pipeName, socketPath) in runtime.GetPipeRelays(context.GameId))
+        {
+            if (WinePipeRelayProcess.Start(plan, pipeName, socketPath, context.StartInfo.Environment, logger) is not { } relay)
+                continue;
+
+            if (!runtime.Attach(context.GameId, relay))
+                _ = relay.DisposeAsync().AsTask();
+
+            trace?.Launch($"[Compat] Relaying {WineBridgeProfile.PipePath(pipeName)} inside Wine to {socketPath}");
+        }
     }
 
     /// <summary>The profile's variables with the player's identity and the game's runtime settings over them.</summary>
