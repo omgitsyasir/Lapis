@@ -141,6 +141,9 @@ namespace LANCommander.Server.Custom.Data.Migrations.Sqlite
                     b.Property<Guid?>("IconStorageLocationId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("MaxProgress")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
 
@@ -201,6 +204,37 @@ namespace LANCommander.Server.Custom.Data.Migrations.Sqlite
                     b.ToTable("Lapis_UserAchievements", (string)null);
                 });
 
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.UserAchievementProgress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CurrentProgress")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("GameAchievementId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MaxProgress")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameAchievementId");
+
+                    b.HasIndex("UserId", "GameAchievementId")
+                        .IsUnique();
+
+                    b.ToTable("Lapis_UserAchievementProgress", (string)null);
+                });
+
             modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.BridgeProfile", b =>
                 {
                     b.HasOne("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamGame", null)
@@ -235,8 +269,27 @@ namespace LANCommander.Server.Custom.Data.Migrations.Sqlite
                     b.Navigation("GameAchievement");
                 });
 
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.UserAchievementProgress", b =>
+                {
+                    b.HasOne("LANCommander.Server.Custom.Data.Models.GameAchievement", "GameAchievement")
+                        .WithMany("Progress")
+                        .HasForeignKey("GameAchievementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GameAchievement");
+                });
+
             modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.GameAchievement", b =>
                 {
+                    b.Navigation("Progress");
+
                     b.Navigation("Unlocks");
                 });
 #pragma warning restore 612, 618

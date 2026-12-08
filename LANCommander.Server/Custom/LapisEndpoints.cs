@@ -39,6 +39,7 @@ public static class LapisEndpoints
 
         group.MapGet("/Games/{id:guid}/Achievements", GetAchievementsAsync);
         group.MapPost("/Games/{id:guid}/Achievements/Unlock", UnlockAchievementsAsync);
+        group.MapPost("/Games/{id:guid}/Achievements/Progress", ReportAchievementProgressAsync);
         group.MapGet("/Achievements/{id:guid}/Icon", GetAchievementIconAsync);
         group.MapGet("/Games/{id:guid}/Achievements/SteamSettings.zip", GetSteamSettingsAsync).RequireAuthorization(RoleService.AdministratorRoleName);
         group.MapPost("/Games/{id:guid}/Achievements/ImportFromArchive", ImportAchievementsFromArchiveAsync).RequireAuthorization(RoleService.AdministratorRoleName);
@@ -79,7 +80,8 @@ public static class LapisEndpoints
 
     internal static IResult GetCapabilities() => TypedResults.Ok(new LapisCapabilities
     {
-        Features = [LapisApi.Features.BridgeProfiles, LapisApi.Features.Achievements, LapisApi.Features.AchievementArchiveImport],
+        Features = [LapisApi.Features.BridgeProfiles, LapisApi.Features.Achievements, LapisApi.Features.AchievementArchiveImport,
+            LapisApi.Features.AchievementProgress],
     });
 
     internal static async Task<IResult> GetBridgeProfileAsync(
@@ -229,6 +231,30 @@ public static class LapisEndpoints
             return TypedResults.BadRequest("Send between 1 and 1000 unlocks.");
 
         return TypedResults.Ok(await achievements.UnlockAsync(id, user.Id, request.Unlocks, cancellationToken));
+    }
+
+    internal static async Task<IResult> ReportAchievementProgressAsync(
+        Guid id,
+        [FromBody] AchievementProgressRequest request,
+        ClaimsPrincipal principal,
+        [FromServices] AchievementService achievements,
+        [FromServices] UserService users,
+        [FromServices] GameService games,
+        [FromServices] IDbContextFactory<DatabaseContext> databaseContextFactory,
+        CancellationToken cancellationToken)
+    {
+        var user = principal.Identity?.Name is { } userName ? await users.GetAsync(userName) : null;
+
+        if (user == null)
+            return TypedResults.Unauthorized();
+
+        if (!await CanSeeGameAsync(id, principal, games, databaseContextFactory, cancellationToken))
+            return TypedResults.NotFound();
+
+        if (request?.Progress is not { Count: > 0 and <= 1000 })
+            return TypedResults.BadRequest("Send between 1 and 1000 progress updates.");
+
+        return TypedResults.Ok(await achievements.ReportProgressAsync(id, user.Id, request.Progress, cancellationToken));
     }
 
     internal static async Task<IResult> GetAchievementIconAsync(

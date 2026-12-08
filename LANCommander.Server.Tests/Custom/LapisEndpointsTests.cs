@@ -13,6 +13,7 @@ public class LapisEndpointsTests
         var result = LapisEndpoints.GetCapabilities().ShouldBeOfType<Ok<LapisCapabilities>>();
 
         result.Value!.Features.ShouldContain(LapisApi.Features.AchievementArchiveImport);
+        result.Value.Features.ShouldContain(LapisApi.Features.AchievementProgress);
     }
 
     [Fact]

@@ -34,6 +34,12 @@ public class GameAchievement
 
     public string? IconGraySourceUrl { get; set; }
 
+    /// <summary>
+    /// What the achievement's progress counts up to (e.g. 25 kills), from the imported schema; 0 when it
+    /// has no progress, or when the game reports the maximum itself.
+    /// </summary>
+    public int MaxProgress { get; set; }
+
     /// <summary>Where the schema came from: <c>Steam</c> or <c>Goldberg</c>.</summary>
     public string? Source { get; set; }
 
@@ -42,4 +48,6 @@ public class GameAchievement
     public DateTime UpdatedOn { get; set; }
 
     public List<UserAchievement> Unlocks { get; set; } = [];
+
+    public List<UserAchievementProgress> Progress { get; set; } = [];
 }

@@ -18,11 +18,17 @@ namespace LANCommander.Launcher.Custom.Achievements;
 /// A game's achievements for the signed-in user, and the unlocks bridges report. Unlocks are queued in
 /// <see cref="LapisStore"/> first and sent to <c>POST .../Achievements/Unlock</c> when the server can take
 /// them, so nothing earned offline (or against a server without the feature yet) is lost. Lists and icons
-/// are cached so the game page shows achievements offline.
+/// are cached so the game page shows achievements offline. Progress toward achievements is merged into
+/// <see cref="LapisStore"/> at once (it never goes back), shown live through <see cref="ProgressChanged"/>,
+/// unlocks the achievement when it completes, and goes to <c>POST .../Achievements/Progress</c> in batches,
+/// at most every <see cref="ProgressSyncWindow"/>, kept pending while offline.
 /// </summary>
 public sealed class AchievementService : IDisposable
 {
     private static readonly TimeSpan SyncInterval = TimeSpan.FromMinutes(2);
+
+    /// <summary>Progress reported within this window goes to the server in one request.</summary>
+    public static readonly TimeSpan ProgressSyncWindow = TimeSpan.FromSeconds(2);
 
     private readonly LapisApiClient _api;
     private readonly LapisStore _store;
@@ -33,6 +39,9 @@ public sealed class AchievementService : IDisposable
     private readonly LapisDevTrace? _trace;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
     private readonly object _cacheGate = new();
+    private readonly SemaphoreSlim _progressSyncLock = new(1, 1);
+    private readonly SemaphoreSlim _progressGate = new(1, 1);
+    private readonly CoalescingTrigger _progressSync;
     private readonly Timer _syncTimer;
 
     public AchievementService(
@@ -51,11 +60,15 @@ public sealed class AchievementService : IDisposable
         _user = user;
         _toasts = toasts;
         _logger = logger;
+        _progressSync = new CoalescingTrigger(ProgressSyncWindow, () => SyncProgressAsync());
         _syncTimer = new Timer(_ => _ = SyncAsync(), null, SyncInterval, SyncInterval);
     }
 
     /// <summary>Raised, on any thread, with a game whose achievements changed.</summary>
     public event Action<Guid>? Changed;
+
+    /// <summary>Raised, on any thread, with a game and the achievements whose progress moved; the list itself is unchanged otherwise.</summary>
+    public event Action<Guid, IReadOnlyList<AchievementProgressChange>>? ProgressChanged;
 
     /// <summary>The server tracks achievements (or did, last time it was reached).</summary>
     public bool IsAvailable => _capabilities.Has(LapisApi.Features.Achievements);
@@ -186,6 +199,178 @@ public sealed class AchievementService : IDisposable
         return fresh.Count;
     }
 
+    /// <summary>
+    /// Records progress a bridge reported: merges each report into the store (progress never goes back),
+    /// tells the page through <see cref="ProgressChanged"/>, unlocks (once, through
+    /// <see cref="ReportUnlocksAsync"/>) any achievement whose progress reached its maximum, and schedules a
+    /// batched send. Reports for unlocked achievements, or names the schema lacks, are ignored. Returns how
+    /// many achievements' progress moved.
+    /// </summary>
+    public async Task<int> ReportProgressAsync(Guid gameId, IReadOnlyCollection<BridgeAchievementProgress> reports, bool announce)
+    {
+        if (reports.Count == 0)
+            return 0;
+
+        var userId = await _user.GetUserIdAsync();
+
+        if (userId == null)
+        {
+            _trace?.Sync($"Dropped {reports.Count} progress updates for game {gameId}: no signed-in user");
+            return 0;
+        }
+
+        var changes = new List<AchievementProgressChange>();
+        var completed = new List<BridgeAchievementUnlock>();
+
+        // One payload at a time, so two reports completing the same achievement unlock it once
+        await _progressGate.WaitAsync();
+
+        try
+        {
+            var list = await GetAsync(gameId, refresh: false);
+            var known = list?.Achievements.GroupBy(a => a.ApiName, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal)
+                ?? new Dictionary<string, AchievementInfo>(StringComparer.Ordinal);
+
+            foreach (var group in reports.Where(r => !string.IsNullOrWhiteSpace(r.ApiName)).GroupBy(r => r.ApiName, StringComparer.Ordinal))
+            {
+                known.TryGetValue(group.Key, out var info);
+
+                if (info?.Unlocked == true)
+                {
+                    _trace?.Sync($"{group.Key} progress ignored: already unlocked");
+                    continue;
+                }
+
+                if (list != null && list.Achievements.Count > 0 && info == null)
+                {
+                    _trace?.Sync($"{group.Key} progress ignored: not in game {gameId}'s achievement schema");
+                    continue;
+                }
+
+                AchievementProgressRecord? stored = null;
+                var moved = false;
+
+                foreach (var report in group.OrderBy(r => r.UpdatedAt))
+                {
+                    var (record, changed) = _store.MergeProgress(
+                        new AchievementProgressRecord(userId.Value, gameId, group.Key, report.Current, report.Max, report.UpdatedAt),
+                        schemaMax: info?.MaxProgress ?? 0);
+
+                    stored = record;
+                    moved |= changed;
+
+                    if (AchievementProgressMath.IsComplete(record.CurrentProgress, record.MaxProgress))
+                    {
+                        completed.Add(new BridgeAchievementUnlock(group.Key, report.UpdatedAt));
+                        break;
+                    }
+                }
+
+                if (stored == null)
+                    continue;
+
+                _trace?.Sync($"{group.Key} progress {stored.CurrentProgress}{(stored.MaxProgress > 0 ? " / " + stored.MaxProgress : "")}{(moved ? "" : " (no change)")}");
+
+                if (!moved)
+                    continue;
+
+                changes.Add(new AchievementProgressChange(group.Key, stored.CurrentProgress, stored.MaxProgress));
+
+                if (info != null)
+                {
+                    info.CurrentProgress = stored.CurrentProgress;
+                    info.MaxProgress = stored.MaxProgress;
+                }
+            }
+
+            if (changes.Count > 0)
+            {
+                ProgressChanged?.Invoke(gameId, changes);
+                _progressSync.Trigger();
+            }
+
+            // Completed: the standard unlock (queue, toast, server); the unlock it records stops later reports
+            if (completed.Count > 0)
+                await ReportUnlocksAsync(gameId, completed, announce);
+        }
+        finally
+        {
+            _progressGate.Release();
+        }
+
+        return changes.Count;
+    }
+
+    /// <summary>
+    /// Sends progress waiting for the server, one request per game, when it takes progress
+    /// (<see cref="LapisApi.Features.AchievementProgress"/>). Offline, or on failure, it stays pending for the
+    /// next window or the periodic sync.
+    /// </summary>
+    public async Task SyncProgressAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_api.IsOnline || !_capabilities.Has(LapisApi.Features.AchievementProgress))
+            return;
+
+        await _progressSyncLock.WaitAsync(cancellationToken);
+
+        try
+        {
+            var userId = await _user.GetUserIdAsync();
+
+            if (userId == null)
+                return;
+
+            foreach (var game in _store.GetProgress(userId.Value, pendingOnly: true).GroupBy(p => p.GameId))
+            {
+                var batch = game.ToList();
+                var request = new AchievementProgressRequest
+                {
+                    Progress = batch.Select(p => new AchievementProgressUpdate
+                    {
+                        ApiName = p.ApiName,
+                        CurrentProgress = p.CurrentProgress,
+                        MaxProgress = p.MaxProgress,
+                        UpdatedAt = p.UpdatedAt,
+                    }).ToList(),
+                };
+
+                var result = await _api.PostAsync<AchievementProgressResponse>(LapisApi.Routes.AchievementProgress(game.Key), request, cancellationToken);
+
+                _trace?.Sync($"Sent progress of {batch.Count} achievements for game {game.Key}: {StatusText(result.Status)}");
+
+                if (!result.Succeeded)
+                {
+                    _logger.LogDebug("Couldn't send progress for game {GameId} ({Status}); keeping it pending", game.Key, result.Status);
+
+                    if (result.IsTransient)
+                        return;
+
+                    continue;
+                }
+
+                // Unknown names are settled too: the server will never take them
+                _store.MarkProgressSent(batch);
+
+                var response = result.Data!;
+
+                if (response.Unlocked.Count > 0)
+                {
+                    _trace?.Sync($"Server unlocked {string.Join(", ", response.Unlocked)} from progress");
+                    await GetAsync(game.Key, refresh: true, cancellationToken);
+                    Changed?.Invoke(game.Key);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Achievement progress sync failed");
+        }
+        finally
+        {
+            _progressSyncLock.Release();
+        }
+    }
+
     /// <summary>Forgets the cached list for a game, so the next read comes from the server.</summary>
     public async Task ForgetCacheAsync(Guid gameId)
     {
@@ -272,6 +457,9 @@ public sealed class AchievementService : IDisposable
         {
             _syncLock.Release();
         }
+
+        // Progress held back while offline goes too
+        await SyncProgressAsync(cancellationToken);
     }
 
     /// <summary>A local file holding the achievement's icon, downloading it once; null when there is none.</summary>
@@ -342,6 +530,7 @@ public sealed class AchievementService : IDisposable
 
     private static string IconDirectory => AppPaths.GetConfigPath("Cache", "Lapis", "Achievements");
 
+    /// <summary>Overlays what the launcher knows and the server may not yet: queued unlocks and local progress.</summary>
     private void ApplyPending(GameAchievementsResponse list, Guid userId, Guid gameId)
     {
         foreach (var pending in _store.GetPendingUnlocks(userId, gameId))
@@ -354,6 +543,19 @@ public sealed class AchievementService : IDisposable
                 info.UnlockedAt = pending.UnlockedAt;
             }
         }
+
+        // Progress from this PC, which may be ahead of the server's; the furthest wins
+        foreach (var progress in _store.GetProgress(userId, gameId))
+        {
+            if (list.Achievements.FirstOrDefault(a => a.ApiName == progress.ApiName) is not { } info)
+                continue;
+
+            info.MaxProgress = AchievementProgressMath.MergeMax(info.MaxProgress, 0, progress.MaxProgress);
+            info.CurrentProgress = AchievementProgressMath.MergeCurrent(info.CurrentProgress, progress.CurrentProgress, info.MaxProgress);
+        }
+
+        foreach (var info in list.Achievements.Where(a => a.Unlocked && a.MaxProgress > 0))
+            info.CurrentProgress = info.MaxProgress;
     }
 
     private GameAchievementsResponse? ReadCache(Guid userId, Guid gameId)
@@ -387,7 +589,11 @@ public sealed class AchievementService : IDisposable
 
     public void Dispose()
     {
+        _progressSync.Dispose();
         _syncTimer.Dispose();
         _syncLock.Dispose();
     }
 }
+
+/// <summary>An achievement's progress moved: now <see cref="Current"/> of <see cref="Max"/>.</summary>
+public sealed record AchievementProgressChange(string ApiName, int Current, int Max);

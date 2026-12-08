@@ -71,6 +71,7 @@ public sealed class BridgeScanner(
         trace?.Bridge($"Scan of game {gameId}: {watches.Count} file watch{(watches.Count == 1 ? "" : "es")}, install folder {installDirectory ?? "unknown"}");
 
         var unlocks = new List<BridgeAchievementUnlock>();
+        var progress = new List<BridgeAchievementProgress>();
         var missing = new List<string>();
         var filesRead = 0;
 
@@ -131,6 +132,8 @@ public sealed class BridgeScanner(
                 {
                     unlocks.AddRange(BridgePayloadMapper.MapAchievementUnlocks(text, mappings,
                         trace: trace?.IsVerbose == true ? m => trace.Bridge($"{Path.GetFileName(file)}: {m}") : null));
+                    progress.AddRange(BridgePayloadMapper.MapAchievementProgress(text, mappings,
+                        trace: trace?.IsVerbose == true ? m => trace.Bridge($"{Path.GetFileName(file)}: {m}") : null));
                 }
                 catch (FormatException ex)
                 {
@@ -142,8 +145,14 @@ public sealed class BridgeScanner(
 
         var queued = 0;
 
-        if (unlocks.Count > 0 && services.GetService<AchievementService>() is { } achievements)
-            queued = await achievements.ReportUnlocksAsync(gameId, unlocks, announce: false, force);
+        if (services.GetService<AchievementService>() is { } achievements)
+        {
+            if (progress.Count > 0)
+                await achievements.ReportProgressAsync(gameId, progress, announce: false);
+
+            if (unlocks.Count > 0)
+                queued = await achievements.ReportUnlocksAsync(gameId, unlocks, announce: false, force);
+        }
 
         var result = new BridgeScanResult(true, watches.Count, filesRead, unlocks.Select(u => u.ApiName).Distinct().Count(), queued, missing);
 

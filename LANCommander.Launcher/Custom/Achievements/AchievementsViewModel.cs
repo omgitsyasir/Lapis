@@ -18,7 +18,8 @@ namespace LANCommander.Launcher.Custom.Achievements;
 
 /// <summary>
 /// One game's achievements for the game page: the progress card in the details rail and the Achievements
-/// tab share it. Follows <see cref="AchievementService.Changed"/>, so an unlock during play shows at once.
+/// tab share it. Follows <see cref="AchievementService.Changed"/>, so an unlock during play shows at once,
+/// and <see cref="AchievementService.ProgressChanged"/>, which moves progress bars without reloading the list.
 /// </summary>
 public sealed partial class AchievementsViewModel : ObservableObject, IDisposable
 {
@@ -92,7 +93,10 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
         _developer = developer;
 
         if (_service != null)
+        {
             _service.Changed += OnServiceChanged;
+            _service.ProgressChanged += OnProgressChanged;
+        }
 
         if (_developer != null)
         {
@@ -243,6 +247,26 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
         });
     }
 
+    private void OnProgressChanged(Guid gameId, IReadOnlyList<AchievementProgressChange> changes)
+    {
+        if (gameId != GameId)
+            return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (gameId != GameId)
+                return;
+
+            var items = Items.GroupBy(i => i.ApiName, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+            foreach (var change in changes)
+            {
+                if (items.TryGetValue(change.ApiName, out var item))
+                    item.ApplyProgress(change.Current, change.Max);
+            }
+        });
+    }
+
     private void Apply(GameAchievementsResponse? list, int version)
     {
         if (version != _loadVersion)
@@ -304,7 +328,10 @@ public sealed partial class AchievementsViewModel : ObservableObject, IDisposabl
         _cancellation.Cancel();
 
         if (_service != null)
+        {
             _service.Changed -= OnServiceChanged;
+            _service.ProgressChanged -= OnProgressChanged;
+        }
 
         if (_developer != null)
             _developer.PropertyChanged -= OnDeveloperChanged;
@@ -342,6 +369,24 @@ public sealed partial class AchievementItemViewModel : ObservableObject, IDispos
 
     [ObservableProperty]
     private string _unlockedText = "";
+
+    /// <summary>A locked, non-secret achievement that counts up: the row shows a progress bar.</summary>
+    [ObservableProperty]
+    private bool _hasProgress;
+
+    [ObservableProperty]
+    private int _currentProgress;
+
+    [ObservableProperty]
+    private int _maxProgress;
+
+    /// <summary>0 to 100, for the bar.</summary>
+    [ObservableProperty]
+    private double _progressPercent;
+
+    /// <summary><c>18 / 25</c></summary>
+    [ObservableProperty]
+    private string _progressLabel = "";
 
     /// <summary>Developer Options are on.</summary>
     [ObservableProperty]
@@ -399,8 +444,27 @@ public sealed partial class AchievementItemViewModel : ObservableObject, IDispos
         UnlockedText = info.Unlocked && info.UnlockedAt is { } at
             ? "Unlocked " + at.ToLocalTime().ToString("d MMM yyyy, HH:mm")
             : info.Unlocked ? "Unlocked" : "";
+        SetProgress(info.CurrentProgress, info.MaxProgress);
 
         _ = LoadIconAsync();
+    }
+
+    /// <summary>A running game reported progress; never moves the bar back.</summary>
+    public void ApplyProgress(int current, int max)
+    {
+        _info.MaxProgress = LANCommander.Custom.Contracts.Achievements.AchievementProgressMath.MergeMax(_info.MaxProgress, 0, max);
+        _info.CurrentProgress = LANCommander.Custom.Contracts.Achievements.AchievementProgressMath.MergeCurrent(_info.CurrentProgress, current, _info.MaxProgress);
+        SetProgress(_info.CurrentProgress, _info.MaxProgress);
+    }
+
+    private void SetProgress(int current, int max)
+    {
+        CurrentProgress = current;
+        MaxProgress = max;
+        // Unlocked rows say so instead; a secret's progress would give it away
+        HasProgress = !Unlocked && !IsSecret && max > 0;
+        ProgressPercent = max > 0 ? Math.Clamp(100.0 * current / max, 0, 100) : 0;
+        ProgressLabel = max > 0 ? $"{current:N0} / {max:N0}" : "";
     }
 
     private async Task LoadIconAsync()

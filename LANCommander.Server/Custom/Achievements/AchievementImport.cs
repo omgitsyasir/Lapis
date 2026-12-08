@@ -13,7 +13,8 @@ public sealed record ImportedAchievement(
     byte[]? Icon,
     byte[]? IconGray,
     string? IconSourceUrl,
-    string? IconGraySourceUrl);
+    string? IconGraySourceUrl,
+    int MaxProgress = 0);
 
 /// <summary>What an import changed.</summary>
 public sealed class AchievementImportResult
@@ -81,6 +82,10 @@ public sealed class AchievementSchemaWriter(LapisDatabase database, AchievementI
             achievement.Hidden = item.Hidden;
             achievement.SortOrder = i;
             achievement.Source = source;
+
+            // A source that says nothing about progress (Steam's schema never does) keeps what an earlier import set
+            if (item.MaxProgress > 0)
+                achievement.MaxProgress = item.MaxProgress;
             achievement.UpdatedOn = now;
 
             if (item.Icon is { Length: > 0 })

@@ -39,12 +39,21 @@ public sealed class AchievementService(LapisDatabase database, AchievementIconSt
             .Where(u => u.UserId == userId && ids.Contains(u.GameAchievementId))
             .ToDictionaryAsync(u => u.GameAchievementId, u => u.UnlockedAt, cancellationToken);
 
+        var progress = await context.UserAchievementProgress.AsNoTracking()
+            .Where(p => p.UserId == userId && ids.Contains(p.GameAchievementId))
+            .ToDictionaryAsync(p => p.GameAchievementId, cancellationToken);
+
         return new GameAchievementsResponse
         {
             GameId = gameId,
             Achievements = achievements.Select(a =>
             {
                 var unlocked = unlocks.TryGetValue(a.Id, out var unlockedAt);
+                progress.TryGetValue(a.Id, out var reported);
+
+                var max = AchievementProgressMath.MergeMax(a.MaxProgress, reported?.MaxProgress ?? 0, 0);
+                // An unlocked achievement reads as complete, however far its reports got
+                var current = unlocked && max > 0 ? max : AchievementProgressMath.MergeCurrent(reported?.CurrentProgress ?? 0, 0, max);
 
                 return new AchievementInfo
                 {
@@ -59,6 +68,8 @@ public sealed class AchievementService(LapisDatabase database, AchievementIconSt
                     IconGrayUrl = a.IconGrayFileId != null ? LapisApi.Routes.AchievementIcon(a.Id) + "?variant=gray" : null,
                     Unlocked = unlocked,
                     UnlockedAt = unlocked ? unlockedAt : null,
+                    CurrentProgress = current,
+                    MaxProgress = max,
                 };
             }).ToList(),
         };
@@ -127,6 +138,124 @@ public sealed class AchievementService(LapisDatabase database, AchievementIconSt
             // Retry once so the caller still gets an accurate answer.
             return await UnlockAsync(gameId, userId, unlocks, retry: false, cancellationToken);
         }
+
+        return response;
+    }
+
+    /// <summary>
+    /// Records progress for <paramref name="userId"/>: progress never goes back (the furthest report wins,
+    /// whatever order reports from several PCs arrive in), and progress that reaches its maximum unlocks
+    /// the achievement at the report's time, keeping an earlier unlock time. Unknown names are reported,
+    /// not stored.
+    /// </summary>
+    public async Task<AchievementProgressResponse> ReportProgressAsync(Guid gameId, Guid userId, IReadOnlyList<AchievementProgressUpdate> updates, CancellationToken cancellationToken = default)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            await using var context = await database.CreateAsync(cancellationToken);
+
+            try
+            {
+                return await ApplyProgressAsync(context, gameId, userId, updates, DateTime.UtcNow, cancellationToken);
+            }
+            catch (DbUpdateException) when (attempt == 0)
+            {
+                // A concurrent request created the same progress or unlock row first; the unique indexes
+                // kept one. Merge again over what it stored.
+            }
+        }
+    }
+
+    /// <summary>The merge behind <see cref="ReportProgressAsync"/>, on a given context; saves its changes.</summary>
+    internal static async Task<AchievementProgressResponse> ApplyProgressAsync(
+        LapisDbContext context,
+        Guid gameId,
+        Guid userId,
+        IReadOnlyList<AchievementProgressUpdate> updates,
+        DateTime now,
+        CancellationToken cancellationToken = default)
+    {
+        var schema = await context.GameAchievements.AsNoTracking()
+            .Where(a => a.GameId == gameId)
+            .Select(a => new { a.Id, a.ApiName, a.MaxProgress })
+            .ToDictionaryAsync(a => a.ApiName, StringComparer.Ordinal, cancellationToken);
+
+        var ids = schema.Values.Select(a => a.Id).ToList();
+
+        var progress = await context.UserAchievementProgress
+            .Where(p => p.UserId == userId && ids.Contains(p.GameAchievementId))
+            .ToDictionaryAsync(p => p.GameAchievementId, cancellationToken);
+
+        var unlocks = await context.UserAchievements
+            .Where(u => u.UserId == userId && ids.Contains(u.GameAchievementId))
+            .ToDictionaryAsync(u => u.GameAchievementId, cancellationToken);
+
+        var response = new AchievementProgressResponse();
+
+        // One batch may carry several reports of an achievement; they merge like separate requests
+        foreach (var group in updates.Where(u => !string.IsNullOrWhiteSpace(u.ApiName)).GroupBy(u => u.ApiName, StringComparer.Ordinal))
+        {
+            if (!schema.TryGetValue(group.Key, out var achievement))
+            {
+                response.Unknown.Add(group.Key);
+                continue;
+            }
+
+            progress.TryGetValue(achievement.Id, out var row);
+
+            foreach (var update in group)
+            {
+                var at = update.UpdatedAt is { } time ? Utc(time) : now;
+
+                if (at > now)
+                    at = now;
+
+                var max = AchievementProgressMath.MergeMax(achievement.MaxProgress, row?.MaxProgress ?? 0, update.MaxProgress);
+                var current = AchievementProgressMath.MergeCurrent(row?.CurrentProgress ?? 0, update.CurrentProgress, max);
+
+                if (row == null)
+                {
+                    row = new UserAchievementProgress { Id = Guid.NewGuid(), UserId = userId, GameAchievementId = achievement.Id, UpdatedAt = at };
+                    context.UserAchievementProgress.Add(row);
+                    progress[achievement.Id] = row;
+                }
+                else if (current > row.CurrentProgress)
+                {
+                    row.UpdatedAt = at;
+                }
+
+                row.CurrentProgress = current;
+                row.MaxProgress = max;
+
+                if (!AchievementProgressMath.IsComplete(current, max))
+                    continue;
+
+                if (unlocks.TryGetValue(achievement.Id, out var unlock))
+                {
+                    // Earliest unlock wins, as with direct unlocks, but only a report that itself reached the
+                    // maximum says when that was
+                    if (update.CurrentProgress >= max && at < unlock.UnlockedAt)
+                        unlock.UnlockedAt = at;
+
+                    continue;
+                }
+
+                unlock = new UserAchievement { Id = Guid.NewGuid(), UserId = userId, GameAchievementId = achievement.Id, UnlockedAt = at };
+                context.UserAchievements.Add(unlock);
+                unlocks[achievement.Id] = unlock;
+                response.Unlocked.Add(group.Key);
+            }
+
+            response.Progress.Add(new AchievementProgressState
+            {
+                ApiName = group.Key,
+                CurrentProgress = row!.CurrentProgress,
+                MaxProgress = row.MaxProgress,
+                Unlocked = unlocks.ContainsKey(achievement.Id),
+            });
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
 
         return response;
     }

@@ -93,6 +93,12 @@
                         <Tag>Hidden</Tag>
                     }
                 </TemplateColumn>
+                <TemplateColumn TItem="AchievementRow" Title="Progress" Width="90px">
+                    @if (context.Achievement.MaxProgress > 0)
+                    {
+                        <span title="Progress counts up to this; reaching it unlocks the achievement">@context.Achievement.MaxProgress</span>
+                    }
+                </TemplateColumn>
                 <TemplateColumn TItem="AchievementRow" Title="Unlocks" Width="80px">@context.Unlocks</TemplateColumn>
                 <TemplateColumn TItem="AchievementRow" Title="Source" Width="100px">@context.Achievement.Source</TemplateColumn>
                 <ActionsColumn TItem="AchievementRow">

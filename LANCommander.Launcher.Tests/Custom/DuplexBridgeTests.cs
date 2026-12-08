@@ -80,7 +80,7 @@ public class DuplexBridgeTests
         await using var stream = new NetworkStream(socket);
         using var reader = new StreamReader(stream, Encoding.UTF8);
 
-        Assert.Equal("{\"v\":2,\"type\":\"state.sync\",\"unlocked\":[]}", await reader.ReadLineAsync().WaitAsync(Wait));
+        Assert.Equal("{\"v\":2,\"type\":\"state.sync\",\"unlocked\":[],\"progress\":{}}", await reader.ReadLineAsync().WaitAsync(Wait));
     }
 
     [Theory]

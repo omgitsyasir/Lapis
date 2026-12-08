@@ -169,7 +169,8 @@ public sealed class BridgeRuntime : IDisposable
 
     /// <summary>
     /// Starts one bridge for <paramref name="gameId"/>, with payloads mapped through the profile's (and the
-    /// entry's own) field mappings into <paramref name="onUnlocks"/>.
+    /// entry's own) field mappings into <paramref name="onUnlocks"/>, and progress reports
+    /// (<c>achievement.progress</c>, emulator progress fields) into <paramref name="onProgress"/>.
     /// </summary>
     public static Task<IGameBridgeSession> StartBridgeAsync(
         IGameBridge bridge,
@@ -184,7 +185,8 @@ public sealed class BridgeRuntime : IDisposable
         CancellationToken cancellationToken,
         LapisDevTrace? trace = null,
         Func<IGameBridgeConnection, ValueTask>? onConnected = null,
-        Func<string, BridgePayload, ValueTask>? onControlMessage = null)
+        Func<string, BridgePayload, ValueTask>? onControlMessage = null,
+        Func<IReadOnlyList<BridgeAchievementProgress>, BridgePayload, Task>? onProgress = null)
     {
         var mappings = MappingsFor(profile, settings);
         var endpoint = EndpointFor(profile, settings);
@@ -202,6 +204,7 @@ public sealed class BridgeRuntime : IDisposable
             OnPayload = async payload =>
             {
                 List<BridgeAchievementUnlock> unlocks;
+                List<BridgeAchievementProgress> progress;
                 var verbose = trace?.IsVerbose == true;
 
                 if (verbose)
@@ -219,6 +222,9 @@ public sealed class BridgeRuntime : IDisposable
                 try
                 {
                     unlocks = BridgePayloadMapper.MapAchievementUnlocks(payload.Text, mappings, trace: verbose ? m => trace!.Bridge($"{bridge.Key}: {m}") : null);
+                    progress = onProgress != null
+                        ? BridgePayloadMapper.MapAchievementProgress(payload.Text, mappings, trace: verbose ? m => trace!.Bridge($"{bridge.Key}: {m}") : null)
+                        : [];
                 }
                 catch (FormatException ex)
                 {
@@ -231,7 +237,12 @@ public sealed class BridgeRuntime : IDisposable
                 }
 
                 if (verbose)
-                    trace!.Bridge($"{bridge.Key}: {unlocks.Count} unlock{(unlocks.Count == 1 ? "" : "s")} in payload");
+                    trace!.Bridge($"{bridge.Key}: {unlocks.Count} unlock{(unlocks.Count == 1 ? "" : "s")}"
+                        + (progress.Count > 0 ? $", {progress.Count} progress update{(progress.Count == 1 ? "" : "s")}" : "") + " in payload");
+
+                // Progress first: an unlock in the same payload then reads the progress it completes
+                if (progress.Count > 0)
+                    await onProgress!(progress, payload);
 
                 await onUnlocks(unlocks, payload);
             },
@@ -281,7 +292,8 @@ public sealed class BridgeRuntime : IDisposable
                         (unlocks, payload) => achievements?.ReportUnlocksAsync(e.GameId, unlocks, announce: !payload.IsInitialState) ?? Task.CompletedTask,
                         _logger, cancellationToken, _trace,
                         onConnected: connection => SendStateSyncAsync(e.GameId, run, bridge.Key, connection, "connected"),
-                        onControlMessage: (type, payload) => OnControlMessageAsync(e.GameId, run, bridge.Key, type, payload));
+                        onControlMessage: (type, payload) => OnControlMessageAsync(e.GameId, run, bridge.Key, type, payload),
+                        onProgress: (progress, payload) => achievements?.ReportProgressAsync(e.GameId, progress, announce: !payload.IsInitialState) ?? Task.CompletedTask);
 
                     if (_trace?.IsVerbose == true)
                         _trace.Bridge($"{bridge.Key} started for game {e.GameId} at {session.Endpoint}");
@@ -369,19 +381,19 @@ public sealed class BridgeRuntime : IDisposable
     /// <summary>A game process connected (or said <c>session.start</c>): sends it the achievements it has.</summary>
     private async ValueTask SendStateSyncAsync(Guid gameId, GameRun run, string bridgeKey, IGameBridgeConnection connection, string reason)
     {
-        var unlocked = await GetUnlockedAsync(gameId, run);
+        var state = await GetStateAsync(gameId, run);
 
-        if (unlocked == null)
+        if (state is not var (unlocked, progress))
         {
             _trace?.Bridge($"{bridgeKey}: {connection.Id} {reason}; no achievement list to sync");
             return;
         }
 
-        var sent = await connection.SendAsync(BridgeMessages.CreateStateSync(unlocked));
+        var sent = await connection.SendAsync(BridgeMessages.CreateStateSync(unlocked, progress));
 
-        _logger.LogDebug("Bridge {Bridge} sent state.sync ({Count} unlocked) to {Client} of game {GameId}: {Result}",
-            bridgeKey, unlocked.Count, connection.Id, gameId, sent ? "sent" : "client gone");
-        _trace?.Bridge($"{bridgeKey}: {connection.Id} {reason}; state.sync with {unlocked.Count} unlocked {(sent ? "sent" : "not sent (client gone)")}");
+        _logger.LogDebug("Bridge {Bridge} sent state.sync ({Count} unlocked, {Progress} in progress) to {Client} of game {GameId}: {Result}",
+            bridgeKey, unlocked.Count, progress.Count, connection.Id, gameId, sent ? "sent" : "client gone");
+        _trace?.Bridge($"{bridgeKey}: {connection.Id} {reason}; state.sync with {unlocked.Count} unlocked, {progress.Count} in progress {(sent ? "sent" : "not sent (client gone)")}");
     }
 
     private async ValueTask OnControlMessageAsync(Guid gameId, GameRun run, string bridgeKey, string type, BridgePayload payload)
@@ -402,8 +414,11 @@ public sealed class BridgeRuntime : IDisposable
         }
     }
 
-    /// <summary>The API names unlocked for the game: the server's list (waiting briefly for the launch's fetch), with queued unlocks.</summary>
-    private async Task<List<string>?> GetUnlockedAsync(Guid gameId, GameRun run)
+    /// <summary>
+    /// The API names unlocked for the game, and the progress of locked ones that count up: the server's list
+    /// (waiting briefly for the launch's fetch), with queued unlocks and local progress.
+    /// </summary>
+    private async Task<(List<string> Unlocked, Dictionary<string, (int Current, int Max)> Progress)?> GetStateAsync(Guid gameId, GameRun run)
     {
         if (_services.GetService<AchievementService>() is not { } achievements)
             return null;
@@ -415,7 +430,14 @@ public sealed class BridgeRuntime : IDisposable
 
             var list = await achievements.GetAsync(gameId, refresh: false);
 
-            return list?.Achievements.Where(a => a.Unlocked).Select(a => a.ApiName).ToList();
+            if (list == null)
+                return null;
+
+            return (list.Achievements.Where(a => a.Unlocked).Select(a => a.ApiName).ToList(),
+                list.Achievements
+                    .Where(a => !a.Unlocked && a.MaxProgress > 0)
+                    .GroupBy(a => a.ApiName, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => (g.First().CurrentProgress, g.First().MaxProgress), StringComparer.Ordinal));
         }
         catch (Exception ex)
         {

@@ -20,6 +20,7 @@ public abstract class LapisDbContext(DbContextOptions options) : DbContext(optio
 
     public DbSet<GameAchievement> GameAchievements => Set<GameAchievement>();
     public DbSet<UserAchievement> UserAchievements => Set<UserAchievement>();
+    public DbSet<UserAchievementProgress> UserAchievementProgress => Set<UserAchievementProgress>();
     public DbSet<BridgeProfile> BridgeProfiles => Set<BridgeProfile>();
     public DbSet<LapisSetting> Settings => Set<LapisSetting>();
 
@@ -66,6 +67,15 @@ public abstract class LapisDbContext(DbContextOptions options) : DbContext(optio
             e.HasIndex(u => new { u.UserId, u.GameAchievementId }).IsUnique();
             e.HasOne(u => u.GameAchievement).WithMany(a => a.Unlocks).HasForeignKey(u => u.GameAchievementId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<UpstreamUser>().WithMany().HasForeignKey(u => u.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserAchievementProgress>(e =>
+        {
+            e.ToTable(TablePrefix + "UserAchievementProgress");
+            e.HasKey(p => p.Id);
+            e.HasIndex(p => new { p.UserId, p.GameAchievementId }).IsUnique();
+            e.HasOne(p => p.GameAchievement).WithMany(a => a.Progress).HasForeignKey(p => p.GameAchievementId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<UpstreamUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<BridgeProfile>(e =>

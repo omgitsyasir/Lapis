@@ -19,6 +19,7 @@ public sealed class GoldbergAchievementImporter(
 {
     public const string Source = "Goldberg";
     public const string FileName = "achievements.json";
+    public const string StatsFileName = "stats.json";
     public const long MaxUploadBytes = 64 * 1024 * 1024;
 
     /// <summary>Imports an uploaded <c>achievements.json</c>, or a <c>.zip</c> holding one with its icons.</summary>
@@ -82,8 +83,13 @@ public sealed class GoldbergAchievementImporter(
         logger.LogInformation("Importing Goldberg achievements for game {GameId} from {Entry}", gameId, entry.FullName);
 
         var result = new AchievementImportResult { Source = Source };
-        var parsed = Parse(await ReadAsync(entry, cancellationToken), result);
         var folder = entry.FullName[..^entry.Name.Length];
+
+        // stats.json beside it gives the maximum of a stat an achievement's progress counts
+        var statsEntry = zip.Entries.FirstOrDefault(e => string.Equals(e.FullName.Replace('\\', '/'), folder + StatsFileName, StringComparison.OrdinalIgnoreCase));
+        var statMaximums = statsEntry != null ? ParseStatMaximums(await ReadAsync(statsEntry, cancellationToken), result) : null;
+
+        var parsed = Parse(await ReadAsync(entry, cancellationToken), result, statMaximums);
 
         var entries = zip.Entries
             .GroupBy(e => e.FullName.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase)
@@ -121,7 +127,8 @@ public sealed class GoldbergAchievementImporter(
                 await LoadIconAsync(a.IconGray),
                 // Relative paths are kept too, so a later icon upload can match files by name
                 a.Icon,
-                a.IconGray));
+                a.IconGray,
+                a.MaxProgress));
         }
 
         return imported;
@@ -167,9 +174,12 @@ public sealed class GoldbergAchievementImporter(
     /// <summary>
     /// Reads Goldberg's format: an array of objects with <c>name</c>, <c>displayName</c> and
     /// <c>description</c> (strings, or objects by language), <c>hidden</c> (0/1, "0"/"1" or a bool),
-    /// <c>icon</c> and <c>icon_gray</c> (or <c>icongray</c>), paths relative to the json or URLs.
+    /// <c>icon</c> and <c>icon_gray</c> (or <c>icongray</c>), paths relative to the json or URLs. Progress, when
+    /// present: <c>maxProgress</c> / <c>max_progress</c>, or gbe_fork's <c>progress</c> object
+    /// (<c>{"max_val": "25", "value": {"operand1": "stat_kills"}}</c>), whose stat's maximum comes from
+    /// <paramref name="statMaximums"/> (<c>stats.json</c>) when it gives no <c>max_val</c>.
     /// </summary>
-    internal static IReadOnlyList<GoldbergAchievement> Parse(byte[] json, AchievementImportResult result)
+    internal static IReadOnlyList<GoldbergAchievement> Parse(byte[] json, AchievementImportResult result, IReadOnlyDictionary<string, int>? statMaximums = null)
     {
         JsonDocument document;
 
@@ -208,7 +218,8 @@ public sealed class GoldbergAchievementImporter(
                     Text(item, "description"),
                     Flag(item, "hidden"),
                     Text(item, "icon"),
-                    Text(item, "icon_gray") ?? Text(item, "icongray")));
+                    Text(item, "icon_gray") ?? Text(item, "icongray"),
+                    MaxProgress(item, statMaximums)));
             }
 
             if (list.Count == 0)
@@ -216,6 +227,76 @@ public sealed class GoldbergAchievementImporter(
 
             return list;
         }
+    }
+
+    /// <summary>
+    /// The maximum of each stat in a gbe_fork <c>stats.json</c> (an array of <c>{"name", "type", "default"}</c>,
+    /// optionally with <c>max</c>, <c>maxValue</c> or <c>max_val</c>), for stats that state one. An unreadable
+    /// file is a warning, not a failed import.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, int> ParseStatMaximums(byte[] json, AchievementImportResult result)
+    {
+        var maximums = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            using var document = JsonDocument.Parse(DecodeJson(json), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                return maximums;
+
+            foreach (var stat in document.RootElement.EnumerateArray())
+            {
+                if (stat.ValueKind == JsonValueKind.Object && Text(stat, "name") is { Length: > 0 } name
+                    && Number(stat, "max", "maxValue", "max_val", "maxvalue") is > 0 and var max)
+                    maximums[name] = max;
+            }
+        }
+        catch (JsonException ex)
+        {
+            result.Warnings.Add($"Ignored {StatsFileName}, which isn't valid JSON: {ex.Message}");
+        }
+
+        return maximums;
+    }
+
+    static int MaxProgress(JsonElement item, IReadOnlyDictionary<string, int>? statMaximums)
+    {
+        if (Number(item, "maxProgress", "max_progress") is > 0 and var direct)
+            return direct;
+
+        if (!TryGet(item, "progress", out var progress) || progress.ValueKind != JsonValueKind.Object)
+            return 0;
+
+        if (Number(progress, "max_val", "maxVal", "max") is > 0 and var max)
+            return max;
+
+        // { "value": { "operation": "statvalue", "operand1": "stat_kills" } }: the stat's own maximum
+        if (statMaximums != null && TryGet(progress, "value", out var value) && value.ValueKind == JsonValueKind.Object
+            && Text(value, "operand1") is { Length: > 0 } stat && statMaximums.TryGetValue(stat, out var statMax))
+            return statMax;
+
+        return 0;
+    }
+
+    /// <summary>The first of <paramref name="properties"/> holding a whole number (or a string of one); null when none does.</summary>
+    static int? Number(JsonElement item, params string[] properties)
+    {
+        foreach (var property in properties)
+        {
+            if (!TryGet(item, property, out var value))
+                continue;
+
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var d) && d is >= int.MinValue and <= int.MaxValue)
+                return (int)Math.Floor(d);
+
+            if (value.ValueKind == JsonValueKind.String
+                && double.TryParse(value.GetString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+                && parsed is >= int.MinValue and <= int.MaxValue)
+                return (int)Math.Floor(parsed);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -279,5 +360,5 @@ public sealed class GoldbergAchievementImporter(
         return false;
     }
 
-    internal sealed record GoldbergAchievement(string Name, string DisplayName, string? Description, bool Hidden, string? Icon, string? IconGray);
+    internal sealed record GoldbergAchievement(string Name, string DisplayName, string? Description, bool Hidden, string? Icon, string? IconGray, int MaxProgress = 0);
 }

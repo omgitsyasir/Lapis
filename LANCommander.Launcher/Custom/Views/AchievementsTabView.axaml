@@ -80,6 +80,16 @@
                                 <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap"
                                            FontSize="{DynamicResource FontSizeCaption}"
                                            IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <!-- Progress toward a locked achievement that counts up, e.g. 18 / 25 -->
+                                <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0" MaxWidth="420" HorizontalAlignment="Left"
+                                      IsVisible="{Binding HasProgress}">
+                                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"
+                                                 Height="6" MinHeight="6" CornerRadius="3" MinWidth="160"
+                                                 VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding ProgressLabel}" Classes="Mono"
+                                               FontSize="{DynamicResource FontSizeCaption}" Opacity="0.7"
+                                               Margin="10,0,0,0" VerticalAlignment="Center" />
+                                </Grid>
                             </StackPanel>
                             <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="12,0,0,0" Spacing="4">
                                 <!-- Developer Options: a real unlock, to test server sync end to end -->

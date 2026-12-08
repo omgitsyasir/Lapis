@@ -32,6 +32,12 @@ public static class LapisApi
         /// <summary>POST <see cref="Achievements.AchievementUnlockRequest"/>, returns <see cref="Achievements.AchievementUnlockResponse"/>.</summary>
         public static string UnlockAchievements(Guid gameId) => $"{Base}/Games/{gameId}/Achievements/Unlock";
 
+        /// <summary>
+        /// POST <see cref="Achievements.AchievementProgressRequest"/>, returns <see cref="Achievements.AchievementProgressResponse"/>.
+        /// Listed as <see cref="Features.AchievementProgress"/>.
+        /// </summary>
+        public static string AchievementProgress(Guid gameId) => $"{Base}/Games/{gameId}/Achievements/Progress";
+
         /// <summary>GET: an achievement's icon; <c>?variant=gray</c> for the locked one.</summary>
         public static string AchievementIcon(Guid achievementId) => $"{Base}/Achievements/{achievementId}/Icon";
 
@@ -51,6 +57,12 @@ public static class LapisApi
 
         /// <summary>The server can import a game's achievements from its archive in one call.</summary>
         public const string AchievementArchiveImport = "achievements.archive-import";
+
+        /// <summary>
+        /// The server takes incremental progress (<see cref="Routes.AchievementProgress"/>), merges it so it
+        /// never goes back, unlocks achievements whose progress completes, and returns progress with the list.
+        /// </summary>
+        public const string AchievementProgress = "achievements.progress";
     }
 }
 

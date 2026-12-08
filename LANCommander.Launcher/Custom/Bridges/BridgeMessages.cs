@@ -9,8 +9,8 @@ namespace LANCommander.Launcher.Custom.Bridges;
 /// <summary>
 /// The typed messages of the bridge protocol (v2), one JSON object per line on a duplex transport.
 /// From the game: <c>session.start</c>, <c>session.end</c>, <c>ping</c>, <c>pong</c>, and achievement
-/// events (anything with an <c>apiName</c>). From the launcher: <c>state.sync</c> (the achievements already
-/// unlocked, sent when the game connects and again on <c>session.start</c>), <c>achievement.unlock</c>
+/// events (anything with an <c>apiName</c>; <c>achievement.progress</c> carries progress, not an unlock). From the launcher: <c>state.sync</c> (the achievements already
+/// unlocked and progress toward the rest, sent when the game connects and again on <c>session.start</c>), <c>achievement.unlock</c>
 /// (Test Unlock while the game runs) and <c>pong</c> (answering <c>ping</c>).
 /// </summary>
 public static class BridgeMessages
@@ -24,19 +24,42 @@ public static class BridgeMessages
     public const string StateSync = "state.sync";
     public const string AchievementUnlock = "achievement.unlock";
 
+    /// <summary>
+    /// From the game: progress toward an achievement,
+    /// <c>{"type":"achievement.progress","data":{"apiName":"...","current":12,"max":50}}</c>
+    /// (<c>currentProgress</c> / <c>maxProgress</c> also read, at the top level too). Never an unlock by itself.
+    /// </summary>
+    public const string AchievementProgress = "achievement.progress";
+
     /// <summary>Message types that carry no achievement; the mapper passes over them without a note.</summary>
     public static readonly IReadOnlySet<string> ControlTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         SessionStart, SessionEnd, Ping, Pong, StateSync,
     };
 
-    /// <summary><c>{"v":2,"type":"state.sync","unlocked":[...]}</c></summary>
-    public static string CreateStateSync(IEnumerable<string> unlockedApiNames) => new JsonObject
+    /// <summary>
+    /// <c>{"v":2,"type":"state.sync","unlocked":[...],"progress":{"ACH":{"current":12,"max":50}}}</c>:
+    /// what the player has unlocked, and how far along the locked achievements with progress are.
+    /// </summary>
+    public static string CreateStateSync(IEnumerable<string> unlockedApiNames, IReadOnlyDictionary<string, (int Current, int Max)>? progress = null)
     {
-        ["v"] = ProtocolVersion,
-        ["type"] = StateSync,
-        ["unlocked"] = new JsonArray(unlockedApiNames.Distinct(StringComparer.Ordinal).Select(n => (JsonNode)JsonValue.Create(n)!).ToArray()),
-    }.ToJsonString();
+        var unlocked = unlockedApiNames.Distinct(StringComparer.Ordinal).ToList();
+        var progressObject = new JsonObject();
+
+        foreach (var (apiName, (current, max)) in (progress ?? new Dictionary<string, (int, int)>()).OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            if (!string.IsNullOrWhiteSpace(apiName) && !unlocked.Contains(apiName, StringComparer.Ordinal))
+                progressObject[apiName] = new JsonObject { ["current"] = current, ["max"] = max };
+        }
+
+        return new JsonObject
+        {
+            ["v"] = ProtocolVersion,
+            ["type"] = StateSync,
+            ["unlocked"] = new JsonArray(unlocked.Select(n => (JsonNode)JsonValue.Create(n)!).ToArray()),
+            ["progress"] = progressObject,
+        }.ToJsonString();
+    }
 
     /// <summary><c>{"v":2,"type":"achievement.unlock","apiName":"..."}</c></summary>
     public static string CreateAchievementUnlock(string apiName) => new JsonObject

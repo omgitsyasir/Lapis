@@ -150,6 +150,10 @@ public static partial class BridgePayloadMapper
 
         foreach (var record in records)
         {
+            // Progress is read by MapAchievementProgress; it never counts as an unlock
+            if (record.Node is JsonObject progressMessage && IsProgressMessage(progressMessage))
+                continue;
+
             var apiName = AsString(Field(record, shape.ApiName));
 
             if (string.IsNullOrWhiteSpace(apiName))
