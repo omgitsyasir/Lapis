@@ -30,6 +30,9 @@ public sealed class BridgeConnectionTester(BridgeRuntime runtime, ILogger<Bridge
 
     public async Task<BridgeTestResult> TestAsync(BridgeProfileDocument profile, string samplePayload, CancellationToken cancellationToken = default)
     {
+        // Test what a launch would run: outside Windows, named pipes are served as Unix sockets
+        profile = Compatibility.WineBridgeProfile.ForPlatform(profile, OperatingSystem.IsWindows());
+
         var plan = runtime.PlanBridges(profile, out var warnings);
         var transportKey = TransportBridge.KeyFor(profile.Transport);
         var transport = plan.FirstOrDefault(p => p.Bridge.Key == transportKey);

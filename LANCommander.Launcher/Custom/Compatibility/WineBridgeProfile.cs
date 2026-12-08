@@ -22,6 +22,16 @@ public static class WineBridgeProfile
     public static bool UsesNamedPipe(BridgeProfileDocument profile)
         => profile.Transport == BridgeTransportMode.NamedPipe || profile.Bridges.Any(b => b.Bridge == PipeKey);
 
+    /// <summary>
+    /// The profile as this OS can serve it. Outside Windows a named pipe is never what a game connects to: .NET
+    /// would listen on <c>/tmp/CoreFxPipe_{name}</c>, while gbe_fork's POSIX build (and anything following
+    /// <see cref="Bridges.Transports.UnixSocketBridge"/>) opens <c>$XDG_RUNTIME_DIR/{name}.sock</c>. So there every
+    /// named pipe becomes the Unix socket of the same name, for native games as for Wine ones (which reach it
+    /// through the relay).
+    /// </summary>
+    public static BridgeProfileDocument ForPlatform(BridgeProfileDocument profile, bool isWindows)
+        => isWindows || !UsesNamedPipe(profile) ? profile : ForRelay(profile);
+
     /// <summary>A copy with every named pipe a Unix socket, pipe paths (<c>\\.\pipe\x</c>) cut to their names.</summary>
     public static BridgeProfileDocument ForRelay(BridgeProfileDocument profile)
     {

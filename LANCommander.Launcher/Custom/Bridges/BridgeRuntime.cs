@@ -35,6 +35,9 @@ public sealed class BridgeRuntime : IDisposable
     /// <summary>How long a <c>state.sync</c> waits for the launch's achievement fetch before sending what's cached.</summary>
     private static readonly TimeSpan StateSyncFetchWait = TimeSpan.FromSeconds(3);
 
+    /// <summary>The least time between two rescans a run's dropped events trigger.</summary>
+    private static readonly TimeSpan DroppedRescanInterval = TimeSpan.FromSeconds(10);
+
     private readonly IServiceProvider _services;
     private readonly BridgeProfileStore _profiles;
     private readonly LapisUserContext _user;
@@ -312,17 +315,25 @@ public sealed class BridgeRuntime : IDisposable
                 return;
             }
 
-            // A Windows game under Proton or Wine can't reach a Linux named pipe: listen on a Unix socket of the
-            // same name, and the process starter runs a relay that joins it to the pipe inside Wine
+            // Outside Windows a game connects to a Unix socket, never to .NET's emulated named pipe: listen on the
+            // socket of the same name. A Windows game under Proton or Wine still opens the pipe inside Wine, so the
+            // process starter runs a relay that joins it to the socket.
             var relayPipes = false;
 
-            if (WineBridgeProfile.UsesNamedPipe(resolved.Profile)
-                && _services.GetService<LapisCompatibility>() is { } compatibility
-                && await compatibility.PredictAsync(e.GameId, e.InstallDirectory, e.Action) is { } wine)
+            if (!OperatingSystem.IsWindows() && WineBridgeProfile.UsesNamedPipe(resolved.Profile))
             {
-                resolved = resolved with { Profile = WineBridgeProfile.ForRelay(resolved.Profile) };
-                relayPipes = true;
-                _trace?.Launch($"Game {e.GameId} runs through {wine.Runner?.Label}: named pipes become Unix sockets, relayed inside Wine");
+                resolved = resolved with { Profile = WineBridgeProfile.ForPlatform(resolved.Profile, isWindows: false) };
+
+                if (_services.GetService<LapisCompatibility>() is { } compatibility
+                    && await compatibility.PredictAsync(e.GameId, e.InstallDirectory, e.Action) is { } wine)
+                {
+                    relayPipes = true;
+                    _trace?.Launch($"Game {e.GameId} runs through {wine.Runner?.Label}: named pipes become Unix sockets, relayed inside Wine");
+                }
+                else
+                {
+                    _trace?.Launch($"Game {e.GameId} runs natively: named pipes become Unix sockets of the same name");
+                }
             }
 
             var userId = await _user.GetUserIdAsync();
@@ -496,6 +507,17 @@ public sealed class BridgeRuntime : IDisposable
 
             case BridgeMessages.SessionEnd:
                 _trace?.Bridge($"{bridgeKey}: {payload.Connection?.Id ?? "game"} ended its session");
+                RescanIfDropped(gameId, run, bridgeKey, type, payload.Text);
+                break;
+
+            case BridgeMessages.BridgeDropped:
+                RescanIfDropped(gameId, run, bridgeKey, type, payload.Text);
+                break;
+
+            case BridgeMessages.AchievementCleared:
+            case BridgeMessages.StatsReset:
+                // Lapis keeps unlocks once earned (the server keeps the earliest); a reset in the game doesn't undo them
+                _trace?.Bridge($"{bridgeKey}: game sent {type}; Lapis keeps what's already unlocked: {LapisDevTrace.Clip(payload.Text)}");
                 break;
 
             case var telemetry when BridgeMessages.TelemetryTypes.Contains(telemetry):
@@ -508,6 +530,44 @@ public sealed class BridgeRuntime : IDisposable
 
                 break;
         }
+    }
+
+    /// <summary>
+    /// The emulator lost events (<c>bridge.dropped</c>, or <c>session.end</c> with <c>dropped</c>): unlocks among them
+    /// never arrived, so read the game's watched files once (<see cref="BridgeScanner"/>), at most once per
+    /// <see cref="DroppedRescanInterval"/> per run. Does nothing for a profile with no file watches.
+    /// </summary>
+    private void RescanIfDropped(Guid gameId, GameRun run, string bridgeKey, string type, string text)
+    {
+        var dropped = BridgeMessages.GetDroppedCount(type, text);
+
+        if (dropped <= 0)
+            return;
+
+        _logger.LogWarning("Game {GameId}'s emulator dropped {Count} bridge events; rescanning its achievement files", gameId, dropped);
+        _trace?.Bridge($"{bridgeKey}: emulator dropped {dropped} event{(dropped == 1 ? "" : "s")} ({type})");
+
+        var now = DateTime.UtcNow.Ticks;
+        var last = Interlocked.Read(ref run.LastDroppedRescan);
+
+        if (now - last < DroppedRescanInterval.Ticks || Interlocked.CompareExchange(ref run.LastDroppedRescan, now, last) != last)
+            return;
+
+        if (_services.GetService<BridgeScanner>() is not { } scanner)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var result = await scanner.ScanAsync(gameId, force: false);
+                _trace?.Bridge($"Rescan after dropped events: {result.FilesRead} file(s) read, {result.UnlocksFound} unlock(s) found, {result.Queued} queued");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Rescan after dropped bridge events failed for game {GameId}", gameId);
+            }
+        });
     }
 
     /// <summary>
@@ -588,25 +648,61 @@ public sealed class BridgeRuntime : IDisposable
     /// <summary>A launch that throws never raises its exit event; stop bridges for games that aren't running.</summary>
     private void EnsureWatchdog()
     {
-        _watchdog ??= new Timer(_ =>
-        {
-            GameClient? games;
+        if (Volatile.Read(ref _watchdog) != null)
+            return;
 
-            try
-            {
-                games = _services.GetService<GameClient>();
-            }
-            catch
-            {
+        var timer = new Timer(_ => CheckRuns(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+        // Two launches at once: one timer wins, the other is thrown away
+        if (Interlocked.CompareExchange(ref _watchdog, timer, null) != null)
+        {
+            timer.Dispose();
+            return;
+        }
+
+        timer.Change(WatchdogInterval, WatchdogInterval);
+    }
+
+    /// <summary>
+    /// The watchdog's tick. Never throws: it runs on a thread-pool timer, where an exception ends the process, and
+    /// <see cref="GameClient.IsRunning"/> reads a dictionary the launch thread changes, so it can throw mid-exit.
+    /// </summary>
+    private void CheckRuns()
+    {
+        try
+        {
+            if (_services.GetService<GameClient>() is not { } games)
                 return;
-            }
 
             foreach (var (gameId, run) in _runs)
             {
-                if (DateTime.UtcNow - run.StartedOn > StartGrace && games != null && !games.IsRunning(gameId))
+                if (DateTime.UtcNow - run.StartedOn > StartGrace && !GameRunning(games, gameId))
+                {
+                    _live?.End(gameId);
                     _ = StopAsync(gameId);
+                }
             }
-        }, null, WatchdogInterval, WatchdogInterval);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Bridge watchdog check failed; trying again at the next tick");
+        }
+    }
+
+    /// <summary>
+    /// <see cref="GameClient.IsRunning"/>, treating a read that races the game's exit as still running: the exit
+    /// event or the next tick settles it.
+    /// </summary>
+    internal static bool GameRunning(GameClient games, Guid gameId)
+    {
+        try
+        {
+            return games.IsRunning(gameId);
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or NullReferenceException or IndexOutOfRangeException)
+        {
+            return true;
+        }
     }
 
     public void Dispose()
@@ -640,6 +736,9 @@ public sealed class BridgeRuntime : IDisposable
         public List<IAsyncDisposable> Attachments { get; } = new();
 
         public bool IsDisposed { get; private set; }
+
+        /// <summary>When dropped events last triggered a rescan (UTC ticks), for <see cref="RescanIfDropped"/>.</summary>
+        public long LastDroppedRescan;
 
         public async ValueTask DisposeAsync()
         {

@@ -94,7 +94,8 @@ public sealed class UnixSocketBridge(ILogger<UnixSocketBridge> logger) : Transpo
             ? runtime
             : Path.GetTempPath();
 
-        var name = Path.HasExtension(endpoint) ? endpoint : endpoint + ".sock";
+        // Same test as gbe_fork's resolve_endpoint: ".sock" only when the name has no dot at all
+        var name = endpoint.Contains('.') ? endpoint : endpoint + ".sock";
 
         return Path.Combine(directory, name);
     }

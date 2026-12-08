@@ -47,6 +47,21 @@ public static class BridgeMessages
     /// <summary>To the game: take a screenshot the emulator's way.</summary>
     public const string ScreenshotTrigger = "screenshot.trigger";
 
+    /// <summary>From the game: an achievement was cleared (<c>data.apiName</c>, <c>data.unlocked: false</c>). Never an unlock.</summary>
+    public const string AchievementCleared = "achievement.cleared";
+
+    /// <summary>From the game: its stats (and maybe achievements, <c>data.achievementsToo</c>) were reset.</summary>
+    public const string StatsReset = "stats.reset";
+
+    /// <summary>From the game: the emulator saved a screenshot (<c>data.file</c>, <c>width</c>, <c>height</c>).</summary>
+    public const string ScreenshotSaved = "screenshot.saved";
+
+    /// <summary>
+    /// From the game: the emulator's queue overflowed and <c>data.count</c> events were lost (<c>session.end</c>'s
+    /// <c>data.dropped</c> says the same at the end). Unlocks among them can only be recovered from its files.
+    /// </summary>
+    public const string BridgeDropped = "bridge.dropped";
+
     /// <summary>Live session telemetry from the game: never achievements, kept by <see cref="LiveSessionStore"/>.</summary>
     public static readonly IReadOnlySet<string> TelemetryTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -65,6 +80,8 @@ public static class BridgeMessages
     {
         SessionStart, SessionEnd, Ping, Pong, StateSync,
         PresenceUpdate, PresenceClear, StatUpdate, CloudFile,
+        // gbe_fork events that name no unlock; achievement.cleared carries an apiName, so it must never be mapped
+        AchievementCleared, StatsReset, ScreenshotSaved, BridgeDropped,
         // The launcher's own commands, should a game echo them
         OverlayState, ControllerPrimary, ScreenshotTrigger,
     };
@@ -145,6 +162,38 @@ public static class BridgeMessages
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// How many events the emulator says it lost: <c>data.count</c> of <c>bridge.dropped</c>, <c>data.dropped</c> of
+    /// <c>session.end</c>; 0 otherwise or when unreadable.
+    /// </summary>
+    public static long GetDroppedCount(string type, string text)
+    {
+        var field = type switch
+        {
+            BridgeDropped => "count",
+            SessionEnd => "dropped",
+            _ => null,
+        };
+
+        if (field == null)
+            return 0;
+
+        try
+        {
+            return JsonNode.Parse(text) is JsonObject { } message
+                && message["data"] is JsonObject data
+                && data[field] is JsonValue value
+                && value.TryGetValue<long>(out var count)
+                && count > 0
+                    ? count
+                    : 0;
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
     }
 
     /// <summary>A message object's <c>type</c>, matched ignoring case; null when absent or not a string.</summary>

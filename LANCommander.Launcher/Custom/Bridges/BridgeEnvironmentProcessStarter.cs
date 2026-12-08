@@ -50,12 +50,13 @@ public sealed class BridgeEnvironmentProcessStarter(
         {
             try
             {
-                var plan = compatibility.Plan(context);
+                var relays = runtime.GetPipeRelays(context.GameId);
+                var plan = compatibility.Plan(context, relaysPipes: relays.Count > 0);
 
                 compatibility.Apply(context, plan);
 
                 if (plan.Wrap)
-                    StartPipeRelays(context, plan);
+                    StartPipeRelays(context, plan, relays);
             }
             catch (Exception ex)
             {
@@ -67,9 +68,9 @@ public sealed class BridgeEnvironmentProcessStarter(
     }
 
     /// <summary>One relay per named pipe the game's bridges turned into Unix sockets, stopped with the game's bridges.</summary>
-    private void StartPipeRelays(GameProcessStartContext context, CompatibilityLaunchPlan plan)
+    private void StartPipeRelays(GameProcessStartContext context, CompatibilityLaunchPlan plan, IReadOnlyList<(string PipeName, string SocketPath)> relays)
     {
-        foreach (var (pipeName, socketPath) in runtime.GetPipeRelays(context.GameId))
+        foreach (var (pipeName, socketPath) in relays)
         {
             if (WinePipeRelayProcess.Start(plan, pipeName, socketPath, context.StartInfo.Environment, logger) is not { } relay)
                 continue;

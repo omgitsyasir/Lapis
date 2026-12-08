@@ -113,7 +113,8 @@ public sealed class LapisCompatibility
         => CompatibilityLaunchPlanner.SelectRunner(_settings.ResolveRunner(gameId), GetRunners(), out note);
 
     /// <summary>The plan for a launch the SDK is about to make; never throws.</summary>
-    public CompatibilityLaunchPlan Plan(GameProcessStartContext context)
+    /// <param name="relaysPipes">A pipe relay will share the game's prefix, so Proton mustn't wait for other Wine processes first.</param>
+    public CompatibilityLaunchPlan Plan(GameProcessStartContext context, bool relaysPipes = false)
     {
         if (!IsSupported)
             return CompatibilityLaunchPlan.Native("not Linux");
@@ -137,7 +138,8 @@ public sealed class LapisCompatibility
                 _settings.GetPrefixRoot(),
                 SteamClientInstallPath,
                 FindAppId(context.Manifest, path, startInfo.Environment),
-                existingOverrides));
+                existingOverrides,
+                RelaysPipes: relaysPipes));
         }
         catch (Exception ex)
         {
@@ -229,6 +231,55 @@ public sealed class LapisCompatibility
             _logger.LogDebug(ex, "[Compat] Couldn't predict how game {GameId} runs", gameId);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Why some of a game's actions don't show on this machine, for Manage → Lapis Runtime: the launcher's
+    /// action list (<c>GameClient</c>) drops actions marked for another platform unless the server attaches a shim,
+    /// so a Windows-only action never reaches Lapis's own wrapping. Null when nothing is hidden or the game isn't
+    /// installed.
+    /// </summary>
+    public async Task<string?> GetHiddenActionsNoticeAsync(Guid gameId)
+    {
+        if (!IsSupported)
+            return null;
+
+        try
+        {
+            var installDirectory = await GetInstallDirectoryAsync(gameId);
+
+            if (string.IsNullOrWhiteSpace(installDirectory))
+                return null;
+
+            return HiddenActionsNotice(await ManifestHelper.ReadAsync<SDK.Models.Manifest.Game>(installDirectory, gameId));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "[Compat] Couldn't check game {GameId}'s actions", gameId);
+            return null;
+        }
+    }
+
+    /// <summary>The notice for a manifest's playable actions that this OS hides; null when none are hidden.</summary>
+    public static string? HiddenActionsNotice(SDK.Models.Manifest.Game? manifest)
+    {
+        var actions = manifest?.Actions?.Where(a => a.Type is ActionType.Primary or ActionType.Secondary).ToList() ?? [];
+
+        if (actions.Count == 0)
+            return null;
+
+        var shims = CompatibilityResolver.GetShims(manifest!);
+        var hidden = actions.Where(a => !CompatibilityResolver.CanRunOnCurrentRuntime(a.Platforms, shims)).ToList();
+
+        if (hidden.Count == 0)
+            return null;
+
+        var names = string.Join(", ", hidden.Select(a => string.IsNullOrWhiteSpace(a.Name) ? "unnamed" : $"'{a.Name}'"));
+        var fix = "To run a Windows program through Proton, umu-run or Wine here, an administrator can clear the action's platforms on the server; Lapis wraps Windows programs itself.";
+
+        return hidden.Count == actions.Count
+            ? $"This launcher hides every action of this game ({names}): they're marked for another platform, so it can't be played here. {fix}"
+            : $"This launcher hides {names}: marked for another platform. {fix}";
     }
 
     private async Task<(string WinePrefix, string UserName)?> ResolveSavePrefixAsync(Guid gameId)

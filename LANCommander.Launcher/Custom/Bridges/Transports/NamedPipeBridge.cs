@@ -82,12 +82,18 @@ public sealed class NamedPipeBridge(ILogger<NamedPipeBridge> logger) : Transport
     /// <summary>Room for messages to the game while it isn't reading; with no buffer a write waits for the read.</summary>
     private const int BufferSize = 64 * 1024;
 
+    /// <summary>
+    /// Only this user's processes may connect, and creating the pipe fails when another user already owns the name,
+    /// so nobody else can feed the launcher unlocks, read its <c>state.sync</c>, or stand in for it.
+    /// </summary>
+    internal const PipeOptions ServerOptions = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
+
     private static NamedPipeServerStream Create(string name) => new(
         name,
         PipeDirection.InOut,
         NamedPipeServerStream.MaxAllowedServerInstances,
         PipeTransmissionMode.Byte,
-        PipeOptions.Asynchronous,
+        ServerOptions,
         BufferSize,
         BufferSize);
 }

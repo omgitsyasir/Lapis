@@ -340,7 +340,18 @@ public sealed class WinePipeRelayProcess : IAsyncDisposable
             startInfo.Environment["UMU_RUNTIME_UPDATE"] = "0";
 
             var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The relay didn't start");
-            _process = process;
+            Volatile.Write(ref _process, process);
+
+            // Disposed while it was starting: DisposeAsync cancelled before it could see the process, so stop it here
+            // (whichever side takes it from _process stops it), or it would outlive the game and keep the prefix's
+            // wineserver running
+            if (token.IsCancellationRequested)
+            {
+                if (Interlocked.Exchange(ref _process, null) is { } started)
+                    await StopProcessAsync(started);
+
+                return;
+            }
 
             _logger.LogInformation("[Bridge] Pipe relay \\\\.\\pipe\\{Pipe} -> {Socket} started through {Runner} (pid {Pid})", pipeName, socketPath, plan.Runner.Label, process.Id);
 
@@ -412,33 +423,10 @@ public sealed class WinePipeRelayProcess : IAsyncDisposable
     {
         _cancellation.Cancel();
 
-        var process = _process;
-
-        if (process != null)
-        {
-            try
-            {
-                // End of input is the relay's signal to exit
-                process.StandardInput.Close();
-
-                using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                await process.WaitForExitAsync(wait.Token);
-            }
-            catch (Exception)
-            {
-                try
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-                catch (Exception)
-                {
-                }
-            }
-            finally
-            {
-                process.Dispose();
-            }
-        }
+        // Cancel first, then take the process: RunAsync either already published it (taken here) or sees the
+        // cancellation after starting it (and stops it itself)
+        if (Interlocked.Exchange(ref _process, null) is { } process)
+            await StopProcessAsync(process);
 
         if (_run != null)
         {
@@ -453,5 +441,31 @@ public sealed class WinePipeRelayProcess : IAsyncDisposable
 
         _cancellation.Dispose();
         _logger.LogDebug("[Bridge] Pipe relay stopped");
+    }
+
+    /// <summary>Closes the relay's input (its signal to exit), and kills it if it hasn't gone within 3 s.</summary>
+    private static async Task StopProcessAsync(Process process)
+    {
+        try
+        {
+            process.StandardInput.Close();
+
+            using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await process.WaitForExitAsync(wait.Token);
+        }
+        catch (Exception)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (Exception)
+            {
+            }
+        }
+        finally
+        {
+            process.Dispose();
+        }
     }
 }

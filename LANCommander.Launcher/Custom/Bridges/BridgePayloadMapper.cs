@@ -154,6 +154,11 @@ public static partial class BridgePayloadMapper
             if (record.Node is JsonObject progressMessage && IsProgressMessage(progressMessage))
                 continue;
 
+            // Protocol and telemetry messages never unlock, even when a mapping would find a name in them
+            // (achievement.cleared carries data.apiName)
+            if (record.Node is JsonObject typed && BridgeMessages.GetType(typed) is { } recordType && BridgeMessages.ControlTypes.Contains(recordType))
+                continue;
+
             var apiName = AsString(Field(record, shape.ApiName));
 
             if (string.IsNullOrWhiteSpace(apiName))

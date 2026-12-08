@@ -97,7 +97,7 @@ public sealed class OverlayCoordinator : IOverlayHost, IDisposable
         }
 
         _input.Start();
-        _watchdog ??= new Timer(_ => CheckRunning(), null, WatchdogInterval, WatchdogInterval);
+        EnsureWatchdog();
         _ = LoadTitleAsync(game);
 
         return Task.CompletedTask;
@@ -123,30 +123,46 @@ public sealed class OverlayCoordinator : IOverlayHost, IDisposable
             _input.Stop();
     }
 
-    /// <summary>A launch that throws never raises its exit event: drop games no longer running.</summary>
+    private void EnsureWatchdog()
+    {
+        if (Volatile.Read(ref _watchdog) != null)
+            return;
+
+        var timer = new Timer(_ => CheckRunning(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+        // Two launches at once: one timer wins, the other is thrown away
+        if (Interlocked.CompareExchange(ref _watchdog, timer, null) != null)
+        {
+            timer.Dispose();
+            return;
+        }
+
+        timer.Change(WatchdogInterval, WatchdogInterval);
+    }
+
+    /// <summary>
+    /// A launch that throws never raises its exit event: drop games no longer running. Never throws, as it runs on
+    /// a thread-pool timer, where an exception ends the process.
+    /// </summary>
     private void CheckRunning()
     {
-        GameClient? client;
-
         try
         {
-            client = _services.GetService<GameClient>();
+            if (_services.GetService<GameClient>() is not { } client)
+                return;
+
+            List<OverlayGame> games;
+
+            lock (_gate)
+                games = _games.ToList();
+
+            foreach (var game in games.Where(g => DateTime.UtcNow - g.StartedAt > StartGrace && !BridgeRuntime.GameRunning(client, g.GameId)))
+                OnExit(game.GameId);
         }
-        catch
+        catch (Exception ex)
         {
-            return;
+            _logger.LogDebug(ex, "[Overlay] Watchdog check failed; trying again at the next tick");
         }
-
-        if (client == null)
-            return;
-
-        List<OverlayGame> games;
-
-        lock (_gate)
-            games = _games.ToList();
-
-        foreach (var game in games.Where(g => DateTime.UtcNow - g.StartedAt > StartGrace && !client.IsRunning(g.GameId)))
-            OnExit(game.GameId);
     }
 
     private async Task LoadTitleAsync(OverlayGame game)

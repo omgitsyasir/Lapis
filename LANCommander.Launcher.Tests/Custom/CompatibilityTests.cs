@@ -369,6 +369,37 @@ public class CompatibilityTests : IDisposable
     }
 
     [Fact]
+    public void ARelayedLaunchUsesProtonsRunVerbSoItDoesNotWaitForTheRelaysWineserver()
+    {
+        var proton = CompatibilityLaunchPlanner.Plan(Request(ExecutableKind.Windows, "proton:GE-Proton9-20") with { RelaysPipes = true });
+
+        Assert.StartsWith("run \"/games/My Game/Game.exe\"", proton.Arguments);
+        Assert.False(proton.Environment!.ContainsKey("PROTON_VERB"));
+
+        // umu-run reads the verb from the environment
+        var umu = CompatibilityLaunchPlanner.Plan(Request(ExecutableKind.Windows) with { RelaysPipes = true });
+
+        Assert.Equal("run", umu.Environment!["PROTON_VERB"]);
+        Assert.DoesNotContain("waitforexitandrun", umu.Arguments);
+
+        // Plain Wine has no verbs
+        var wine = CompatibilityLaunchPlanner.Plan(Request(ExecutableKind.Windows, "wine:/usr/bin/wine64") with { RelaysPipes = true });
+
+        Assert.False(wine.Environment!.ContainsKey("PROTON_VERB"));
+        Assert.StartsWith("\"/games/My Game/Game.exe\"", wine.Arguments);
+    }
+
+    [Fact]
+    public void ALaunchWithoutARelayKeepsWaitForExitAndRun()
+    {
+        var proton = CompatibilityLaunchPlanner.Plan(Request(ExecutableKind.Windows, "proton:GE-Proton9-20"));
+        var umu = CompatibilityLaunchPlanner.Plan(Request(ExecutableKind.Windows));
+
+        Assert.StartsWith("waitforexitandrun ", proton.Arguments);
+        Assert.False(umu.Environment!.ContainsKey("PROTON_VERB"));
+    }
+
+    [Fact]
     public void RelayRunsThroughTheGamesRunnerWithRunInPrefix()
     {
         var plan = CompatibilityLaunchPlanner.Plan(Request(ExecutableKind.Windows, "proton:GE-Proton9-20"));

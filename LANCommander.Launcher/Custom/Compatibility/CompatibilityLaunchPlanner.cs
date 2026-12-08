@@ -19,7 +19,8 @@ public sealed record CompatibilityLaunchRequest(
     string SteamClientInstallPath,
     string? AppId = null,
     string? ExistingDllOverrides = null,
-    bool IsLinux = true);
+    bool IsLinux = true,
+    bool RelaysPipes = false);
 
 /// <summary>How a game starts: as it is, or through <see cref="Runner"/> in its own prefix.</summary>
 public sealed record CompatibilityLaunchPlan(
@@ -51,6 +52,13 @@ public static class CompatibilityLaunchPlanner
 
     public const string ProtonGameVerb = "waitforexitandrun";
 
+    /// <summary>
+    /// The game's verb when a pipe relay shares its prefix. <c>waitforexitandrun</c> first runs <c>wineserver -w</c>,
+    /// which would wait for the relay's wineserver, and the relay only ends when the game does; <c>run</c> doesn't wait,
+    /// so the game and the relay share one wineserver whichever starts first.
+    /// </summary>
+    public const string ProtonRelayVerb = "run";
+
     public static CompatibilityLaunchPlan Plan(CompatibilityLaunchRequest request)
     {
         if (!request.IsLinux)
@@ -73,8 +81,13 @@ public static class CompatibilityLaunchPlanner
             return CompatibilityLaunchPlan.Native("Windows program, but no Proton, umu-run or Wine was found");
 
         var compatData = CompatDataPathFor(request.PrefixRoot, request.GameId);
-        var (fileName, arguments) = BuildCommand(runner, request.FileName, request.Arguments);
+        var verb = request.RelaysPipes ? ProtonRelayVerb : ProtonGameVerb;
+        var (fileName, arguments) = BuildCommand(runner, request.FileName, request.Arguments, verb);
         var environment = BuildEnvironment(runner, compatData, request.SteamClientInstallPath, request.AppId, request.Defaults, request.ExistingDllOverrides);
+
+        // umu-run takes the verb from the environment rather than the command line
+        if (request.RelaysPipes && runner.Kind == CompatibilityRunnerKind.Umu)
+            environment["PROTON_VERB"] = ProtonRelayVerb;
 
         return new CompatibilityLaunchPlan(true, note ?? $"Windows program through {runner.Label}", runner, fileName, arguments, environment, compatData);
     }

@@ -118,6 +118,10 @@ public sealed partial class GameCompatibilityViewModel : ObservableObject
     [ObservableProperty]
     private string _statusMessage = "";
 
+    /// <summary>Why some of the game's actions don't show here (marked for another platform); empty when none are hidden.</summary>
+    [ObservableProperty]
+    private string _hiddenActionsNotice = "";
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ResetLabel))]
     private bool _confirmingReset;
@@ -148,6 +152,15 @@ public sealed partial class GameCompatibilityViewModel : ObservableObject
 
         _loading = false;
         Describe();
+        _ = LoadHiddenActionsNoticeAsync();
+    }
+
+    private async System.Threading.Tasks.Task LoadHiddenActionsNoticeAsync()
+    {
+        var notice = await _compatibility.GetHiddenActionsNoticeAsync(_gameId);
+
+        if (!string.IsNullOrEmpty(notice))
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => HiddenActionsNotice = notice);
     }
 
     public IReadOnlyList<OverlayChoice<string?>> Choices { get; }
