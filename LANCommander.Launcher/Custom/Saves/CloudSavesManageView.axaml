@@ -1,0 +1,152 @@
+<!-- A game's Manage dialog → Saves (Lapis): cloud saves with device, save paths and files, tags, and
+     Localize / Export Zip / Roll Back / Delete. Rows look like upstream's save list. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:saves="using:LANCommander.Launcher.Custom.Saves"
+             x:Class="LANCommander.Launcher.Custom.Saves.CloudSavesManageView"
+             x:DataType="saves:CloudSavesViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Border.SaveRow">
+            <Setter Property="Padding" Value="14,10,8,10" />
+            <Setter Property="BorderBrush" Value="{DynamicResource HairlineDividerBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+        </Style>
+        <Style Selector="Border.SaveRow.Latest">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="BorderThickness" Value="2,0,0,0" />
+            <Setter Property="Padding" Value="12,10,8,10" />
+        </Style>
+        <Style Selector="Border.SaveRow.Debranched">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="Button.RowAction">
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+        </Style>
+        <Style Selector="TextBlock.Meta">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="10">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{Binding TotalSizeText}" Classes="Mono Meta" Margin="0,0,4,0" />
+                <Button Classes="Secondary" Padding="8,6" ToolTip.Tip="Refresh" Command="{Binding RefreshCommand}">
+                    <Icon Type="Regular" Value="ArrowClockwise" Width="14" Height="14" />
+                </Button>
+                <Button Classes="Primary" Content="Upload Current Save" Padding="12,6" Command="{Binding UploadCommand}"
+                        IsVisible="{Binding IsInstalled}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock Text="ON THE SERVER" Classes="Kicker" VerticalAlignment="Center" />
+                <Border Classes="CountPill Neutral">
+                    <TextBlock Text="{Binding Saves.Count}" />
+                </Border>
+            </StackPanel>
+        </DockPanel>
+
+        <TextBlock Text="{Binding HintText}" Classes="Caption" TextWrapping="Wrap" IsVisible="{Binding HasSaves}" />
+
+        <TextBlock Text="No cloud saves for this game yet." Classes="Caption" IsVisible="{Binding IsEmpty}" />
+
+        <TextBlock Text="{Binding Status}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource AccentTextBrush}"
+                   TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+        <Border Classes="Card" ClipToBounds="True" IsVisible="{Binding HasSaves}">
+            <ItemsControl ItemsSource="{Binding Saves}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="saves:CloudSaveRow">
+                        <Border Classes="SaveRow" Classes.Latest="{Binding IsLatest}" Classes.Debranched="{Binding IsDebranched}">
+                            <StackPanel Spacing="6">
+                                <!-- Timestamp, tags | size -->
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" Classes="Mono Meta" IsVisible="{Binding HasSize}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Classes="Text" Padding="2" Command="{Binding ToggleExpandCommand}" IsVisible="{Binding CanExpand}"
+                                                ToolTip.Tip="Show the files in this save" VerticalAlignment="Center">
+                                            <Panel>
+                                                <Icon Type="Regular" Value="CaretRight" Width="12" Height="12" IsVisible="{Binding !Expanded}" />
+                                                <Icon Type="Regular" Value="CaretDown" Width="12" Height="12" IsVisible="{Binding Expanded}" />
+                                            </Panel>
+                                        </Button>
+                                        <TextBlock Text="{Binding TimestampText}" Classes="Mono" FontSize="{DynamicResource FontSizeLabel}" VerticalAlignment="Center" />
+                                        <Border Classes="StatusTag" IsVisible="{Binding IsLatest}"><TextBlock Text="LATEST" /></Border>
+                                        <Border Classes="StatusTag Success" IsVisible="{Binding IsOnDevice}"><TextBlock Text="ON DEVICE" /></Border>
+                                        <Border Classes="StatusTag" IsVisible="{Binding IsRollback}"><TextBlock Text="ROLLBACK" /></Border>
+                                        <Border Classes="StatusTag Warning" IsVisible="{Binding IsDebranched}"><TextBlock Text="DEBRANCHED" /></Border>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <!-- Device · paths -->
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                    <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasDevice}" ToolTip.Tip="{Binding DeviceTip}">
+                                        <Icon Type="Regular" Value="Desktop" Width="12" Height="12" Opacity="0.6" />
+                                        <TextBlock Text="{Binding DeviceText}" Classes="Meta" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding PathsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <Icon Type="Regular" Value="Folder" Width="12" Height="12" Opacity="0.6" />
+                                        <TextBlock Text="{Binding PathsText}" Classes="Meta" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- Files, by save path -->
+                                <StackPanel Spacing="8" Margin="22,4,0,2" IsVisible="{Binding Expanded}">
+                                    <ItemsControl ItemsSource="{Binding Paths}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="saves:CloudSavePathGroup">
+                                                <StackPanel Spacing="3" Margin="0,0,0,8">
+                                                    <SelectableTextBlock Text="{Binding Path}" Classes="Mono" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Detail}" Classes="Meta" />
+                                                    <ItemsControl ItemsSource="{Binding Files}" Margin="12,2,0,0">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="saves:CloudSaveFile">
+                                                                <DockPanel Margin="0,1">
+                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" Classes="Mono Meta" Margin="12,0,0,0" />
+                                                                    <TextBlock Text="{Binding Path}" Classes="Mono" FontSize="{DynamicResource FontSizeCaption}"
+                                                                               Opacity="0.8" TextTrimming="CharacterEllipsis" />
+                                                                </DockPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel Spacing="2" IsVisible="{Binding HasRegistryFiles}">
+                                        <TextBlock Text="Registry" Classes="Meta" />
+                                        <ItemsControl ItemsSource="{Binding RegistryFiles}" Margin="12,0,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <TextBlock Text="{Binding}" Classes="Mono" FontSize="{DynamicResource FontSizeCaption}" Opacity="0.8" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- Actions -->
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Classes="Secondary RowAction" Classes.Warning="{Binding Pending, Converter={x:Static saves:CloudSaveConverters.IsLocalize}}"
+                                            Content="{Binding LocalizeText}" Command="{Binding LocalizeCommand}" IsVisible="{Binding CanLocalizeHere}"
+                                            ToolTip.Tip="Put this save's files back in its save paths on this computer" Margin="0,0,6,0" />
+                                    <Button Classes="Secondary RowAction" Content="Export Zip" Command="{Binding ExportCommand}"
+                                            ToolTip.Tip="Save this save's zip to your Downloads folder" Margin="0,0,6,0" />
+                                    <Button Classes="Secondary RowAction" Classes.Warning="{Binding Pending, Converter={x:Static saves:CloudSaveConverters.IsRollback}}"
+                                            Content="{Binding RollbackText}" Command="{Binding RollbackCommand}" IsVisible="{Binding CanRollbackHere}"
+                                            ToolTip.Tip="Restore this save and upload it as the newest; the saves after it become debranched" Margin="0,0,6,0" />
+                                    <Button Classes="Text Error RowAction" Content="{Binding DeleteText}" Command="{Binding DeleteCommand}"
+                                            ToolTip.Tip="Delete this save from the server" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+    </StackPanel>
+</UserControl>

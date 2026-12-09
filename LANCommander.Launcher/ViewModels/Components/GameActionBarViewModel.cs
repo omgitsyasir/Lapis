@@ -1632,7 +1632,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             }
 
             // ── Saves section (installed games only) ────────────────────────────
-            if (IsInstalled)
+            if (IsInstalled && !Custom.Saves.CloudSavesManageSection.ReplacesUpstream(App.Services)) // CUSTOM: Lapis's Saves section takes its place (Custom/Saves/)
             {
                 var saveService = scope.ServiceProvider.GetRequiredService<SaveService>();
                 var installDir = localGame.InstallDirectory;

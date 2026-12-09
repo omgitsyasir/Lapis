@@ -15,6 +15,7 @@ using LANCommander.Launcher.Custom.Integrations;
 using LANCommander.Launcher.Custom.Library;
 using LANCommander.Launcher.Custom.Overlay;
 using LANCommander.Launcher.Custom.Overlay.Input;
+using LANCommander.Launcher.Custom.Saves;
 using LANCommander.Launcher.Plugins.Extensions;
 using LANCommander.SDK.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,6 +45,14 @@ public static class CustomServices
         services.AddSingleton<CloudSyncTracker>();
         services.AddTransient<SaveTransferObserverHandler>();
         services.ConfigureHttpClientDefaults(http => http.AddHttpMessageHandler<SaveTransferObserverHandler>());
+
+        // Saves: which cloud save is on this computer, each upload's parent (and rollbacks), and the Manage
+        // dialog's Saves section, which takes the place of upstream's
+        services.AddSingleton<SaveLineage>();
+        services.AddTransient<SaveLineageHandler>();
+        services.ConfigureHttpClientDefaults(http => http.AddHttpMessageHandler<SaveLineageHandler>());
+        services.AddSingleton<CloudSavesManageSection>();
+        services.AddSingleton<IGameManageSectionExtension>(sp => sp.GetRequiredService<CloudSavesManageSection>());
 
         // Lapis server features: capability negotiation, and the local store that caches what they return
         services.AddSingleton<LapisStore>(sp => new LapisStore(sp.GetService<ILogger<LapisStore>>()));
