@@ -7,9 +7,12 @@ using LANCommander.Launcher.Custom.Bridges.Transports;
 using LANCommander.Launcher.Custom.CloudSync;
 using LANCommander.Launcher.Custom.Compatibility;
 using LANCommander.Launcher.Custom.Developer;
+using LANCommander.Launcher.Custom.Devices;
 using LANCommander.Launcher.Custom.Diagnostics;
+using LANCommander.Launcher.Custom.GameInfo;
 using LANCommander.Launcher.Custom.Identity;
 using LANCommander.Launcher.Custom.Integrations;
+using LANCommander.Launcher.Custom.Library;
 using LANCommander.Launcher.Custom.Overlay;
 using LANCommander.Launcher.Custom.Overlay.Input;
 using LANCommander.Launcher.Plugins.Extensions;
@@ -48,6 +51,13 @@ public static class CustomServices
         services.AddSingleton<LapisCapabilityService>();
         services.AddSingleton<LapisUserContext>();
         services.AddSingleton<LapisClientStartup>();
+
+        // Devices: this computer's id and name, sent to the server in X-Lapis-Device-* headers and edited
+        // under Player Identity
+        services.AddSingleton<LapisDevice>();
+        services.AddSingleton<LapisDeviceService>();
+        services.AddTransient<LapisDeviceHeadersHandler>();
+        services.ConfigureHttpClientDefaults(http => http.AddHttpMessageHandler<LapisDeviceHeadersHandler>());
 
         // Player Identity: the name and SteamID64 every game is given
         services.AddSingleton<LapisPlayerIdentity>();
@@ -95,6 +105,10 @@ public static class CustomServices
         services.AddSingleton<AchievementToastService>();
         services.AddSingleton<AchievementService>();
         services.AddSingleton<IGameDetailTabExtension, AchievementsTabExtension>();
+
+        // Game page → Info, and Settings → Games → Scan Install Directories
+        services.AddSingleton<IGameDetailTabExtension, GameInfoTabExtension>();
+        services.AddSingleton<InstallScanService>();
 
         // Settings → Integrations
         services.AddSingleton<ISettingsPageExtension, IntegrationsSettingsExtension>();

@@ -55,6 +55,9 @@ public sealed class LapisApiClient(IServiceProvider services, ILogger<LapisApiCl
     public Task<LapisApiResult<T>> PostAsync<T>(string route, object body, CancellationToken cancellationToken = default) where T : class
         => SendAsync<T>(HttpMethod.Post, route, body, true, cancellationToken);
 
+    public Task<LapisApiResult<T>> PutAsync<T>(string route, object body, CancellationToken cancellationToken = default) where T : class
+        => SendAsync<T>(HttpMethod.Put, route, body, true, cancellationToken);
+
     /// <summary>
     /// Downloads a file the server serves, such as an achievement icon; null when it can't, when the
     /// response isn't a success, or when it's an HTML page (a stock server's web UI answering an unknown path).

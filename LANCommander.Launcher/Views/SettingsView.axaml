@@ -3,6 +3,7 @@
              xmlns:vm="using:LANCommander.Launcher.ViewModels"
              xmlns:components="using:LANCommander.Launcher.Views.Components"
              xmlns:lapis="using:LANCommander.Custom.Contracts"
+             xmlns:lapisLibrary="using:LANCommander.Launcher.Custom.Library"
              x:Class="LANCommander.Launcher.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
     
@@ -79,6 +80,9 @@
                                     HorizontalAlignment="Left"
                                     Padding="12,8"
                                     Classes="Primary" />
+
+                            <!-- CUSTOM: Lapis Scan Install Directories (Custom/Library/InstallScanView.axaml); hidden without Lapis services -->
+                            <lapisLibrary:InstallScanView />
                         </StackPanel>
 
                         <StackPanel Spacing="4">
@@ -235,7 +239,8 @@
                 </Border>
 
                 <!-- Debug Section -->
-                <Border Classes="Card" Padding="16">
+                <!-- CUSTOM: named so Lapis's Troubleshooting & Developer card takes its place (Custom/Developer/DeveloperOptionsView.axaml.cs) -->
+                <Border x:Name="DebugSection" Classes="Card" Padding="16">
                     <StackPanel Spacing="12">
                         <TextBlock Text="Debug" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeSection}" />
                         

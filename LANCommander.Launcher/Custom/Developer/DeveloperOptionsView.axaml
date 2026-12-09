@@ -1,11 +1,42 @@
-<!-- Settings → Developer Options: verbose bridge, launch and sync logging, a toast test, and a live log. -->
+<!-- Settings → Troubleshooting & Developer: upstream's Debug settings (script debugging, log folder and level; the
+     upstream card is hidden and its controls shown here, bound to the same SettingsViewModel), then Lapis's
+     developer options: verbose bridge, launch and sync logging, a toast test, and a live log. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dev="using:LANCommander.Launcher.Custom.Developer"
+             xmlns:vm="using:LANCommander.Launcher.ViewModels"
+             xmlns:components="using:LANCommander.Launcher.Views.Components"
              x:Class="LANCommander.Launcher.Custom.Developer.DeveloperOptionsView"
              x:DataType="dev:DeveloperOptionsViewModel">
 
+  <StackPanel Spacing="20">
+    <!-- Troubleshooting: takes the settings page's view model when the page has one (OnAttachedToVisualTree) -->
+    <StackPanel x:Name="TroubleshootingPanel" Spacing="12" IsVisible="False" x:DataType="vm:SettingsViewModel">
+        <TextBlock Text="Troubleshooting" FontWeight="SemiBold" Opacity="0.85" />
+
+        <CheckBox IsChecked="{Binding EnableScriptDebugging}" Content="Enable Script Debugging" />
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="Logging Path" Opacity="0.7" />
+            <components:PathPicker Mode="Directory"
+                                   DialogTitle="Choose where to write log files"
+                                   Text="{Binding LoggingPath, Mode=TwoWay}"
+                                   Watermark="Path for log files..." />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="Log Level" Opacity="0.7" />
+            <ComboBox ItemsSource="{Binding AvailableLogLevels}"
+                      SelectedItem="{Binding SelectedLogLevel}"
+                      HorizontalAlignment="Stretch"
+                      MinWidth="200" />
+        </StackPanel>
+    </StackPanel>
+
+    <Separator Opacity="0.5" IsVisible="{Binding #TroubleshootingPanel.IsVisible}" />
+
     <StackPanel Spacing="14" IsVisible="{Binding IsAvailable}">
+        <TextBlock Text="Developer" FontWeight="SemiBold" Opacity="0.85" />
         <TextBlock Text="Tools for setting up and debugging game bridges and achievements. They show on game pages and in this card while on."
                    Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
 
@@ -69,4 +100,5 @@
         <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource AccentTextBrush}" TextWrapping="Wrap"
                    IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel>
+  </StackPanel>
 </UserControl>

@@ -76,6 +76,11 @@ public sealed class LapisClientStartup(
                 return;
 
             await user.GetUserIdAsync(refresh: true);
+
+            // Before anything uploads, so the server knows this device's name
+            if (services.GetService<Devices.LapisDeviceService>() is { } devices)
+                await devices.RegisterAsync();
+
             await profiles.RefreshDefaultAsync();
             await achievements.SyncAsync();
         }

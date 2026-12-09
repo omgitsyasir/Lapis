@@ -22,6 +22,7 @@ public sealed class PlayerIdentitySettingsExtension(IServiceProvider services) :
 
     public Control BuildContent() => new PlayerIdentitySettingsView
     {
-        DataContext = new PlayerIdentitySettingsViewModel(services.GetRequiredService<LapisPlayerIdentity>()),
+        DataContext = new PlayerIdentitySettingsViewModel(services.GetRequiredService<LapisPlayerIdentity>(),
+            services.GetService<Devices.LapisDevice>(), services.GetService<Devices.LapisDeviceService>()),
     };
 }
