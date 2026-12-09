@@ -1,0 +1,89 @@
+@using LANCommander.Custom.Contracts
+@using LANCommander.Server.Custom.Data
+@using LANCommander.Server.Data
+@using Microsoft.EntityFrameworkCore
+@inject LapisDatabase Database
+@inject IDbContextFactory<DatabaseContext> DatabaseContextFactory
+
+@* Lapis: the latest achievement unlocks across the server, newest first, on the dashboard *@
+<Card Title="Recent achievements" Subtitle="@($"latest {Count}")" Class="dashboard-history-wide">
+    <ErrorHandler Inline>
+        <AsyncContent T="List<Unlock>" Load="LoadAsync" LoadingText="Loading achievements">
+<ChildContent>
+            @if (context.Count == 0)
+            {
+                <LANCommander.Server.UI.Controls.Empty Small Description="No achievements unlocked yet" />
+            }
+            else
+            {
+                <ol class="lapis-timeline">
+                    @foreach (var unlock in context)
+                    {
+                        <li class="lapis-timeline-item">
+                            @if (unlock.HasIcon)
+                            {
+                                <img class="lapis-timeline-icon" src="@LapisApi.Routes.AchievementIcon(unlock.AchievementId)" alt="" loading="lazy" />
+                            }
+                            else
+                            {
+                                <span class="lapis-timeline-icon lapis-timeline-icon-empty"></span>
+                            }
+                            <div class="lapis-timeline-text">
+                                <div class="lapis-timeline-title">@unlock.DisplayName</div>
+                                <div class="lapis-timeline-meta">@unlock.Player · <a href="@($"/Games/{unlock.GameId}/Achievements")">@unlock.Game</a></div>
+                            </div>
+                            <span class="lapis-timeline-time"><LocalTime Value="unlock.UnlockedAt" /></span>
+                        </li>
+                    }
+                </ol>
+            }
+        </ChildContent>
+</AsyncContent>
+    </ErrorHandler>
+</Card>
+
+@code {
+    [Parameter] public int Count { get; set; } = 12;
+
+    public sealed record Unlock(Guid AchievementId, string DisplayName, bool HasIcon, Guid GameId, string Game, string Player, DateTime UnlockedAt);
+
+    async Task<List<Unlock>> LoadAsync()
+    {
+        if (!LapisDatabase.IsConfigured)
+            return [];
+
+        await using var lapis = await Database.CreateAsync();
+
+        var unlocks = await lapis.UserAchievements.AsNoTracking()
+            .OrderByDescending(u => u.UnlockedAt)
+            .Take(Count)
+            .Select(u => new
+            {
+                u.UserId,
+                u.UnlockedAt,
+                AchievementId = u.GameAchievementId,
+                u.GameAchievement!.DisplayName,
+                u.GameAchievement.GameId,
+                HasIcon = u.GameAchievement.IconFileId != null,
+            })
+            .ToListAsync();
+
+        var userIds = unlocks.Select(u => u.UserId).Distinct().ToList();
+        var gameIds = unlocks.Select(u => u.GameId).Distinct().ToList();
+
+        await using var upstream = await DatabaseContextFactory.CreateDbContextAsync();
+
+        var users = await upstream.Set<User>().AsNoTracking().Where(u => userIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.UserName, u.Alias }).ToDictionaryAsync(u => u.Id);
+        var games = await upstream.Set<Game>().AsNoTracking().Where(g => gameIds.Contains(g.Id))
+            .Select(g => new { g.Id, g.Title }).ToDictionaryAsync(g => g.Id);
+
+        return unlocks.Select(u =>
+        {
+            var user = users.GetValueOrDefault(u.UserId);
+            var player = !string.IsNullOrWhiteSpace(user?.Alias) ? user.Alias! : user?.UserName ?? "Unknown player";
+
+            return new Unlock(u.AchievementId, u.DisplayName, u.HasIcon, u.GameId, games.GetValueOrDefault(u.GameId)?.Title ?? "Unknown game", player, u.UnlockedAt);
+        }).ToList();
+    }
+}

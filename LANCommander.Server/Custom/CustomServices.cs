@@ -1,6 +1,9 @@
 using LANCommander.Server.Custom.Achievements;
 using LANCommander.Server.Custom.Bridges;
+using LANCommander.Server.Custom.ConfigPaths;
 using LANCommander.Server.Custom.Data;
+using LANCommander.Server.Custom.Devices;
+using LANCommander.Server.Custom.Saves;
 using LANCommander.Server.Custom.Settings;
 using LANCommander.Server.Custom.Steam;
 using LANCommander.Server.Custom.Updates;
@@ -39,6 +42,13 @@ public static class CustomServices
         services.AddScoped<GoldbergAchievementImporter>();
         services.AddScoped<GoldbergSteamSettingsExporter>();
         services.AddScoped<AchievementIconUploader>();
+
+        // Devices, save branches and contents, play session devices, config paths
+        services.AddScoped<ClientDeviceService>();
+        services.AddScoped<LapisSaveService>();
+        services.AddScoped<GameConfigPathService>();
+        services.AddHostedService<LapisSaveEvents>();
+        services.AddTransient<IStartupFilter, LapisSaveHeaderStartupFilter>();
 
         // Steam store artwork and metadata
         services.AddScoped<SteamStoreClient>();

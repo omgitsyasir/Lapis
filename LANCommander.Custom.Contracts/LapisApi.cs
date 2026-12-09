@@ -47,6 +47,33 @@ public static class LapisApi
         /// <see cref="Features.AchievementArchiveImport"/>.
         /// </summary>
         public static string ImportAchievementsFromArchive(Guid gameId) => $"{Base}/Games/{gameId}/Achievements/ImportFromArchive";
+
+        /// <summary>GET: <see cref="Devices.ClientDevicesResponse"/>, the calling user's devices. Listed as <see cref="Features.Devices"/>.</summary>
+        public const string Devices = Base + "/Devices";
+
+        /// <summary>POST <see cref="Devices.ClientDeviceRegisterRequest"/>, returns <see cref="Devices.ClientDeviceInfo"/>.</summary>
+        public const string RegisterDevice = Base + "/Devices/Register";
+
+        /// <summary>PUT <see cref="Devices.ClientDeviceRenameRequest"/> renames; DELETE forgets the device (its saves keep their files).</summary>
+        public static string Device(Guid deviceId) => $"{Base}/Devices/{deviceId}";
+
+        /// <summary>POST <see cref="Devices.ClientDeviceLinkRequest"/>: this launcher becomes the existing device.</summary>
+        public static string LinkDevice(Guid deviceId) => $"{Base}/Devices/{deviceId}/Link";
+
+        /// <summary>GET: <see cref="Saves.GameSavesResponse"/>. Listed as <see cref="Features.SaveBranches"/>.</summary>
+        public static string GameSaves(Guid gameId) => $"{Base}/Games/{gameId}/Saves";
+
+        /// <summary>GET: one save's <see cref="Saves.CloudSaveInfo"/> with every save path's files.</summary>
+        public static string SaveContents(Guid saveId) => $"{Base}/Saves/{saveId}/Contents";
+
+        /// <summary>GET: <see cref="Saves.GamePlaySessionsResponse"/> for the calling user.</summary>
+        public static string GamePlaySessions(Guid gameId) => $"{Base}/Games/{gameId}/PlaySessions";
+
+        /// <summary>
+        /// GET: <see cref="ConfigPaths.GameConfigPathsResponse"/>; PUT (administrators)
+        /// <see cref="ConfigPaths.GameConfigPathsRequest"/>. Listed as <see cref="Features.ConfigPaths"/>.
+        /// </summary>
+        public static string GameConfigPaths(Guid gameId) => $"{Base}/Games/{gameId}/ConfigPaths";
     }
 
     /// <summary>Feature keys listed in <see cref="LapisCapabilities.Features"/>.</summary>
@@ -63,6 +90,21 @@ public static class LapisApi
         /// never goes back, unlocks achievements whose progress completes, and returns progress with the list.
         /// </summary>
         public const string AchievementProgress = "achievements.progress";
+
+        /// <summary>
+        /// The server records the device (<see cref="Devices.LapisDeviceHeaders"/>) behind uploads and play
+        /// sessions, and lists, renames and links the user's devices.
+        /// </summary>
+        public const string Devices = "devices";
+
+        /// <summary>
+        /// Saves carry a parent and a branch status (<see cref="Saves.LapisSaveHeaders"/>), their contents
+        /// can be listed, and uploads and latest downloads answer with <see cref="Saves.LapisSaveHeaders.SaveId"/>.
+        /// </summary>
+        public const string SaveBranches = "saves.branches";
+
+        /// <summary>Per-game config paths (<see cref="Routes.GameConfigPaths"/>).</summary>
+        public const string ConfigPaths = "config-paths";
     }
 }
 

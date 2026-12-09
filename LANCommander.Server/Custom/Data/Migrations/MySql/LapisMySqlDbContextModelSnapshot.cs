@@ -36,6 +36,34 @@ namespace LANCommander.Server.Custom.Data.Migrations.MySql
                         });
                 });
 
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamGameSave", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("GameSaves", null, t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
+                });
+
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamPlaySession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlaySessions", null, t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
+                });
+
             modelBuilder.Entity("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -94,6 +122,45 @@ namespace LANCommander.Server.Custom.Data.Migrations.MySql
                     b.HasIndex("GameId");
 
                     b.ToTable("Lapis_BridgeProfiles", (string)null);
+                });
+
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.ClientDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("FirstSeen")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("LastSeen")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("LauncherVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<string>("Os")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "DeviceId")
+                        .IsUnique();
+
+                    b.ToTable("Lapis_ClientDevices", (string)null);
                 });
 
             modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.GameAchievement", b =>
@@ -167,6 +234,60 @@ namespace LANCommander.Server.Custom.Data.Migrations.MySql
                     b.ToTable("Lapis_GameAchievements", (string)null);
                 });
 
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.GameConfigPath", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("IsRegex")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("varchar(1024)");
+
+                    b.Property<int>("Platforms")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("WorkingDirectory")
+                        .HasMaxLength(1024)
+                        .HasColumnType("varchar(1024)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameId");
+
+                    b.ToTable("Lapis_GameConfigPaths", (string)null);
+                });
+
             modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.LapisSetting", b =>
                 {
                     b.Property<string>("Key")
@@ -182,6 +303,56 @@ namespace LANCommander.Server.Custom.Data.Migrations.MySql
                     b.HasKey("Key");
 
                     b.ToTable("Lapis_Settings", (string)null);
+                });
+
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.PlaySessionDevice", b =>
+                {
+                    b.Property<Guid>("PlaySessionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ClientDeviceId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("PlaySessionId");
+
+                    b.HasIndex("ClientDeviceId");
+
+                    b.ToTable("Lapis_PlaySessionDevices", (string)null);
+                });
+
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.SaveMetadata", b =>
+                {
+                    b.Property<Guid>("GameSaveId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("BranchStatus")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ClientDeviceId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("FileCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IndexJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("IndexedOn")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsRollback")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<Guid?>("ParentSaveId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("GameSaveId");
+
+                    b.HasIndex("ClientDeviceId");
+
+                    b.HasIndex("ParentSaveId");
+
+                    b.ToTable("Lapis_SaveMetadata", (string)null);
                 });
 
             modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.UserAchievement", b =>
@@ -248,6 +419,15 @@ namespace LANCommander.Server.Custom.Data.Migrations.MySql
                         .OnDelete(DeleteBehavior.Cascade);
                 });
 
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.ClientDevice", b =>
+                {
+                    b.HasOne("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.GameAchievement", b =>
                 {
                     b.HasOne("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamGame", null)
@@ -255,6 +435,53 @@ namespace LANCommander.Server.Custom.Data.Migrations.MySql
                         .HasForeignKey("GameId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.GameConfigPath", b =>
+                {
+                    b.HasOne("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamGame", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.PlaySessionDevice", b =>
+                {
+                    b.HasOne("LANCommander.Server.Custom.Data.Models.ClientDevice", "ClientDevice")
+                        .WithMany()
+                        .HasForeignKey("ClientDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamPlaySession", null)
+                        .WithOne()
+                        .HasForeignKey("LANCommander.Server.Custom.Data.Models.PlaySessionDevice", "PlaySessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ClientDevice");
+                });
+
+            modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.SaveMetadata", b =>
+                {
+                    b.HasOne("LANCommander.Server.Custom.Data.Models.ClientDevice", "ClientDevice")
+                        .WithMany()
+                        .HasForeignKey("ClientDeviceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamGameSave", null)
+                        .WithOne()
+                        .HasForeignKey("LANCommander.Server.Custom.Data.Models.SaveMetadata", "GameSaveId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LANCommander.Server.Custom.Data.LapisDbContext+UpstreamGameSave", null)
+                        .WithMany()
+                        .HasForeignKey("ParentSaveId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ClientDevice");
                 });
 
             modelBuilder.Entity("LANCommander.Server.Custom.Data.Models.UserAchievement", b =>

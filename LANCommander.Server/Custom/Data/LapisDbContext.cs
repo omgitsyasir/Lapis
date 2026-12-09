@@ -11,7 +11,7 @@ namespace LANCommander.Server.Custom.Data;
 /// <remarks>
 /// EF Core finds migrations by context type, so each engine has a derived context
 /// (<see cref="LapisSqliteDbContext"/>, ...) with its own migrations and snapshot. Foreign keys to
-/// upstream's <c>Games</c> and <c>Users</c> go through stub entities excluded from migrations.
+/// upstream's <c>Games</c>, <c>Users</c>, <c>GameSaves</c> and <c>PlaySessions</c> go through stub entities excluded from migrations.
 /// </remarks>
 public abstract class LapisDbContext(DbContextOptions options) : DbContext(options)
 {
@@ -23,6 +23,10 @@ public abstract class LapisDbContext(DbContextOptions options) : DbContext(optio
     public DbSet<UserAchievementProgress> UserAchievementProgress => Set<UserAchievementProgress>();
     public DbSet<BridgeProfile> BridgeProfiles => Set<BridgeProfile>();
     public DbSet<LapisSetting> Settings => Set<LapisSetting>();
+    public DbSet<ClientDevice> ClientDevices => Set<ClientDevice>();
+    public DbSet<SaveMetadata> SaveMetadata => Set<SaveMetadata>();
+    public DbSet<PlaySessionDevice> PlaySessionDevices => Set<PlaySessionDevice>();
+    public DbSet<GameConfigPath> GameConfigPaths => Set<GameConfigPath>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -43,6 +47,18 @@ public abstract class LapisDbContext(DbContextOptions options) : DbContext(optio
         {
             e.ToTable("Users", t => t.ExcludeFromMigrations());
             e.HasKey(u => u.Id);
+        });
+
+        builder.Entity<UpstreamGameSave>(e =>
+        {
+            e.ToTable("GameSaves", t => t.ExcludeFromMigrations());
+            e.HasKey(s => s.Id);
+        });
+
+        builder.Entity<UpstreamPlaySession>(e =>
+        {
+            e.ToTable("PlaySessions", t => t.ExcludeFromMigrations());
+            e.HasKey(s => s.Id);
         });
 
         builder.Entity<GameAchievement>(e =>
@@ -97,6 +113,50 @@ public abstract class LapisDbContext(DbContextOptions options) : DbContext(optio
             e.HasKey(s => s.Key);
             e.Property(s => s.Key).HasMaxLength(128);
         });
+
+        builder.Entity<ClientDevice>(e =>
+        {
+            e.ToTable(TablePrefix + "ClientDevices");
+            e.HasKey(d => d.Id);
+            e.Property(d => d.Name).HasMaxLength(128).IsRequired();
+            e.Property(d => d.Os).HasMaxLength(128);
+            e.Property(d => d.LauncherVersion).HasMaxLength(64);
+            e.HasIndex(d => new { d.UserId, d.DeviceId }).IsUnique();
+            e.HasOne<UpstreamUser>().WithMany().HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SaveMetadata>(e =>
+        {
+            e.ToTable(TablePrefix + "SaveMetadata");
+            e.HasKey(m => m.GameSaveId);
+            e.Property(m => m.GameSaveId).ValueGeneratedNever();
+            e.HasIndex(m => m.ParentSaveId);
+            e.HasOne<UpstreamGameSave>().WithOne().HasForeignKey<SaveMetadata>(m => m.GameSaveId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<UpstreamGameSave>().WithMany().HasForeignKey(m => m.ParentSaveId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(m => m.ClientDevice).WithMany().HasForeignKey(m => m.ClientDeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<PlaySessionDevice>(e =>
+        {
+            e.ToTable(TablePrefix + "PlaySessionDevices");
+            e.HasKey(p => p.PlaySessionId);
+            e.Property(p => p.PlaySessionId).ValueGeneratedNever();
+            e.HasOne<UpstreamPlaySession>().WithOne().HasForeignKey<PlaySessionDevice>(p => p.PlaySessionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.ClientDevice).WithMany().HasForeignKey(p => p.ClientDeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<GameConfigPath>(e =>
+        {
+            e.ToTable(TablePrefix + "GameConfigPaths");
+            e.HasKey(p => p.Id);
+            e.Property(p => p.Type).HasConversion<string>().HasMaxLength(16);
+            e.Property(p => p.Path).HasMaxLength(1024).IsRequired();
+            e.Property(p => p.WorkingDirectory).HasMaxLength(1024);
+            e.Property(p => p.Description).HasMaxLength(512);
+            e.Property(p => p.Source).HasMaxLength(64).IsRequired();
+            e.HasIndex(p => p.GameId);
+            e.HasOne<UpstreamGame>().WithMany().HasForeignKey(p => p.GameId).OnDelete(DeleteBehavior.Cascade);
+        });
     }
 
     /// <summary>Stand-in for upstream's <c>Games</c> table, for foreign keys only.</summary>
@@ -107,6 +167,18 @@ public abstract class LapisDbContext(DbContextOptions options) : DbContext(optio
 
     /// <summary>Stand-in for upstream's <c>Users</c> table, for foreign keys only.</summary>
     internal sealed class UpstreamUser
+    {
+        public Guid Id { get; set; }
+    }
+
+    /// <summary>Stand-in for upstream's <c>GameSaves</c> table, for foreign keys only.</summary>
+    internal sealed class UpstreamGameSave
+    {
+        public Guid Id { get; set; }
+    }
+
+    /// <summary>Stand-in for upstream's <c>PlaySessions</c> table, for foreign keys only.</summary>
+    internal sealed class UpstreamPlaySession
     {
         public Guid Id { get; set; }
     }

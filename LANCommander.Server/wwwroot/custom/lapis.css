@@ -9,3 +9,116 @@
 .first-time-setup-logo img {
     max-height: 96px;
 }
+
+/* Dashboard: "Share of playtime" with game icons in its legend (Custom/UI/Dashboard/LapisPlaytimeShare.razor) */
+.lapis-share {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.lapis-share-chart {
+    flex: 1 1 220px;
+    min-width: 200px;
+}
+
+.lapis-share-legend {
+    flex: 1 1 220px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.lapis-share-legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.lapis-share-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex: none;
+}
+
+.lapis-share-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    object-fit: cover;
+    flex: none;
+}
+
+.lapis-share-icon-empty,
+.lapis-timeline-icon-empty {
+    background: var(--lc-fill-secondary, rgba(127, 127, 127, 0.2));
+}
+
+.lapis-share-title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lapis-share-time,
+.lapis-timeline-time {
+    font-family: var(--lc-font-mono, monospace);
+    font-size: 0.85em;
+    opacity: 0.7;
+    white-space: nowrap;
+}
+
+/* Dashboard: device beside an active session's game */
+.lapis-session-device {
+    opacity: 0.75;
+}
+
+/* Dashboard: recent achievements (Custom/UI/Dashboard/LapisRecentAchievements.razor) */
+.lapis-timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 8px 24px;
+}
+
+.lapis-timeline-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.lapis-timeline-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    object-fit: cover;
+    flex: none;
+}
+
+.lapis-timeline-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.lapis-timeline-title,
+.lapis-timeline-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lapis-timeline-meta {
+    opacity: 0.7;
+    font-size: 0.9em;
+}

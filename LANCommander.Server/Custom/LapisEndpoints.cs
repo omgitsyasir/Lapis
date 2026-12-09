@@ -18,7 +18,7 @@ namespace LANCommander.Server.Custom;
 /// carries <see cref="LapisApi.VersionHeader"/>; launchers feature-detect through
 /// <see cref="LapisApi.Routes.Capabilities"/>.
 /// </summary>
-public static class LapisEndpoints
+public static partial class LapisEndpoints
 {
     public static IEndpointRouteBuilder MapLapisEndpoints(this IEndpointRouteBuilder routes)
     {
@@ -43,6 +43,8 @@ public static class LapisEndpoints
         group.MapGet("/Achievements/{id:guid}/Icon", GetAchievementIconAsync);
         group.MapGet("/Games/{id:guid}/Achievements/SteamSettings.zip", GetSteamSettingsAsync).RequireAuthorization(RoleService.AdministratorRoleName);
         group.MapPost("/Games/{id:guid}/Achievements/ImportFromArchive", ImportAchievementsFromArchiveAsync).RequireAuthorization(RoleService.AdministratorRoleName);
+
+        MapDeviceAndSaveEndpoints(group);
 
         // Called by the server itself when the media search downloads a Steam trailer; signed, loopback only
         group.MapGet(SteamTrailerRemuxer.RemuxRoute, RemuxSteamTrailerAsync).AllowAnonymous().ExcludeFromDescription();
@@ -81,7 +83,7 @@ public static class LapisEndpoints
     internal static IResult GetCapabilities() => TypedResults.Ok(new LapisCapabilities
     {
         Features = [LapisApi.Features.BridgeProfiles, LapisApi.Features.Achievements, LapisApi.Features.AchievementArchiveImport,
-            LapisApi.Features.AchievementProgress],
+            LapisApi.Features.AchievementProgress, LapisApi.Features.Devices, LapisApi.Features.SaveBranches, LapisApi.Features.ConfigPaths],
     });
 
     internal static async Task<IResult> GetBridgeProfileAsync(
@@ -270,7 +272,7 @@ public static class LapisEndpoints
             : TypedResults.NotFound();
     }
 
-    static async Task<bool> GameExistsAsync(Guid gameId, IDbContextFactory<DatabaseContext> databaseContextFactory, CancellationToken cancellationToken)
+    internal static async Task<bool> GameExistsAsync(Guid gameId, IDbContextFactory<DatabaseContext> databaseContextFactory, CancellationToken cancellationToken)
     {
         await using var context = await databaseContextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -278,7 +280,7 @@ public static class LapisEndpoints
     }
 
     /// <summary>The game exists and, for anyone but an administrator, is published.</summary>
-    static async Task<bool> CanSeeGameAsync(
+    internal static async Task<bool> CanSeeGameAsync(
         Guid gameId,
         ClaimsPrincipal principal,
         GameService games,

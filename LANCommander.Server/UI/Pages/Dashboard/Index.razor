@@ -80,7 +80,7 @@
                                     <Avatar Name="@session.DisplayName" ColorKey="@session.UserId.ToString()" Small />
                                     <div class="dashboard-session-text">
                                         <div class="dashboard-session-name">@session.DisplayName</div>
-                                        <div class="dashboard-session-game">@(session.GameTitle ?? "Unknown game")</div>
+                                        <div class="dashboard-session-game">@(session.GameTitle ?? "Unknown game")<LANCommander.Server.Custom.UI.Dashboard.LapisSessionDevice SessionId="session.SessionId" /></div> @* CUSTOM: Lapis device *@
                                     </div>
                                     <span class="dashboard-session-duration">@DashboardFormat.Duration(session.Duration)</span>
                                 </li>
@@ -100,7 +100,7 @@
 
             <Card Title="Share of playtime" Subtitle="all time · top 10 titles">
                 <ErrorHandler Inline>
-                    <TopGamesPlaytime />
+                    <LANCommander.Server.Custom.UI.Dashboard.LapisPlaytimeShare /> @* CUSTOM: upstream's <TopGamesPlaytime /> with game icons in the legend *@
                 </ErrorHandler>
             </Card>
 
@@ -109,6 +109,8 @@
                     <TopGamesAverageSessionPlaytime />
                 </ErrorHandler>
             </Card>
+
+            <LANCommander.Server.Custom.UI.Dashboard.LapisRecentAchievements /> @* CUSTOM: Lapis recent achievements *@
         </div>
     </div>
 </PageContent>
