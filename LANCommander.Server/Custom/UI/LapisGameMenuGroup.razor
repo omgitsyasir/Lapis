@@ -1,0 +1,11 @@
+@* The LAPIS group of a game's section menu (GameEditView): the game's Lapis-only pages, kept apart from upstream's GAME, CONTENT and BEHAVIOUR groups *@
+<MenuGroup Title="Lapis">
+    <MenuItem Href="@SectionHref("Achievements")">Achievements</MenuItem>
+    <MenuItem Href="@SectionHref("Lapis")">Lapis Bridge</MenuItem>
+</MenuGroup>
+
+@code {
+    [Parameter] public Guid GameId { get; set; }
+
+    string SectionHref(string section) => $"/Games/{GameId}/{section}";
+}

@@ -13,14 +13,39 @@
 <GameEditView Id="Id" Title="Achievements" Context="game">
     <TitleExtraTemplate>
         <Button Primary Icon="IconType.SteamLogo" Loading="_importing == SteamAchievementImporter.Source" Disabled="_importing != null" OnClick="ImportFromSteamAsync">Import Achievements</Button>
-        <Button Icon="IconType.Archive" Loading="_importing == ArchiveImport" Disabled="_importing != null" OnClick="ImportFromArchiveAsync" title="Read steam_settings/achievements.json from the game's latest archive">From archive</Button>
-        <Button Icon="IconType.DownloadSimple" Href="@($"/api/Custom/Games/{Id}/Achievements/SteamSettings.zip")" Disabled="_steamAppId == null || _rows.Count == 0" download="steam_settings.zip" title="A Goldberg steam_settings folder: steam_appid.txt, achievements.json, achievement_images and configs.user.ini">Download steam_settings.zip</Button>
-        @* A label styled as a button opens the hidden file picker, as upstream's avatar uploader does *@
+        @* The file inputs stay outside the dropdown: its popup is unmounted when it closes, which would drop their OnChange.
+           The menu's upload items are labels for them, so the browser opens the picker on the click itself. *@
         <InputFile id="lapis-achievements-upload" OnChange="ImportUploadAsync" accept=".json,.zip" hidden disabled="@(_importing != null)" />
-        <label for="lapis-achievements-upload" class="rz-button rz-button-md rz-variant-outlined rz-base rz-shade-default lc-button" title="Upload a Goldberg achievements.json, or a zip of it with its images" aria-disabled="@(_importing != null ? "true" : null)">
-            <span class="rz-button-box">@(_importing == UploadImport ? "Uploading…" : "Upload achievements.json")</span>
-        </label>
-        <Button Icon="IconType.Image" Disabled="_importing != null || _rows.Count == 0" OnClick="() => _iconModalOpen = !_iconModalOpen" title="Add icon images to the achievements already listed">Upload Icon Assets</Button>
+        <InputFile id="lapis-achievement-icons-upload" OnChange="UploadIconsAsync" accept=".zip,.png,.jpg,.jpeg,.gif,.webp" multiple hidden disabled="@(_importing != null || _rows.Count == 0)" />
+        <Dropdown @ref="_archiveMenu" Disabled="_importing != null">
+            <Overlay>
+                <Menu>
+                    <MenuItem Icon="IconType.Archive" OnClick="ImportFromArchiveAsync" title="Read steam_settings/achievements.json from the game's latest archive">Import from game archive</MenuItem>
+                    <li class="@MenuItemClass(_steamAppId == null || _rows.Count == 0)">
+                        @if (_steamAppId == null || _rows.Count == 0)
+                        {
+                            <span class="lc-menu-item-content" title="Needs a Steam id and at least one achievement"><Icon Type="IconType.DownloadSimple" Class="lc-menu-item-icon" /><span class="lc-menu-item-text">Download steam_settings.zip</span></span>
+                        }
+                        else
+                        {
+                            <a class="lc-menu-item-content" href="@($"/api/Custom/Games/{Id}/Achievements/SteamSettings.zip")" download="steam_settings.zip" target="_top" @onclick="CloseArchiveMenuAsync"
+                               title="A Goldberg steam_settings folder: steam_appid.txt, achievements.json, achievement_images and configs.user.ini"><Icon Type="IconType.DownloadSimple" Class="lc-menu-item-icon" /><span class="lc-menu-item-text">Download steam_settings.zip</span></a>
+                        }
+                    </li>
+                    <li class="@MenuItemClass(false)">
+                        <label for="lapis-achievements-upload" class="lc-menu-item-content" @onclick="CloseArchiveMenuAsync" title="Upload a Goldberg achievements.json, or a zip of it with its images"><Icon Type="IconType.UploadSimple" Class="lc-menu-item-icon" /><span class="lc-menu-item-text">Upload achievements.json</span></label>
+                    </li>
+                    <li class="@MenuItemClass(_rows.Count == 0)">
+                        <span class="lc-menu-item-content" role="button" @onclick="OpenIconUploadAsync" title="Add icon images to the achievements already listed"><Icon Type="IconType.Image" Class="lc-menu-item-icon" /><span class="lc-menu-item-text">Upload Icon Assets</span></span>
+                    </li>
+                </Menu>
+            </Overlay>
+            <ChildContent>
+                <Button Loading="_importing is ArchiveImport or UploadImport or IconUpload" Disabled="_importing != null" title="Import from the game's archive, or move achievements in and out as files">
+                    @(_importing switch { ArchiveImport => "Importing…", UploadImport => "Uploading…", IconUpload => "Uploading…", _ => "From archive" }) <Icon Type="IconType.CaretDown" />
+                </Button>
+            </ChildContent>
+        </Dropdown>
     </TitleExtraTemplate>
     <ChildContent>
         @if (_lastImport != null)
@@ -55,7 +80,6 @@
             </ul>
             <Typography Secondary>Matching icons replace the stored ones. Images that match nothing are listed afterwards. Up to 2 MB per image.</Typography>
             <div style="margin-top: 16px">
-                <InputFile id="lapis-achievement-icons-upload" OnChange="UploadIconsAsync" accept=".zip,.png,.jpg,.jpeg,.gif,.webp" multiple hidden disabled="@(_importing != null)" />
                 <label for="lapis-achievement-icons-upload" class="rz-button rz-button-md rz-variant-filled rz-primary rz-shade-default lc-button" aria-disabled="@(_importing != null ? "true" : null)">
                     <span class="rz-button-box">@(_importing == IconUpload ? "Uploading…" : "Choose files…")</span>
                 </label>
@@ -126,7 +150,26 @@
     AchievementImportResult? _lastImport;
     bool _iconModalOpen;
 
+    Dropdown? _archiveMenu;
+
     sealed record AchievementRow(GameAchievement Achievement, int Unlocks);
+
+    static string MenuItemClass(bool disabled) => disabled ? "lc-menu-item lc-menu-item-disabled" : "lc-menu-item";
+
+    async Task CloseArchiveMenuAsync()
+    {
+        if (_archiveMenu != null)
+            await _archiveMenu.CloseAsync();
+    }
+
+    async Task OpenIconUploadAsync()
+    {
+        if (_rows.Count == 0)
+            return;
+
+        _iconModalOpen = true;
+        await CloseArchiveMenuAsync();
+    }
 
     protected override async Task OnParametersSetAsync() => await LoadAsync();
 

@@ -1,60 +1,14 @@
 @page "/Games/{id:guid}/Lapis"
-@using LANCommander.Server.Custom.Steam
 @attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
-@inject SteamStoreImporter StoreImporter
-@inject SteamAchievementImporter SteamIds
 @inject BridgeProfileService BridgeProfiles
 @inject AlertService Alerts
 @inject NotificationService Notifications
 @inject ILogger<GameLapis> Logger
 
-@* Lapis: per-game Steam store import and bridge profile override *@
-<GameEditView Id="Id" Title="Lapis" Context="game" OnLoaded="_ => LoadAsync()">
+@* Lapis Bridge: the game's bridge profile override. Steam store artwork and metadata come from the
+   General page's Steam lookup (Custom/UI/SteamLookupMedia.razor) and the Media page's Steam search. *@
+<GameEditView Id="Id" Title="Lapis Bridge" Context="game" OnLoaded="_ => LoadAsync()">
     <ChildContent>
-        <Card Title="Steam store" Subtitle="@(_steamAppId != null ? $"App {_steamAppId}" : "No Steam id")">
-            <Extra>
-                <Button Primary Icon="IconType.SteamLogo" Loading="_fetching" Disabled="_steamAppId == null" OnClick="FetchAsync">Fetch Steam Artwork &amp; Metadata</Button>
-            </Extra>
-            <ChildContent>
-                <Typography Secondary>
-                    Downloads the official Steam CDN artwork into the game's media: the cover (library_600x900_2x, else library_600x900),
-                    the hero as background, the logo, the header as grid, and store screenshots. A cover, background, logo or grid already present is replaced.
-                    Trailers can be linked (streamed from Steam by the web UI and the launcher, nothing stored) or downloaded.
-                </Typography>
-
-                @if (_steamAppId == null)
-                {
-                    <Alert Info Title="No Steam id">Add the game's Steam app id as an external id on the General page.</Alert>
-                }
-
-                <div>
-                    <Checkbox @bind-Value="_storeOptions.Artwork">Cover, hero and logo</Checkbox>
-                    <Checkbox @bind-Value="_storeOptions.Grid">Grid (header)</Checkbox>
-                    <Checkbox @bind-Value="_storeOptions.Screenshots">Screenshots</Checkbox>
-                    <Checkbox @bind-Value="_storeOptions.FillEmptyMetadata">Fill empty description, release date, developers, publishers and genres</Checkbox>
-                </div>
-                <div style="margin-top: 8px; display: flex; gap: 8px; align-items: center">
-                    <span>Trailers</span>
-                    <EnumSelect TEnum="SteamTrailerMode" @bind-Value="_storeOptions.Trailers" Style="min-width: 160px" />
-                </div>
-
-                @if (_storeResult != null)
-                {
-                    <Alert Success="_storeResult.Warnings.Count == 0" Warning="_storeResult.Warnings.Count > 0" Title="@_storeResult.Summary" Closable OnClose="() => _storeResult = null">
-                        @if (_storeResult.Warnings.Count > 0)
-                        {
-                            <ul>
-                                @foreach (var warning in _storeResult.Warnings)
-                                {
-                                    <li>@warning</li>
-                                }
-                            </ul>
-                        }
-                    </Alert>
-                }
-            </ChildContent>
-        </Card>
-
         <Card Title="Bridge override" Subtitle="@(_hasOverride ? "This game has its own profile" : "Using the server default")">
             <Extra>
                 @if (_hasOverride)
@@ -128,11 +82,6 @@
 @code {
     [Parameter] public Guid Id { get; set; }
 
-    string? _steamAppId;
-    bool _fetching;
-    SteamStoreImportOptions _storeOptions = new();
-    SteamStoreImportResult? _storeResult;
-
     BridgeOverrideModel? _bridge;
     BridgeProfileDocument? _default;
     bool _hasOverride;
@@ -143,15 +92,6 @@
 
     async Task LoadAsync()
     {
-        try
-        {
-            _steamAppId = await SteamIds.GetAppIdAsync(Id);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Could not read the Steam id of game {GameId}", Id);
-        }
-
         await LoadBridgeAsync();
         StateHasChanged();
     }
@@ -180,30 +120,6 @@
         {
             Logger.LogError(ex, "Could not load the bridge profile of game {GameId}", Id);
             _bridgeError = ex.Message;
-        }
-    }
-
-    async Task FetchAsync()
-    {
-        _fetching = true;
-
-        try
-        {
-            _storeResult = await StoreImporter.ImportAsync(Id, _storeOptions);
-            Notifications.Success("Steam store import finished", _storeResult.Summary);
-        }
-        catch (AchievementImportException ex)
-        {
-            Notifications.Warning(ex.Message);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Steam store import failed for game {GameId}", Id);
-            Notifications.Error(ex, "Could not fetch from the Steam store");
-        }
-        finally
-        {
-            _fetching = false;
         }
     }
 
