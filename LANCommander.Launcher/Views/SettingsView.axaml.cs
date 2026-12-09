@@ -48,23 +48,24 @@ public partial class SettingsView : UserControl
             {
                 Text = extension.Title,
                 FontWeight = FontWeight.SemiBold,
-                FontSize = 16,
             };
+
+            if (this.TryFindResource("FontSizeSection", out var size) && size is double fontSize)
+                header.FontSize = fontSize;
 
             var stack = new StackPanel { Spacing = 12 };
             stack.Children.Add(header);
             stack.Children.Add(content);
 
+            // The same Card style as the built-in sections
             var card = new Border
             {
                 Padding = new Avalonia.Thickness(16),
-                CornerRadius = new Avalonia.CornerRadius(8),
                 Child = stack,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
             };
 
-            if (this.TryFindResource("SurfaceRaisedBrush", out var brush) && brush is IBrush background)
-                card.Background = background;
+            card.Classes.Add("Card");
 
             SectionsPanel.Children.Add(card);
         }
