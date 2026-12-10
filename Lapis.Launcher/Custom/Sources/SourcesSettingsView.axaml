@@ -1,0 +1,76 @@
+<!-- Settings → Sources: external tools Discover can run for a game (an installer, a script). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sources="using:Lapis.Launcher.Custom.Sources"
+             xmlns:components="using:Lapis.Launcher.Views.Components"
+             x:Class="Lapis.Launcher.Custom.Sources.SourcesSettingsView"
+             x:DataType="sources:SourcesSettingsViewModel">
+
+    <StackPanel Spacing="16">
+        <TextBlock Text="External tools are programs or scripts you choose, run from a game's page on Discover. Lapis passes them the game's Steam AppID, title and install folder, shows their output in Downloads, and looks for the game in the install folder when they finish."
+                   Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+
+        <TextBlock Text="No external tools yet." Opacity="0.6" IsVisible="{Binding !HasTools}" />
+
+        <ItemsControl ItemsSource="{Binding Tools}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="sources:ExternalToolRowViewModel">
+                    <Border Padding="12" BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="1">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="2">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                    <TextBlock Text="OFF" Opacity="0.6" FontSize="{DynamicResource FontSizeCaption}" VerticalAlignment="Center" IsVisible="{Binding !Enabled}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Details}" Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Problem}" Foreground="IndianRed" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                                           IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Classes="Secondary" Content="Edit" Padding="12,6" Command="{Binding EditCommand}" />
+                                <Button Classes="Secondary" Content="{Binding RemoveLabel}" Padding="12,6" Command="{Binding RemoveCommand}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Button Classes="Secondary" Content="+ Add External Tool" Padding="12,6" HorizontalAlignment="Left"
+                Command="{Binding AddCommand}" IsVisible="{Binding !IsEditing}" />
+
+        <Border Padding="16" BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="1" IsVisible="{Binding IsEditing}">
+            <StackPanel Spacing="12">
+                <TextBlock Text="{Binding EditorTitle}" FontWeight="SemiBold" />
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Name (the button's label)" Opacity="0.7" />
+                    <TextBox Text="{Binding EditName}" Watermark="My installer" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Program or script" Opacity="0.7" />
+                    <components:PathPicker Mode="File" Text="{Binding EditCommand}" DialogTitle="Program or script to run" Watermark="C:\Tools\installer.exe" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Arguments" Opacity="0.7" />
+                    <TextBox Text="{Binding EditArguments}" Watermark="--app {appId} --dir &quot;{installDir}&quot;" />
+                    <TextBlock Text="{Binding PlaceholderHelp}" Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Working folder (optional)" Opacity="0.7" />
+                    <TextBox Text="{Binding EditWorkingDirectory}" Watermark="The game's install folder" />
+                </StackPanel>
+                <ToggleSwitch IsChecked="{Binding EditEnabled}" OnContent="Show on Discover" OffContent="Show on Discover" />
+
+                <TextBlock Text="{Binding EditError}" Foreground="IndianRed" TextWrapping="Wrap" IsVisible="{Binding EditError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="Primary" Content="Save" Padding="12,6" Command="{Binding SaveCommand}" />
+                    <Button Classes="Secondary" Content="Cancel" Padding="12,6" Command="{Binding CancelCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

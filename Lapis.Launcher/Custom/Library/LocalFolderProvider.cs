@@ -59,7 +59,7 @@ public sealed class LocalFolderProvider(
     /// <summary>Raised after a sync changes <see cref="Candidates"/>.</summary>
     public event System.Action? CandidatesChanged;
 
-    /// <summary>The folders whose sub-folders are scanned: the install directories, then the extra library folders.</summary>
+    /// <summary>The folders whose sub-folders are scanned: the install directories, the extra library folders, then the default install folder.</summary>
     public IReadOnlyList<string> Roots()
     {
         var roots = new List<string>();
@@ -73,7 +73,11 @@ public sealed class LocalFolderProvider(
             // No settings: just the extra folders
         }
 
-        roots.AddRange(librarySettings.Current.ExtraRoots);
+        var state = librarySettings.Current;
+        roots.AddRange(state.ExtraRoots);
+
+        if (state.DefaultInstallDirectory is { Length: > 0 } installs)
+            roots.Add(installs);
 
         var distinct = new List<string>();
 

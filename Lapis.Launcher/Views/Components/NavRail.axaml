@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lapisDiscover="using:Lapis.Launcher.Custom.Discover"
              xmlns:vm="using:Lapis.Launcher.ViewModels"
              xmlns:views="using:Lapis.Launcher.Views"
              x:Class="Lapis.Launcher.Views.Components.NavRail"
@@ -28,6 +29,8 @@
                         <TextBlock Text="Depot" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
+                <!-- CUSTOM: Lapis Discover (Steam store) -->
+                <lapisDiscover:DiscoverNav />
                 <Button Classes="RailNav"
                         Command="{Binding $parent[views:ShellView].((vm:ShellViewModel)DataContext).ShowDownloadQueueCommand}">
                     <DockPanel>

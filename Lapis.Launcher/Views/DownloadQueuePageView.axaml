@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lapisSources="using:Lapis.Launcher.Custom.Sources"
              xmlns:vm="using:Lapis.Launcher.ViewModels"
              xmlns:components="using:Lapis.Launcher.Views.Components"
              xmlns:controls="using:Lapis.Launcher.Controls"
@@ -33,7 +34,8 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*">
+    <!-- CUSTOM: row 1 holds Lapis's external tool runs -->
+    <Grid RowDefinitions="Auto,Auto,*">
 
         <!-- Header -->
         <DockPanel Grid.Row="0" Margin="32,56,32,18">
@@ -83,7 +85,10 @@
         </DockPanel>
 
         <!-- Content -->
-        <Panel Grid.Row="1">
+        <!-- CUSTOM: Lapis's external tool runs (Custom/Sources/ExternalToolRunsView.axaml); hidden with none -->
+        <lapisSources:ExternalToolRunsView Grid.Row="1" />
+
+        <Panel Grid.Row="2"> <!-- CUSTOM: was row 1 -->
 
             <!-- Empty state -->
             <StackPanel Spacing="8"

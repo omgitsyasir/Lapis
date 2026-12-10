@@ -14,6 +14,7 @@ public partial class SettingsView : UserControl
         InitializeComponent();
 
         AppendPluginSections();
+        Custom.Settings.SettingsSidebar.Apply(this, SectionsPanel); // CUSTOM: Lapis settings sidebar
     }
 
     /// <summary>
@@ -66,6 +67,7 @@ public partial class SettingsView : UserControl
             };
 
             card.Classes.Add("Card");
+            Custom.Settings.SettingsSidebar.Mark(card, extension); // CUSTOM: which sidebar section
 
             SectionsPanel.Children.Add(card);
         }

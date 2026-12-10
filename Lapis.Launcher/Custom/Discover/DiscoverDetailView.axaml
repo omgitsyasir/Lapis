@@ -1,0 +1,94 @@
+<!-- A game's store page on Discover: Steam's details, Install with Steam, and the player's external tools. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:discover="using:Lapis.Launcher.Custom.Discover"
+             x:Class="Lapis.Launcher.Custom.Discover.DiscoverDetailView"
+             x:DataType="discover:DiscoverDetailViewModel">
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <!-- Hero -->
+            <Panel Height="300" ClipToBounds="True">
+                <discover:SteamImage Url="{Binding HeroUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="1280" Stretch="UniformToFill" Opacity="0.55" />
+                <Border>
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                            <GradientStop Offset="0.4" Color="#00000000" />
+                            <GradientStop Offset="1" Color="{DynamicResource BackgroundBase}" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+                <Button Classes="Glass" Content="← Back" Padding="12,8" Margin="24,56,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                        Command="{Binding BackCommand}" />
+            </Panel>
+
+            <Grid ColumnDefinitions="Auto,*" Margin="24,-140,24,24">
+                <Border Width="200" Height="300" VerticalAlignment="Top" ClipToBounds="True" Background="{DynamicResource SurfaceRaisedBrush}">
+                    <discover:SteamImage Url="{Binding CoverUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="200" Stretch="UniformToFill" />
+                </Border>
+
+                <StackPanel Grid.Column="1" Margin="24,0,0,0" Spacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold" TextWrapping="Wrap" />
+                        <Border Classes="CountPill" VerticalAlignment="Center" IsVisible="{Binding InLibrary}">
+                            <TextBlock Text="IN MY LIBRARY" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Price}" Opacity="0.7" IsVisible="{Binding Price, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                    <WrapPanel>
+                        <Button Classes="Primary" Content="Install with Steam" Padding="16,8" Margin="0,0,8,8" Command="{Binding InstallWithSteamCommand}" />
+                        <ItemsControl ItemsSource="{Binding Tools}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="discover:DiscoverToolViewModel">
+                                    <Button Classes="Secondary" Content="{Binding Label}" Padding="16,8" Margin="0,0,8,8"
+                                            Command="{Binding RunCommand}" CommandParameter="{Binding Tool}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Classes="Secondary" Content="View on Steam" Padding="16,8" Margin="0,0,8,8" Command="{Binding OpenStorePageCommand}" />
+                    </WrapPanel>
+
+                    <TextBlock Text="{Binding StatusMessage}" Opacity="0.7" TextWrapping="Wrap"
+                               IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <ProgressBar IsIndeterminate="True" Width="120" Height="3" HorizontalAlignment="Left" IsVisible="{Binding IsLoading}" />
+
+                    <TextBlock Text="{Binding ShortDescription}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeBody}" />
+
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Screenshots}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Border Width="320" Height="180" ClipToBounds="True" Background="{DynamicResource SurfaceRaisedBrush}">
+                                        <discover:SteamImage Url="{Binding}" DecodeWidth="320" Stretch="UniformToFill" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <TextBlock Text="{Binding Facts}" Opacity="0.7" TextWrapping="Wrap" IsVisible="{Binding Facts, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                    <StackPanel Spacing="6" IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="About" FontSize="{DynamicResource FontSizeSection}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Opacity="0.85" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6" IsVisible="{Binding HasRequirements}">
+                        <TextBlock Text="System Requirements" FontSize="{DynamicResource FontSizeSection}" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="*,24,*">
+                            <TextBlock Text="{Binding MinimumRequirements}" TextWrapping="Wrap" Opacity="0.85" />
+                            <TextBlock Grid.Column="2" Text="{Binding RecommendedRequirements}" TextWrapping="Wrap" Opacity="0.85" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

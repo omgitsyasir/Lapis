@@ -18,6 +18,7 @@ using Lapis.Launcher.Custom.Overlay.Input;
 using Lapis.Launcher.Custom.Saves;
 using Lapis.Launcher.Custom.Saves.Sync;
 using Lapis.Launcher.Custom.Servers;
+using Lapis.Launcher.Plugins;
 using Lapis.Launcher.Plugins.Extensions;
 using Lapis.Launcher.Records;
 using Lapis.Launcher.Services.Custom.TreeHash;
@@ -103,6 +104,16 @@ public static class CustomServices
         services.AddSingleton<SaveSyncCoordinator>();
         services.AddSingleton<ISettingsPageExtension, SaveBackupSettingsExtension>();
         services.AddSingleton<ISettingsPageExtension, Servers.ServerSettingsExtension>();
+        services.AddSingleton<ISettingsPageExtension, Settings.StorageSettingsExtension>();
+
+        // Discover (Steam's store, artwork streamed from Valve's CDN) and the player's external tools
+        // (Settings → Sources), run from a Discover game's page with their output in Downloads
+        services.AddSingleton<Discover.SteamStore>();
+        services.AddSingleton<Discover.DiscoverLibrary>();
+        services.AddSingleton<Discover.DiscoverViewModel>();
+        services.AddSingleton<Sources.ExternalToolStore>();
+        services.AddSingleton<Sources.ExternalToolRunner>();
+        services.AddSingleton<ISettingsPageExtension, Sources.SourcesSettingsExtension>();
         services.AddSingleton<IGameManageSectionExtension, GameSaveBackupManageSection>();
 
         // Devices: this computer's id and name, sent to the server in X-Lapis-Device-* headers and edited
@@ -179,6 +190,13 @@ public static class CustomServices
     /// <summary>Starts what has to run from launch on. Called once the service provider is built.</summary>
     public static void StartCustomClient(IServiceProvider services)
     {
+        // Discover's pages, for the shell's content host
+        if (services.GetService<IViewRegistry>() is { } views)
+        {
+            views.Register<Discover.DiscoverViewModel>(() => new Discover.DiscoverView());
+            views.Register<Discover.DiscoverDetailViewModel>(() => new Discover.DiscoverDetailView());
+        }
+
         // First: the rest ask it which server is active
         try
         {

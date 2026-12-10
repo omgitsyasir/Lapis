@@ -111,7 +111,7 @@ public static class LocalFolderScanner
             if (kind == LocalFolderKind.Plain && executables == 0)
                 return null;
 
-            var title = FirstNonBlank(manifest?.Title, launcherManifest?.Title, name) ?? "Game";
+            var title = FirstNonBlank(manifest?.Title, launcherManifest?.Title, LocalFolderTitle.For(folder, name)) ?? "Game";
             GameIdentity? identity = manifest?.AppId is { } appId and > 0 ? GameIdentity.ForSteam(appId.ToString()) : null;
 
             var saves = new List<GameSavePath>();

@@ -1,0 +1,11 @@
+<!-- The Discover entry in the shell's nav rail (hooked in NavRail.axaml). Hidden without Lapis. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Lapis.Launcher.Custom.Discover.DiscoverNav">
+    <Button x:Name="Entry" Classes="RailNav" HorizontalAlignment="Stretch" Click="OnClick">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+            <Icon Type="Regular" Value="Compass" Width="16" Height="16" VerticalAlignment="Center" />
+            <TextBlock Text="Discover" VerticalAlignment="Center" />
+        </StackPanel>
+    </Button>
+</UserControl>

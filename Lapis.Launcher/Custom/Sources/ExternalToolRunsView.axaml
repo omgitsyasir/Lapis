@@ -1,0 +1,53 @@
+<!-- Downloads → External tools: the runs started from Discover this session (hooked in DownloadQueuePageView). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sources="using:Lapis.Launcher.Custom.Sources"
+             x:Class="Lapis.Launcher.Custom.Sources.ExternalToolRunsView"
+             x:DataType="sources:ExternalToolRunsViewModel"
+             IsVisible="{Binding HasRuns}">
+
+    <StackPanel Margin="32,0,32,18" Spacing="10">
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="Text" Content="Clear Finished" Padding="8,4" Command="{Binding ClearFinishedCommand}" />
+            <TextBlock Text="EXTERNAL TOOLS" Classes="Kicker" VerticalAlignment="Center" />
+        </DockPanel>
+
+        <ItemsControl ItemsSource="{Binding Runs}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="sources:ExternalToolRun">
+                    <Border Classes="Card" Padding="14,10">
+                        <StackPanel Spacing="6">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Classes="Secondary" Content="Stop" Padding="10,4" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}" />
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding StatusText}" Classes="Kicker" />
+                                </StackPanel>
+                            </DockPanel>
+                            <ProgressBar Height="3" Minimum="0" Maximum="100" Value="{Binding Progress}" IsVisible="{Binding IsRunning}">
+                                <ProgressBar.IsIndeterminate>
+                                    <Binding Path="!HasProgress" />
+                                </ProgressBar.IsIndeterminate>
+                            </ProgressBar>
+                            <TextBlock Text="{Binding LastLine}" Classes="Mono" Opacity="0.7" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource FontSizeCaption}" />
+                            <Expander Header="Output">
+                                <ScrollViewer MaxHeight="220" HorizontalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding Log}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <SelectableTextBlock Text="{Binding}" Classes="Mono" FontSize="{DynamicResource FontSizeCaption}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Expander>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

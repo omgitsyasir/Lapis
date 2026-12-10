@@ -54,6 +54,22 @@ public sealed class LocalLibrarySettings(LapisStore store, ILogger<LocalLibraryS
 
     public void Unignore(string folder) => Update(s => s with { IgnoredFolders = Without(s.IgnoredFolders, folder) });
 
+    /// <summary>Sets (or, empty, clears) the folder new games are installed into. It's scanned like the others.</summary>
+    public void SetDefaultInstallDirectory(string? folder)
+        => Update(s => s with
+        {
+            DefaultInstallDirectory = string.IsNullOrWhiteSpace(folder) ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder.Trim())),
+        });
+
+    /// <summary>
+    /// Where new games go: the chosen folder, else the first install directory of the settings, else
+    /// <c>Games</c> beside the data folder's drive root. Never null.
+    /// </summary>
+    public string InstallDirectory(IReadOnlyList<string>? installDirectories)
+        => Current.DefaultInstallDirectory is { Length: > 0 } chosen ? chosen
+            : installDirectories?.FirstOrDefault(d => !string.IsNullOrWhiteSpace(d)) is { } first ? first
+            : Path.Combine(Path.GetPathRoot(Lapis.SDK.AppPaths.GetConfigDirectory()) ?? "", "Games");
+
     private void Update(Func<LocalLibraryState, LocalLibraryState> change)
     {
         lock (_gate)
@@ -82,4 +98,7 @@ public sealed record LocalLibraryState
     public IReadOnlyList<string> ExtraRoots { get; init; } = [];
     public IReadOnlyList<string> IncludedFolders { get; init; } = [];
     public IReadOnlyList<string> IgnoredFolders { get; init; } = [];
+
+    /// <summary>The folder new games are installed into (Discover, external tools); null for the default.</summary>
+    public string? DefaultInstallDirectory { get; init; }
 }
