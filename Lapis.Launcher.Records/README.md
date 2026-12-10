@@ -44,8 +44,9 @@ still at the folder the source put there), `ReplaceSource` and `SaveAsync`.
 ## Adoption from `LANCommander.db` (`LegacyGameAdopter`)
 
 The adopter is idempotent and keyed by binding, never by title. It reads `LANCommander.db` and never writes to
-it. The launcher runs it (`Custom/Records/LapisRecordsStartup.cs`) after upstream's startup has migrated
-`LANCommander.db`, and again after installs, uninstalls and sign-ins.
+it. The launcher runs it as the server's library provider (`Custom/Library/LapisServerProvider.cs`, through
+`LibrarySyncCoordinator`) after upstream's startup has migrated `LANCommander.db`, and again after installs,
+uninstalls, sign-ins and a change of active server.
 
 - **Which games:** main games, plus games that install to their own folder and show in the library.
 - **Order:** games are taken in ordinal title order, then id, so `-2`/`-3` suffixes are stable.

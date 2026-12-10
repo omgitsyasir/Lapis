@@ -15,7 +15,6 @@ using Lapis.Launcher.Custom.Integrations;
 using Lapis.Launcher.Custom.Library;
 using Lapis.Launcher.Custom.Overlay;
 using Lapis.Launcher.Custom.Overlay.Input;
-using Lapis.Launcher.Custom.Records;
 using Lapis.Launcher.Custom.Saves;
 using Lapis.Launcher.Custom.Servers;
 using Lapis.Launcher.Plugins.Extensions;
@@ -77,11 +76,18 @@ public static class CustomServices
         services.AddSingleton<LapisUserContext>();
         services.AddSingleton<LapisClientStartup>();
 
-        // Game records (records.db, apart from LANCommander.db), the adoption of LANCommander.db's games into them,
-        // and BLAKE3 tree hashes of install folders
+        // Game records (records.db, apart from LANCommander.db), kept up to date by the library providers in order
+        // (the active server's games adopted from LANCommander.db, then this computer's folders), and BLAKE3 tree
+        // hashes of install folders computed in the background
         services.AddLapisRecords();
-        services.AddSingleton<LapisRecordsStartup>();
         services.AddSingleton<TreeHashService>();
+        services.AddSingleton<LocalLibrarySettings>();
+        services.AddSingleton<LapisServerProvider>();
+        services.AddSingleton<LocalFolderProvider>();
+        services.AddSingleton<ILibraryProvider>(sp => sp.GetRequiredService<LapisServerProvider>());
+        services.AddSingleton<ILibraryProvider>(sp => sp.GetRequiredService<LocalFolderProvider>());
+        services.AddSingleton<LibrarySyncCoordinator>();
+        services.AddSingleton<TreeHashQueue>();
 
         // Devices: this computer's id and name, sent to the server in X-Lapis-Device-* headers and edited
         // under Player Identity
@@ -178,11 +184,12 @@ public static class CustomServices
 
         try
         {
-            services.GetRequiredService<LapisRecordsStartup>().Start();
+            services.GetRequiredService<TreeHashQueue>().Start();
+            services.GetRequiredService<LibrarySyncCoordinator>().Start();
         }
         catch (Exception ex)
         {
-            services.GetService<ILogger<LapisRecordsStartup>>()?.LogError(ex, "[Records] Game records couldn't start");
+            services.GetService<ILogger<LibrarySyncCoordinator>>()?.LogError(ex, "[Records] Game records couldn't start");
         }
 
         try

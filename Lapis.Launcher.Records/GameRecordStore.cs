@@ -229,7 +229,7 @@ public sealed class GameRecordStore(IDbContextFactory<LapisRecordsContext> conte
         return true;
     }
 
-    internal static IQueryable<GameRecord> WithChildren(IQueryable<GameRecord> records)
+    public static IQueryable<GameRecord> WithChildren(IQueryable<GameRecord> records)
         => records
             .Include(r => r.Aliases)
             .Include(r => r.SourceBindings)
