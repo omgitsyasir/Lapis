@@ -17,6 +17,9 @@ public sealed class SteamImage : Image
 
     public static readonly StyledProperty<int> DecodeWidthProperty = AvaloniaProperty.Register<SteamImage, int>(nameof(DecodeWidth));
 
+    /// <summary>Off in view tests, so they never reach the CDN.</summary>
+    internal static bool Streams { get; set; } = true;
+
     protected override Type StyleKeyOverride => typeof(Image);
 
     public string? Url
@@ -40,6 +43,9 @@ public sealed class SteamImage : Image
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+
+        if (!Streams)
+            return;
 
         if (change.Property == UrlProperty || change.Property == DecodeWidthProperty)
         {

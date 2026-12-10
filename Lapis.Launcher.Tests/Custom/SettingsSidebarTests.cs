@@ -99,6 +99,13 @@ public class SettingsSidebarTests
     public void Program_names_are_tidied_into_titles(string file, string expected)
         => Assert.Equal(expected, LocalFolderTitle.Tidy(Path.GetFileNameWithoutExtension(file)));
 
+    [Theory]
+    [InlineData("LEGO\u00AE Batman\u2122: Legacy of the Dark Knight", "LEGO Batman: Legacy of the Dark Knight")]
+    [InlineData("LEGO\uFFFD Batman\uFFFD: Legacy", "LEGO Batman: Legacy")]
+    [InlineData("Plain Name", "Plain Name")]
+    public void Trademark_signs_are_taken_out_of_product_names(string product, string expected)
+        => Assert.Equal(expected, LocalFolderTitle.CleanProduct(product));
+
     [Fact]
     public void A_guid_folder_takes_its_title_from_a_named_sub_folder_or_its_program()
     {
@@ -114,6 +121,22 @@ public class SettingsSidebarTests
             var program = Path.Combine(root, Guid.NewGuid().ToString());
             Directory.CreateDirectory(program);
             File.WriteAllBytes(Path.Combine(program, "Hercules-Win64-Shipping.exe"), [0]);
+
+            // A generic folder name gives way to its program; redistributables and uninstallers don't count
+            var retail = Path.Combine(root, Guid.NewGuid().ToString());
+            Directory.CreateDirectory(Path.Combine(retail, "Retail"));
+            Directory.CreateDirectory(Path.Combine(retail, "Uninstall"));
+            File.WriteAllBytes(Path.Combine(retail, "Retail", "007FirstLight.exe"), [0]);
+            File.WriteAllBytes(Path.Combine(retail, "Uninstall", "unins000.exe"), [0]);
+
+            var redist = Path.Combine(root, Guid.NewGuid().ToString());
+            Directory.CreateDirectory(Path.Combine(redist, "Redist"));
+            Directory.CreateDirectory(Path.Combine(redist, "Solarpunk"));
+            File.WriteAllBytes(Path.Combine(redist, "Redist", "PhysX_9.08.14_SystemSoftware.exe"), new byte[4096]);
+            File.WriteAllBytes(Path.Combine(redist, "Solarpunk", "Solarpunk.exe"), [0]);
+
+            Assert.Equal("007 First Light", LocalFolderTitle.For(retail, Path.GetFileName(retail)));
+            Assert.Equal("Solarpunk", LocalFolderTitle.For(redist, Path.GetFileName(redist)));
 
             var named2 = Path.GetFileName(named);
             Assert.Equal("Voidling Bound", LocalFolderTitle.For(named, named2));

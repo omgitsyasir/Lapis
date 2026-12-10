@@ -21,10 +21,15 @@ public sealed class DiscoverViewTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "lapis-discover-" + Guid.NewGuid().ToString("N"));
 
-    public DiscoverViewTests() => Directory.CreateDirectory(_folder);
+    public DiscoverViewTests()
+    {
+        Directory.CreateDirectory(_folder);
+        SteamImage.Streams = false;
+    }
 
     public void Dispose()
     {
+        SteamImage.Streams = true;
         SqliteConnection.ClearAllPools();
 
         try
