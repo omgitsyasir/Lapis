@@ -109,8 +109,8 @@
     The worker is Native AOT, which needs MSVC on a Windows machine; pass
     -p:PackagingWorkerAot=false to build a self-contained single file instead.
 
-    CI publishes them with an explicit job (see .github/workflows/Lapis.Launcher.yml).
-    This target covers local development so `dotnet run` finds them.
+    CI publishes win-x64 on a Windows runner, so this target builds them there too (.github/actions/build-launcher).
+    It also covers local development, so `dotnet run` finds them.
   -->
   <PropertyGroup>
     <PackagingWorkerProject>$(MSBuildThisFileDirectory)..\Lapis.Packaging.Worker\Lapis.Packaging.Worker.csproj</PackagingWorkerProject>

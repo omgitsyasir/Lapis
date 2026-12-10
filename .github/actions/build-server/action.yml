@@ -1,0 +1,45 @@
+name: Build Lapis server
+description: >
+  Publishes the self-contained linux-x64 server and stages a Docker build context (docker-context/, with the
+  publish in published-amd64/) for Lapis.Server/Dockerfile. Run the setup action with server-frontend first.
+
+inputs:
+  configuration:
+    required: false
+    default: Release
+
+outputs:
+  context:
+    description: The Docker build context
+    value: ${{ github.workspace }}/docker-context
+
+runs:
+  using: composite
+  steps:
+    - name: Publish server (linux-x64)
+      shell: bash
+      run: |
+        set -euo pipefail
+        dotnet publish ./Lapis.Server/Lapis.Server.csproj \
+          -c "${{ inputs.configuration }}" \
+          --self-contained \
+          --runtime linux-x64 \
+          -o docker-context/published-amd64
+
+    - name: Trim and stage
+      shell: bash
+      run: |
+        set -euo pipefail
+        PUBLISH=docker-context/published-amd64
+        rm -rf \
+          "$PUBLISH"/wwwroot/_content/BootstrapBlazor.PdfReader/compat \
+          "$PUBLISH"/wwwroot/_content/BootstrapBlazor.PdfReader/2.* \
+          "$PUBLISH"/wwwroot/_content/BootstrapBlazor.PdfReader/build/pdf.sandbox.js \
+          "$PUBLISH"/wwwroot/_content/BlazorMonaco/lib/monaco-editor/min-maps \
+          "$PUBLISH"/wwwroot/Identity/lib/bootstrap \
+          "$PUBLISH"/package.json "$PUBLISH"/package-lock.json \
+          "$PUBLISH"/Libraries/locales
+        find "$PUBLISH" -name '*.pdb' -delete
+        find "$PUBLISH"/wwwroot/_content/BootstrapBlazor.PdfReader -name '*.map' -delete 2>/dev/null || true
+        cp Lapis.Server/Dockerfile Lapis.Server/entrypoint.sh Lapis.Server/steamcmd.sh docker-context/
+        test -f "$PUBLISH/Lapis.Server.dll"

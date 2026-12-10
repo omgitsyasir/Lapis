@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Builds Lapis locally: the linux/amd64 server Docker image and the self-contained win-x64 and
-    linux-x64 launcher archives, matching .github/workflows/lapis-release.yml.
+    linux-x64 launcher archives, matching .github/workflows/release.yml.
 
 .DESCRIPTION
     Everything is written under -Output (default artifacts/lapis, ignored by git):

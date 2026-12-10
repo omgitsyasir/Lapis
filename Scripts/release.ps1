@@ -137,4 +137,4 @@ Invoke-Change "Pushing $tag" @('push', 'origin', "refs/tags/${tag}:refs/tags/$ta
 
 $url = (Invoke-Git remote get-url origin | Select-Object -First 1).Trim() -replace '\.git$', '' -replace '^git@github\.com:', 'https://github.com/'
 Write-Host ''
-Write-Host "Done$(if ($DryRun) { ' (dry run: nothing changed)' }). Lapis Release: $url/actions/workflows/lapis-release.yml" -ForegroundColor Green
+Write-Host "Done$(if ($DryRun) { ' (dry run: nothing changed)' }). Release: $url/actions/workflows/release.yml" -ForegroundColor Green

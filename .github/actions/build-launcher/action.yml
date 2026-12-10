@@ -1,0 +1,114 @@
+name: Build Lapis launcher
+description: >
+  Publishes the self-contained, single-file launcher for one runtime and writes its archives to out/.
+  win-x64 must run on Windows: the launcher build publishes the x86 packaging worker itself, with Native AOT,
+  which needs MSVC. linux-x64 runs on Linux and bundles libvlc for trailers.
+
+inputs:
+  runtime:
+    description: win-x64 or linux-x64
+    required: true
+  archive-name:
+    description: Lapis archive file name without extension (.zip on Windows, .tar.gz on Linux), e.g. Lapis-win-x64-v0.2.0
+    required: true
+  upstream-name:
+    description: >
+      Optional extra zip under the upstream asset name the server's launcher updater parses,
+      e.g. LANCommander.Launcher-Windows-x64-v2.2.1 (release builds only).
+    required: false
+    default: ''
+  configuration:
+    required: false
+    default: Release
+
+outputs:
+  publish-dir:
+    description: The publish folder
+    value: ${{ steps.paths.outputs.publish }}
+
+runs:
+  using: composite
+  steps:
+    - id: paths
+      shell: bash
+      run: echo "publish=${{ github.workspace }}/launcher-publish/${{ inputs.runtime }}" >> "$GITHUB_OUTPUT"
+
+    # Native AOT finds the MSVC linker through vswhere, which isn't always on PATH
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: Add-Content $env:GITHUB_PATH "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+
+    - name: Publish launcher (${{ inputs.runtime }})
+      shell: bash
+      run: |
+        set -euo pipefail
+        dotnet publish ./Lapis.Launcher/Lapis.Launcher.csproj \
+          -c "${{ inputs.configuration }}" \
+          --self-contained \
+          --runtime "${{ inputs.runtime }}" \
+          -p:PublishSingleFile=true \
+          -p:IncludeNativeLibrariesForSelfExtract=true \
+          -p:IncludeAllContentForSelfExtract=true \
+          -p:EnableCompressionInSingleFile=true \
+          -p:DebugType=embedded \
+          -o "${{ steps.paths.outputs.publish }}"
+
+    # Fail rather than ship a launcher that can't start games under the Interposer or package installers
+    - name: Verify Data/Libraries (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        LIBRARIES="${{ steps.paths.outputs.publish }}/Data/Libraries"
+        for ARCH in x64 x86; do
+          test -f "$LIBRARIES/Interposer/$ARCH/LANCommander.Interposer.dll"
+          test -f "$LIBRARIES/Interposer/$ARCH/LANCommander.Interposer.Injector.exe"
+        done
+        test -n "$(find "$LIBRARIES/Packaging" -name 'Lapis.Packaging.Worker*.exe')"
+
+    - name: Bundle libvlc (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        VLC_DIR="${{ steps.paths.outputs.publish }}/libvlc/${{ inputs.runtime }}"
+        mkdir -p "$VLC_DIR/plugins"
+        for attempt in 1 2 3; do
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libvlc5 libvlccore9 vlc-plugin-base && break
+          [ "$attempt" = 3 ] && { echo "::error::Installing libvlc failed"; exit 1; }
+          sleep 10
+        done
+        LIB_DIR=/usr/lib/x86_64-linux-gnu
+        for lib in libvlc.so.5 libvlccore.so.9; do
+          cp -L "$(find "$LIB_DIR" -maxdepth 1 -name "${lib}*" | sort | head -1)" "$VLC_DIR/$lib"
+        done
+        # Only the plugins the launcher needs (build/VlcPlugins.props is the allowlist), and no GPL ones
+        bash build/prune-vlc.sh copy "$LIB_DIR/vlc/plugins" "$VLC_DIR/plugins"
+        bash build/prune-vlc.sh verify "$VLC_DIR"
+        echo "Bundled $(find "$VLC_DIR/plugins" -name '*.so' | wc -l) VLC plugin(s)"
+
+    - name: Write archives
+      shell: bash
+      run: |
+        set -euo pipefail
+        PUBLISH="${{ steps.paths.outputs.publish }}"
+        find "$PUBLISH" -name '*.pdb' -delete
+        mkdir -p out
+        if [ "${{ runner.os }}" = Windows ]; then
+          (cd "$PUBLISH" && 7z a -tzip -mx=7 "${{ github.workspace }}/out/${{ inputs.archive-name }}.zip" . >/dev/null)
+        else
+          # tar keeps the executable bits; ELF files by magic number (Lapis.Launcher has a dot in its name)
+          STAGE="$(mktemp -d)/Lapis"
+          cp -a "$PUBLISH" "$STAGE"
+          find "$STAGE" -type f -name '*.sh' -exec chmod +x {} +
+          find "$STAGE" -type f -exec sh -c 'for f; do [ "$(head -c 4 "$f" | od -An -c | tr -d " ")" = "177ELF" ] && chmod +x "$f"; done; true' _ {} +
+          tar -C "$(dirname "$STAGE")" -czf "out/${{ inputs.archive-name }}.tar.gz" Lapis
+        fi
+        if [ -n "${{ inputs.upstream-name }}" ]; then
+          if [ "${{ runner.os }}" = Windows ]; then
+            cp "out/${{ inputs.archive-name }}.zip" "out/${{ inputs.upstream-name }}.zip"
+          else
+            (cd "$PUBLISH" && zip -qr "${{ github.workspace }}/out/${{ inputs.upstream-name }}.zip" .)
+          fi
+        fi
+        ls -la out

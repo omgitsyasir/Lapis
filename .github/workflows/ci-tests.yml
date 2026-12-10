@@ -1,0 +1,175 @@
+# Lapis tests, split by subsystem so a failure names what broke. Each suite runs only when its paths (or the
+# shared ones it builds on) changed; release.yml calls this with all: true to run everything. Require only the
+# "CI result" check in branch protection: skipped suites count as passed there.
+name: CI Tests
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      all:
+        description: Run every suite, whatever changed
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: read # paths-filter lists a pull request's files through the API
+
+concurrency:
+  group: ci-tests-${{ github.workflow_ref }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      sdk: ${{ steps.pick.outputs.sdk }}
+      launcher: ${{ steps.pick.outputs.launcher }}
+      packaging: ${{ steps.pick.outputs.packaging }}
+      server: ${{ steps.pick.outputs.server }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: filter
+        if: ${{ !inputs.all && github.event_name != 'workflow_dispatch' }}
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            shared:
+              - 'Lapis.SDK/**'
+              - 'Lapis.SDK.SourceGenerators/**'
+              - 'Lapis.Custom.Contracts/**'
+              - 'Lapis.PluginManagement/**'
+              - 'Directory.*.props'
+              - 'Lapis.Version.props'
+              - 'Microsoft.Common.props'
+              - 'Lapis.slnx'
+              - '.github/workflows/ci-tests.yml'
+              - '.github/actions/setup/**'
+            sdk:
+              - 'Lapis.SDK.Tests/**'
+            launcher:
+              - 'Lapis.Launcher*/**'
+              - 'Lapis.Custom.WinePipeRelay/**'
+              - 'build/**'
+            packaging:
+              - 'Lapis.Packaging*/**'
+            server:
+              - 'Lapis.Server*/**'
+              - 'Lapis.CompletionGenerator/**'
+
+      - id: pick
+        env:
+          ALL: ${{ inputs.all || github.event_name == 'workflow_dispatch' }}
+          SHARED: ${{ steps.filter.outputs.shared }}
+        run: |
+          any() { [ "$ALL" = true ] || [ "$SHARED" = true ] || [ "$1" = true ]; }
+          any '${{ steps.filter.outputs.sdk }}'       && echo sdk=true       >> "$GITHUB_OUTPUT" || echo sdk=false       >> "$GITHUB_OUTPUT"
+          any '${{ steps.filter.outputs.launcher }}'  && echo launcher=true  >> "$GITHUB_OUTPUT" || echo launcher=false  >> "$GITHUB_OUTPUT"
+          # The launcher hosts the packaging worker, so launcher changes test packaging too
+          any '${{ steps.filter.outputs.packaging }}' || [ '${{ steps.filter.outputs.launcher }}' = true ] \
+                                                      && echo packaging=true >> "$GITHUB_OUTPUT" || echo packaging=false >> "$GITHUB_OUTPUT"
+          any '${{ steps.filter.outputs.server }}'    && echo server=true    >> "$GITHUB_OUTPUT" || echo server=false    >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  sdk:
+    name: SDK
+    needs: changes
+    if: needs.changes.outputs.sdk == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: dotnet test Lapis.SDK.Tests/Lapis.SDK.Tests.csproj -c Release --logger "console;verbosity=normal" --logger "trx;LogFileName=sdk.trx" --results-directory test-results
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: test-results-sdk, path: test-results, retention-days: 7 }
+
+  launcher:
+    name: Launcher
+    needs: changes
+    if: needs.changes.outputs.launcher == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # Avalonia's headless rendering uses Skia and fontconfig
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libfontconfig1 libfreetype6 libice6 libsm6 libx11-6 libxcb1 libxext6
+      - name: Launcher services
+        run: dotnet test Lapis.Launcher.Services.Tests/Lapis.Launcher.Services.Tests.csproj -c Release --logger "trx;LogFileName=services.trx" --results-directory test-results
+      - name: Launcher integration
+        if: success() || failure()
+        run: dotnet test Lapis.Launcher.IntegrationTests/Lapis.Launcher.IntegrationTests.csproj -c Release --logger "trx;LogFileName=integration.trx" --results-directory test-results
+      # Visual baseline tests are left out until Stage 1E removes them
+      - name: Launcher app
+        if: success() || failure()
+        run: dotnet test Lapis.Launcher.Tests/Lapis.Launcher.Tests.csproj -c Release --filter "FullyQualifiedName!~VisualTests" --logger "trx;LogFileName=launcher.trx" --results-directory test-results
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: test-results-launcher, path: test-results, retention-days: 7 }
+
+  packaging:
+    name: Packaging
+    needs: changes
+    if: needs.changes.outputs.packaging == 'true'
+    # The worker hooks Win32 APIs
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Packaging
+        run: dotnet test Lapis.Packaging.Tests/Lapis.Packaging.Tests.csproj -c Release --logger "trx;LogFileName=packaging.trx" --results-directory test-results
+      - name: Packaging worker
+        if: success() || failure()
+        run: dotnet test Lapis.Packaging.Worker.Tests/Lapis.Packaging.Worker.Tests.csproj -c Release --logger "trx;LogFileName=worker.trx" --results-directory test-results
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: test-results-packaging, path: test-results, retention-days: 7 }
+
+  server:
+    name: Server
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with: { server-frontend: 'true' }
+      - run: dotnet test Lapis.Server.Tests/Lapis.Server.Tests.csproj -c Release --logger "trx;LogFileName=server.trx" --results-directory test-results
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: test-results-server, path: test-results, retention-days: 7 }
+
+  server-ui:
+    name: Server UI
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with: { server-frontend: 'true' }
+      - run: dotnet build Lapis.Server.UI.Tests/Lapis.Server.UI.Tests.csproj -c Release
+      - run: pwsh Lapis.Server.UI.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+      # Visual baseline tests are left out until Stage 1E removes them
+      - run: dotnet test Lapis.Server.UI.Tests/Lapis.Server.UI.Tests.csproj -c Release --no-build --filter "FullyQualifiedName!~VisualTests" --logger "trx;LogFileName=server-ui.trx" --results-directory test-results
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: test-results-server-ui, path: test-results, retention-days: 7 }
+
+  result:
+    name: CI result
+    needs: [changes, sdk, launcher, packaging, server, server-ui]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null

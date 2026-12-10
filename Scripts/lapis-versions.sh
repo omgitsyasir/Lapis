@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Works out the versions for a Lapis release (lapis-release.yml's Versions step). Run from the repository
+# Works out the versions for a Lapis release (release.yml's Versions step). Run from the repository
 # root with TAG set to the lapis-vX.Y.Z tag; writes tag, version, base_version and is_prerelease to
 # $GITHUB_OUTPUT (or prints them when it isn't set).
 #

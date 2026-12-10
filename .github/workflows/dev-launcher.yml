@@ -1,0 +1,107 @@
+# Dev launchers: on launcher (or shared) changes pushed to dev, or by hand, builds the Windows x64 and Linux x64
+# launchers and replaces the rolling "dev-latest" pre-release with them. Never touches the server image.
+# Builds are stamped {LapisVersion}-dev.{LapisMilestone}+{sha} (Lapis.Version.props). The updaters never offer
+# dev-latest: its tag isn't a version, and it's a pre-release.
+name: Dev Launcher
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'Lapis.Launcher*/**'
+      - 'Lapis.Packaging*/**'
+      - 'Lapis.Custom.*/**'
+      - 'Lapis.SDK/**'
+      - 'Lapis.SDK.SourceGenerators/**'
+      - 'Lapis.PluginManagement/**'
+      - 'build/**'
+      - 'Directory.*.props'
+      - 'Lapis.Version.props'
+      - '.github/workflows/dev-launcher.yml'
+      - '.github/actions/build-launcher/**'
+      - '.github/actions/setup/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dev-launcher
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      file: ${{ steps.v.outputs.file }}
+      sha: ${{ steps.v.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          set -euo pipefail
+          prop() { sed -n "s:.*<$1>\(.*\)</$1>.*:\1:p" Lapis.Version.props | head -1; }
+          SHA="${GITHUB_SHA::8}"
+          MILESTONE="$(prop LapisMilestone)"
+          PRE="dev${MILESTONE:+.$MILESTONE}"
+          VERSION="$(prop LapisVersion)-$PRE+$SHA"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # '+' isn't kept in release asset names
+          echo "file=$(prop LapisVersion)-$PRE-$SHA" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "### Lapis $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/build-launcher
+        with:
+          runtime: win-x64
+          archive-name: Lapis-win-x64-v${{ needs.version.outputs.file }}
+      - uses: actions/upload-artifact@v4
+        with: { name: launcher-win-x64, path: out/*, retention-days: 7 }
+
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/build-launcher
+        with:
+          runtime: linux-x64
+          archive-name: Lapis-linux-x64-v${{ needs.version.outputs.file }}
+      - uses: actions/upload-artifact@v4
+        with: { name: launcher-linux-x64, path: out/*, retention-days: 7 }
+
+  publish:
+    needs: [version, windows, linux]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: launcher-*, path: out, merge-multiple: true }
+
+      - name: Replace the dev-latest pre-release
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          Rolling development build of the Lapis launcher from \`dev\`, replaced on every launcher change.
+          Not a release: the updaters never offer it.
+
+          | | |
+          |---|---|
+          | Version | \`$VERSION\` |
+          | Commit | [\`${GITHUB_SHA::8}\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA) |
+          | Built | $(date -u '+%Y-%m-%d %H:%M UTC') |
+          EOF
+          # Deleting and recreating moves the dev-latest tag to this commit
+          gh release delete dev-latest --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          gh release create dev-latest out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Lapis dev ($VERSION)" --notes-file notes.md

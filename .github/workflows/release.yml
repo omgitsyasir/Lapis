@@ -1,0 +1,159 @@
+# Lapis release. Runs for lapis-v* tags whose commit is on main (push them with Scripts/release.ps1), or by hand
+# on such a tag (Use workflow from: lapis-vX.Y.Z). Never v* tags: those name upstream LANCommander's releases.
+#
+# Runs every test suite, builds the Windows x64 and Linux x64 launchers and the linux/amd64 server image
+# (ghcr.io/omgitsyasir/lapis-server:v{LapisVersion}, plus latest for non-prereleases), and publishes the GitHub
+# Release with structured notes. Assets: Lapis-win-x64-v{LapisVersion}.zip, Lapis-linux-x64-v{LapisVersion}.tar.gz,
+# and the launcher zips under the upstream names the server's launcher updater parses
+# (LANCommander.Launcher-{Windows,Linux}-x64-v{base}.zip): keep those, or launchers stop self-updating.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'lapis-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/omgitsyasir/lapis-server
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      base_version: ${{ steps.version.outputs.base_version }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+    steps:
+      - name: Check the run is on a Lapis tag
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/lapis-v*) ;;
+            *) echo "::error::Run Release on a lapis-v* tag (Use workflow from: lapis-vX.Y.Z), not $GITHUB_REF"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - name: Check the tag is on main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main; Lapis releases only ship from main"; exit 1; }
+
+      - name: Versions
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: bash Scripts/lapis-versions.sh
+
+  tests:
+    needs: prep
+    # A called workflow gets no more than its calling job grants
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/ci-tests.yml
+    with:
+      all: true
+
+  launcher-windows:
+    needs: [prep, tests]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/build-launcher
+        with:
+          runtime: win-x64
+          archive-name: Lapis-win-x64-v${{ needs.prep.outputs.version }}
+          upstream-name: LANCommander.Launcher-Windows-x64-v${{ needs.prep.outputs.base_version }}
+      - uses: actions/upload-artifact@v4
+        with: { name: release-win-x64, path: out/*, retention-days: 7 }
+
+  launcher-linux:
+    needs: [prep, tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/build-launcher
+        with:
+          runtime: linux-x64
+          archive-name: Lapis-linux-x64-v${{ needs.prep.outputs.version }}
+          upstream-name: LANCommander.Launcher-Linux-x64-v${{ needs.prep.outputs.base_version }}
+      - uses: actions/upload-artifact@v4
+        with: { name: release-linux-x64, path: out/*, retention-days: 7 }
+
+  server-image:
+    needs: [prep, tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with: { server-frontend: 'true' }
+      - id: build
+        uses: ./.github/actions/build-server
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=v${{ needs.prep.outputs.version }}
+            type=raw,value=latest,enable=${{ needs.prep.outputs.is_prerelease == 'false' }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.build.outputs.context }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  release:
+    needs: [prep, launcher-windows, launcher-linux, server-image]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prep.outputs.tag }}
+      VERSION: ${{ needs.prep.outputs.version }}
+      BASE: ${{ needs.prep.outputs.base_version }}
+      PRERELEASE: ${{ needs.prep.outputs.is_prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - uses: actions/download-artifact@v4
+        with: { pattern: release-*, path: out, merge-multiple: true }
+
+      - name: Release notes
+        run: bash Scripts/release-notes.sh > notes.md && cat notes.md
+
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
+            flags=(--verify-tag --title "Lapis v$VERSION" --notes-file notes.md)
+            [ "$PRERELEASE" = true ] && flags+=(--prerelease) || flags+=(--latest)
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          fi
+          gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber
