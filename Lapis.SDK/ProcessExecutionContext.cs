@@ -119,7 +119,7 @@ namespace Lapis.SDK
             return Process;
         }
 
-        public Task ExecuteServerAsync(Models.Server server,
+        public async Task ExecuteServerAsync(Models.Server server,
             CancellationTokenSource cancellationTokenSource = default)
         {
             Process = new Process();
@@ -152,29 +152,37 @@ namespace Lapis.SDK
             logger?.LogTrace("File Name: {FileName}", Process.StartInfo.FileName);
             logger?.LogTrace("Working Directory: {WorkingDirectory}", Process.StartInfo.WorkingDirectory);
             
-            bool exited = false;
-
-            Process.Start();
-
-            ProcessStarted?.Invoke(this, Process);
-
+            // Subscribed before Start: a process that exits at once (a script, a crash) raises Exited
+            // before a handler added afterwards could see it, and the wait below would never end
             Process.Exited += (sender, args) =>
             {
                 if (cancellationTokenSource?.Token.CanBeCanceled ?? false)
                     cancellationTokenSource.Cancel();
             };
-            
+
+            Process.Start();
+
+            ProcessStarted?.Invoke(this, Process);
+
             if (processStartInfo.RedirectStandardError)
                 Process.BeginErrorReadLine();
             
             if (processStartInfo.RedirectStandardOutput)
                 Process.BeginOutputReadLine();
-            
-            cancellationTokenSource?.Token.WaitHandle.WaitOne();
+
+            // Waits without holding a thread, until the server exits or is stopped
+            if (cancellationTokenSource != null)
+            {
+                if (Process.HasExited)
+                    cancellationTokenSource.Cancel();
+
+                var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                using (cancellationTokenSource.Token.Register(() => stopped.TrySetResult()))
+                    await stopped.Task;
+            }
 
             Process.Kill(server.ProcessTerminationMethod);
-
-            return Task.CompletedTask;
         }
 
         public async Task ExecuteGameActionAsync(string installDirectory, Guid gameId, Models.Manifest.Action action, string args = "", CancellationToken cancellationToken = default)
