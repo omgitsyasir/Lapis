@@ -50,7 +50,6 @@
     <File Path="Directory.Packages.props" />
     <File Path="Microsoft.Common.props" />
   </Folder>
-  <Project Path="LANCommander.AppHost\LANCommander.AppHost.csproj" />
   <Project Path="LANCommander.CompletionGenerator\LANCommander.CompletionGenerator.csproj" />
   <Project Path="LANCommander.Packaging\LANCommander.Packaging.csproj" />
   <Project Path="LANCommander.Packaging.Abstractions\LANCommander.Packaging.Abstractions.csproj" />
@@ -58,10 +57,7 @@
   <Project Path="LANCommander.Packaging.Worker.Core\LANCommander.Packaging.Worker.Core.csproj" />
   <Project Path="LANCommander.SDK.SourceGenerators\LANCommander.SDK.SourceGenerators.csproj" />
   <Project Path="LANCommander.SDK\LANCommander.SDK.csproj" />
-  <Project Path="LANCommander.SchemaGenerator\LANCommander.SchemaGenerator.csproj" />
-  <Project Path="LANCommander.ServiceDefaults\LANCommander.ServiceDefaults.csproj" />
   <Folder Name="/Plugins/">
-    <Project Path="LANCommander.PluginDocsGenerator\LANCommander.PluginDocsGenerator.csproj" />
     <Project Path="LANCommander.PluginManagement\LANCommander.PluginManagement.csproj" />
     <Project Path="LANCommander.SamplePlugin\LANCommander.SamplePlugin.csproj" />
   </Folder>

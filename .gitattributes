@@ -160,8 +160,6 @@ PKGBUILD          text eol=lf
 # Vendored & generated | keep out of language stats and diffs
 ###############################################################################
 LANCommander.Server/wwwroot/lib/**        linguist-vendored
-LANCommander.Launcher.Legacy/vendor/**    linguist-vendored
-LANCommander.SDK.Cpp/vendor/**            linguist-vendored
 
 *.min.js   -diff linguist-generated
 *.min.css  -diff linguist-generated

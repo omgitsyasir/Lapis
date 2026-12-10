@@ -143,7 +143,6 @@ Use the [GitHub Issues](https://github.com/omgitsyasir/Lapis/issues) page with t
 | `LANCommander.SDK` | .NET SDK for building custom clients |
 | `LANCommander.Server.Data` | Entity Framework data models and migrations |
 | `LANCommander.Server.Services` | Server business logic |
-| `LANCommander.Documentation` | Docusaurus documentation site |
 
 ## Community
 
