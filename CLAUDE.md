@@ -4,7 +4,7 @@
 
 Branches: `main` is the Lapis release branch; `dev` (off `main`) is where work happens and is committed. The upstream commit Lapis forked from is tagged `lancommander-base-2.2.1` (the `upstream` remote is kept for hand cherry-picks). Commits are authored by Yasir Mumtaz Soomro and carry no `Co-Authored-By` trailers.
 
-Projects, `.csproj` files, assemblies and namespaces are `Lapis.*` (renamed from `LANCommander.*` in Stage 1D; solution `Lapis.slnx`). Upstream can no longer be merged: port an upstream fix by hand, diffing against `lancommander-base-2.2.1`. Stage 1 (standalone platform: branches and versioning, dead code out, rename, Lapis CI/CD, a fast isolated test suite) is complete; see **Roadmap** at the end.
+Projects, `.csproj` files, assemblies and namespaces are `Lapis.*` (renamed from `LANCommander.*` in Stage 1D; solution `Lapis.slnx`). Upstream can no longer be merged: port an upstream fix by hand, diffing against `lancommander-base-2.2.1`. Stage 1 (standalone platform: branches and versioning, dead code out, rename, Lapis CI/CD, a fast isolated test suite) is complete; Stage 2 (local-first launcher) is in progress; see **Roadmap** at the end.
 
 Names that aren't ours keep `LANCommander.`, and must not be renamed: the `LANCommander.Interposer*` and `LANCommander.HQ.SDK` NuGet packages (and the Interposer's DLL/exe names), the launcher's local database `LANCommander.db` (existing installs' data), plugin package types `LANCommander.Plugin*`, official plugin ids `LANCommander.Plugins.*` (owned by `LANCommander` on nuget.org, `OfficialPlugins`), LCX package types `LANCommander.LCX*` and HQ ids `LANCommander.Redistributables.*`, the data-protection purpose `LANCommander.Webhooks.Secrets.v1` (renaming it orphans stored webhook secrets), release asset names `LANCommander.Launcher-*` / `LANCommander.Server-*` (the server's launcher updater and older launchers parse them) and `LANCommander.ico`.
 
@@ -24,7 +24,8 @@ dotnet build Lapis.Server/Lapis.Server.csproj
 |---|---|
 | `Lapis.SDK.Tests` | SDK: clients, save paths and environment variables, manifests, scripts, versioning |
 | `Lapis.Launcher.Tests` | Launcher view models and views (Avalonia headless, built from the Debug fixtures); Lapis launcher features in `Custom/` |
-| `Lapis.Launcher.Services.Tests` | Launcher services: library, install, saves, Interposer, plugins |
+| `Lapis.Launcher.Services.Tests` | Launcher services: library, install, saves, Interposer, plugins; tree hashes in `Custom/TreeHash/` (with the Go-generated vectors) |
+| `Lapis.Launcher.Records.Tests` | Game records (`records.db`): identities, persistence, migrations and backups, adoption from `LANCommander.db` |
 | `Lapis.Launcher.IntegrationTests` | Launcher services against an in-process server |
 | `Lapis.Packaging.Tests`, `Lapis.Packaging.Worker.Tests` | Packaging wizard and its worker (Windows APIs) |
 | `Lapis.Server.Tests` | Server services, endpoints and data; Lapis server features in `Custom/` (`Lapis.Server.Tests.SamplePlugin` is its plugin fixture) |
@@ -52,7 +53,7 @@ These rules existed to keep upstream merges clean, which the rename ended. Keep 
 
 ## Versioning
 
-`Lapis.Version.props` (repo root) holds `LapisVersion` (0.2.0, the release the current milestone ships as; plain SemVer), `LapisMilestone` (`stage1`), `LapisApiVersion` (2.2.1) and the Lapis repository URL. It is imported by `Lapis.Custom.Contracts` and each host's `Custom/Lapis.props`, and stamps `AssemblyMetadata` (`LapisVersion`, `LapisMilestone`, `ApiVersion`, `LANCommanderVersion`) read by `LapisVersionInfo` (`Lapis.Custom.Contracts/LapisVersionInfo.cs`: `Version`, `Milestone`, `IsDevBuild`, `ApiVersion`, `Display` = `Lapis v0.2.0-dev.stage1+6219656e (based on LANCommander v2.2.1)`, repository owner/name/URL).
+`Lapis.Version.props` (repo root) holds `LapisVersion` (0.2.0, the release the current milestone ships as; plain SemVer), `LapisMilestone` (`stage2`), `LapisApiVersion` (2.2.1) and the Lapis repository URL. It is imported by `Lapis.Custom.Contracts` and each host's `Custom/Lapis.props`, and stamps `AssemblyMetadata` (`LapisVersion`, `LapisMilestone`, `ApiVersion`, `LANCommanderVersion`) read by `LapisVersionInfo` (`Lapis.Custom.Contracts/LapisVersionInfo.cs`: `Version`, `Milestone`, `IsDevBuild`, `ApiVersion`, `Display` = `Lapis v0.2.0-dev.stage2+6219656e (based on LANCommander v2.2.1)`, repository owner/name/URL).
 
 Release builds (`GITHUB_REF` is a `lapis-v*` tag, or `-p:LapisRelease=true`) stamp `LapisVersion` exactly. Every other build (dev, local, PR, `build-lapis.ps1`) stamps `{LapisVersion}-dev.{LapisMilestone}+{8-char commit}` (target `LapisStampDevVersion`; commit from `GITHUB_SHA`, else `git rev-parse`, else `local`), so builds say which milestone and commit they came from without a release bump. Set `LapisVersion` when a milestone opens and `LapisMilestone` as work moves on. Docker tags can't hold `+`: use `dev-<sha>`.
 
@@ -66,7 +67,7 @@ Releases: run `pwsh -ExecutionPolicy Bypass -File Scripts/release.ps1` (`-DryRun
 
 Four workflows, sharing three composite actions in `.github/actions/` (`setup`: .NET 10 with a NuGet cache and, with `server-frontend: true`, Node, `npm ci` in both server projects and the generated PowerShell completions; `build-launcher`: self-contained single-file publish for `win-x64` (Windows runner: the build publishes the x86 Native AOT packaging worker itself) or `linux-x64` (Linux runner, bundles libvlc through `build/prune-vlc.sh copy` and `verify`), checks the Interposer and worker files, writes `out/{archive-name}.zip|.tar.gz` and optionally a zip under an upstream asset name; `build-server`: linux-x64 publish staged as a Docker context with `Lapis.Server/Dockerfile`):
 
-- `ci-tests.yml` (push to `dev`/`main`, pull requests, by hand, and `workflow_call` with `all`): `dorny/paths-filter` picks suites, each its own job so a failure names the subsystem: **SDK** (`Lapis.SDK.Tests`), **Launcher** (services, integration and app tests), **Packaging** (packaging and worker tests; also on launcher changes) and **Server** (`Lapis.Server.Tests`, Linux). SDK, Launcher and Packaging run on Windows, as their tests expect Windows paths (the SDK job sets the long `TEMP`, since the runner's is an 8.3 short path); tests run in Debug (the launcher fixtures are Debug-only), and failed tests are posted as annotations (`.github/scripts/trx-annotations.py`). Every suite runs through `.github/scripts/run-tests.sh`: `--blame-hang` aborts a test that runs over 30 s and the annotation names it (from the blame sequence file); each test job has `timeout-minutes: 10`, which also catches a hang after the last test (fixture or host teardown), where `--blame-hang` doesn't fire. Shared paths (SDK, contracts, plugin management, `Directory.*.props`, `Lapis.Version.props`, the slnx, this workflow, the setup action) run everything. Require only the **ci-ok** check in branch protection; it passes when every suite passed or was skipped.
+- `ci-tests.yml` (push to `dev`/`main`, pull requests, by hand, and `workflow_call` with `all`): `dorny/paths-filter` picks suites, each its own job so a failure names the subsystem: **SDK** (`Lapis.SDK.Tests`), **Launcher** (services, records, integration and app tests), **Packaging** (packaging and worker tests; also on launcher changes) and **Server** (`Lapis.Server.Tests`, Linux). SDK, Launcher and Packaging run on Windows, as their tests expect Windows paths (the SDK job sets the long `TEMP`, since the runner's is an 8.3 short path); tests run in Debug (the launcher fixtures are Debug-only), and failed tests are posted as annotations (`.github/scripts/trx-annotations.py`). Every suite runs through `.github/scripts/run-tests.sh`: `--blame-hang` aborts a test that runs over 30 s and the annotation names it (from the blame sequence file); each test job has `timeout-minutes: 10`, which also catches a hang after the last test (fixture or host teardown), where `--blame-hang` doesn't fire. Shared paths (SDK, contracts, plugin management, `Directory.*.props`, `Lapis.Version.props`, the slnx, this workflow, the setup action) run everything. Require only the **ci-ok** check in branch protection; it passes when every suite passed or was skipped.
 - `dev-launcher.yml` (launcher, packaging, contracts, SDK or build changes pushed to `dev`, or by hand): builds both launchers and replaces the rolling `dev-latest` pre-release (deleted and recreated at the commit, so its tag moves), assets `Lapis-{win,linux}-x64-v{LapisVersion}-dev.{milestone}-{sha}`. The updaters never offer it (not a version tag, and a pre-release). No server image.
 - `dev-server.yml` (server, contracts, completion generator or SDK changes pushed to `dev`, or by hand): pushes `ghcr.io/omgitsyasir/lapis-server:dev` and `:dev-{sha}`. No launchers.
 - `release.yml` (`lapis-v*` tags on `main`, or by hand **on the tag**; refuses a branch ref or a tag off `main`): `Scripts/lapis-versions.sh` (run it locally with `TAG=lapis-vX.Y.Z bash Scripts/lapis-versions.sh`; requires `LapisVersion` to match the tag; base version from `Directory.Build.props`), then every test suite (`ci-tests.yml`, `all: true`), both launchers, the image (`:v{LapisVersion}`, `+latest` for non-prereleases, linux/amd64) and the GitHub Release with `Scripts/release-notes.sh` notes (downloads table, docker pull line, commits since the previous `lapis-v*` tag grouped by the area their files touch; try it with `TAG=... VERSION=... BASE=... bash Scripts/release-notes.sh`). Assets: `Lapis-win-x64-v{LapisVersion}.zip`, `Lapis-linux-x64-v{LapisVersion}.tar.gz` and the launcher zips under the upstream names `LANCommander.Launcher-{Windows,Linux}-x64-v{base}.zip`. Keep those: the server's `UpdateService` only lists assets containing `LANCommander.Launcher` and parses that pattern, so without them launchers stop self-updating. Locally: `pwsh Scripts/build-lapis.ps1` (`-SkipDocker`, `-SkipLauncher`) writes the same to `artifacts/lapis/`.
@@ -106,6 +107,37 @@ Rules:
 5. **Lifecycle hooks come from the existing plugin events** (`GameBeforeLaunchEvent`, `GameAfterExitEvent`, install events in `Lapis.SDK/Plugins/Events/`) and `IGameProcessStarter`; a bridge never patches `GameClient.RunAsync`. The Interposer is a transport a bridge may configure, not a separate integration path.
 6. **Bridges fail soft.** A throwing bridge is logged and disabled for that session; the game still launches.
 7. **Results flow back through versioned contracts** (rule 8 above), so a server without the receiving feature simply ignores them.
+
+## Game records and tree hashes (Stage 2)
+
+**Game records** (`Lapis.Launcher.Records/`, read its `README.md` before changing the model):
+- **Where they live.** `records.db` in the Lapis data folder holds `LapisRecordsContext` and its own EF Core migrations. It is never tables or migrations in `LANCommander.db`, which stays upstream's copy of the server's data and can be deleted without losing records.
+- **`GameRecord`.**
+  - `Id` is immutable, and the key everything references.
+  - `CanonicalId` is unique: `steam:{AppID}`, `gog:{id}` or `local:{slug}` (`GameIdentity`). It can change, with old ids kept in `GameIdentityAliases` and never reused, so never use it as a foreign key.
+  - `SourceBindings` are unique `(Provider, Scope, ExternalKey)`; a Lapis server's game is `lapis-server`, server key, lowercase game GUID.
+  - `GameLayers`: one `Base` (the install folder, with `TreeHash`) and `Overlay` layers for Stage 3.
+  - `GameSavePaths` / `GameConfigPaths` are replaced per `Source` and are a merged view: save sync still follows the install manifest.
+  - JSON columns `MultiplayerProfile`, `ProgressionState` and `LegacyImportProfile` each carry a `SchemaVersion`.
+- **Storage conventions.** Guids only through EF (no raw SQL on these tables: the casing bug `UppercaseGameExternalIdKeys` fixed). Dates are UTC both ways, enums stored by name. New children are added with their key unset; a preset Guid on an entity added to a tracked parent's collection becomes an UPDATE.
+- **Migrating.** `GameRecordStore.MigrateAsync` makes a SQLite online backup (`Backups/records-pre-{migration}-{time}.db`) before pending migrations, and doesn't migrate if the backup fails. Add migrations with `dotnet ef migrations add <Name> --project Lapis.Launcher.Records --startup-project Lapis.Launcher.Records`.
+- **Adoption** (`LegacyGameAdopter`) is idempotent: it finds each game again by its binding and only reads `LANCommander.db`.
+  - **Which games:** main games, plus own-folder games shown in the library, taken in ordinal title order then id.
+  - **Canonical id:** Steam, else GOG, else a free `local:` slug. A store id already held by a record with a game from the same server gives the new game a `local:` id; the same id from another server links to that record. A `local:` record moves to its store id once known.
+  - **Base layer:** follows the install; a changed folder or version clears its tree hash. It's removed on uninstall only if it's still the folder adoption put there.
+  - **When it runs:** `Lapis.Launcher/Custom/Records/LapisRecordsStartup.cs` (started from `StartCustomClient`) migrates `records.db`, waits for upstream's `LANCommander.db` migrations, then adopts, and adopts again on `GameInstalledEvent`, `GameUninstalledEvent` and `UserLoggedInEvent`.
+
+**Tree hashes** (`Lapis.Launcher.Services/Custom/TreeHash/`, the spec in its `README.md`; `TreeHashService` is registered in the launcher's `CustomServices`, nothing computes hashes automatically yet):
+- **Format.** `lapis-tree-v1` gives `tree:blake3:{hex}`: the BLAKE3 of `lapis-tree-v1\n`, then `x\t{pattern}` lines (the effective exclusions are part of the hash), then `f|l\t{size}\t{blake3}\t{path}` lines, sorted by **UTF-8 bytes** (`LapisTreeSpec.Utf8Order`, never `string.CompareOrdinal`).
+- **Walking.**
+  - Paths are `/`-joined, NFC, with their case kept. Links and junctions are never followed (hashed by target). Hidden and system files and dot-files are included (`EnumerationOptions.AttributesToSkip = 0`; the default skips dot-files on Linux).
+  - Not hashed: modes, timestamps, empty folders, alternate data streams.
+  - Errors: control characters, U+FFFD, unpaired surrogates, NFC collisions, unreadable files, a file that keeps changing while read.
+  - Warnings: case collisions, names Windows can't hold, absolute links.
+- **Exclusions.** Patterns are anchored at the root, ASCII case-insensitive, with `*`, `?`, `**`; a trailing `/` matches folders only. Always excluded: `lapis_tree.json`, `.lapis-vanilla/`, `.lancommander/`, `.lapispacker/`, `lapis_manifest.json`.
+- **`lapis_tree.json`** records the entries plus unhashed `modified`, `link` and `fingerprint` (PE/ELF machine, subsystem, timestamp, SteamStub `.bind`, Steam API name, for `*.exe` and `steam_api*`). The root is always recomputed from the entries, never from the JSON's bytes.
+- **Package.** `Blake3` 3.x (xoofx) is fully managed; the native build is `Blake3.Native`. Reference only one.
+- **Changing the format is a new version (`lapis-tree-v2`), never an edit.** Cross-language agreement is pinned by `Lapis.Launcher.Services.Tests/Custom/TreeHash/vectors/`: `cases.json` → `reference-go/` (Go, `lukechampine.com/blake3`, what LapisPacker uses; `go run . ../cases.json ../vectors.json`) → `vectors.json`, which the .NET tests write to disk and must match.
 
 ## Lapis launcher features (`Lapis.Launcher/Custom/`)
 
@@ -166,6 +198,7 @@ Rules:
 | `Lapis.Launcher.Plugins` | UI extension interfaces and `ViewRegistry` |
 | `Lapis.Launcher.Settings` | `Settings.cs` and its sections (`PluginSettings.cs`, `FilterSettings.cs`, `DatabaseSettings.cs`, ...) |
 | `Lapis.Launcher.Data` | Local EF Core database (`LANCommander.db` under the data folder) |
+| `Lapis.Launcher.Records` | Lapis's game records (`records.db`, its own EF Core migrations) and their adoption from `LANCommander.db`; see **Game records and tree hashes** |
 | `Lapis.Launcher.Models` | Shared launcher models (install queue items, discovered servers, import progress, options) |
 | `Lapis.Packaging` (+ `.Abstractions`, `.Worker`, `.Worker.Core`) | The packaging wizard and its Native AOT worker (x86, published by the launcher build on Windows) |
 | `Lapis.Custom.WinePipeRelay` | `lapis-pipe-relay.exe` (net48), the named-pipe relay run inside Wine prefixes |
@@ -234,6 +267,8 @@ Flow:
    4. on exit: save upload, after-stop scripts, `GameAfterExitEvent` (skipped if the launch throws)
 3. Process start can be intercepted through `IGameProcessStarter` (`Lapis.SDK/Abstractions/IGameProcessStarter.cs`), implemented by `Lapis.Launcher.Services/Interposer/InterposerGameProcessStarter.cs`.
 
+On Linux, `ProcessTree` (`Lapis.SDK/Helpers/ProcessTree.cs`, with `LinuxProcessInfo`) treats a zombie descendant as exited (`HasExited` asks `kill(pid, 0)` about a process that isn't our child, which a zombie passes). Wine's own processes (`services.exe`, `winedevice.exe`, `plugplay.exe`, `explorer.exe`, `rpcss.exe`, `svchost.exe`, ... run from the prefix's `system32`/`syswow64`, and `wineserver`) don't keep a game running unless one is the first process; they're still killed on Stop. They outlive the game while anything else uses the prefix, such as the pipe relay, which is only stopped after the game exits. Every launcher process wait uses `WaitForExitAsync`, or subscribes to `Exited` before starting or enabling events and then checks `HasExited`.
+
 Running state is `GameClient.IsRunning`/`Stop` (a singleton), polled by a timer in `GameActionBarViewModel` (`StartRunningCheck`, `CheckRunningState`). There is no started/stopped UI event; `Custom/CloudSync/CloudSyncTracker.cs` follows the plugin events instead.
 
 ## Saves and cloud status
@@ -272,6 +307,7 @@ Debug builds have view fixtures (previewed with `LANCOMMANDER_FIXTURE`, and used
 ## Roadmap
 
 - **Stage 1: standalone platform (done).** 1A branches (`main`, `dev`, base tag) and milestone-stamped versions; 1B Lapis CI/CD (`ci-tests`, `dev-launcher`, `dev-server`, `release`); 1C dead projects removed, ServiceDefaults folded into the server; 1D `LANCommander.*` renamed to `Lapis.*`; 1E fast, isolated test suites with no screenshot baselines, CI green.
-- **Stage 2 (next): game records and content hashing.** Starting point: a launcher `GameRecord` stencil (the launcher's own record of a game, beside upstream's models) and a deterministic `BLAKE3` `TreeHash` engine (a reproducible hash of a game's file tree). Open it by setting `LapisMilestone` to `stage2` (and `LapisVersion` to the release it ships as).
+- **Stage 2 (in progress; `LapisMilestone` `stage2`, shipping as 0.2.0): a local-first, server-optional launcher.** 2A (done): `GameRecord` (`records.db`) adopted from `LANCommander.db`, `lapis-tree-v1` BLAKE3 tree hashes, Linux game-exit fixes in `ProcessTree`. 2B: provider-based, server-optional boot (records become the library's source; the LANCommander server one provider). 2C: the shell, Limusic-style Settings and a Windows installer.
+- **Stage 3: Base + Overlay layering** (`GameLayer` overlays applied over a hashed base, `.lapis-vanilla/` originals) **and `lapis-pack`**, the native game importer (LapisPacker writing `lapis_tree.json` with the same spec).
 - **Stage 4: server UI and domain simplified**, replacing the upstream Radzen admin UI (why its bUnit/Playwright suite wasn't carried forward).
-- Stages 3, 5 and 6: not defined here yet; add them as they're planned.
+- Stages 5 and 6: not defined here yet; add them as they're planned.

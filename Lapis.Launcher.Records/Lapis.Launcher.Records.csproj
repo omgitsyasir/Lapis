@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Lapis's own record of each game (GameRecord), in its own SQLite file (records.db in the Lapis data
+    folder) with its own EF Core migrations, apart from the upstream LANCommander.db, which stays a copy of
+    the server's data. See README.md.
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lapis.Launcher.Records.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Read only, by LegacyGameAdopter: Lapis never adds tables or migrations to LANCommander.db -->
+    <ProjectReference Include="..\Lapis.Launcher.Data\Lapis.Launcher.Data.csproj" />
+    <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />
+  </ItemGroup>
+
+</Project>

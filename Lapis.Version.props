@@ -17,7 +17,7 @@
 <Project>
   <PropertyGroup>
     <LapisVersion>0.2.0</LapisVersion>
-    <LapisMilestone>stage1</LapisMilestone>
+    <LapisMilestone>stage2</LapisMilestone>
     <LapisApiVersion>2.2.1</LapisApiVersion>
     <LapisRepositoryUrl>https://github.com/omgitsyasir/Lapis</LapisRepositoryUrl>
 

@@ -1,0 +1,65 @@
+{
+  "blake3": ["", "abc", "BLAKE3"],
+  "trees": [
+    { "name": "empty", "exclude": [], "files": [] },
+    {
+      "name": "basic",
+      "exclude": [],
+      "files": [
+        { "path": "Game.exe", "base64": "TVqQAAMAAAAEAAAA//8AALgAAAAAAAAAQAAAAAAAAAA=" },
+        { "path": "data/level1.pak", "text": "level one" },
+        { "path": "data/Level2.pak", "text": "level two" },
+        { "path": "readme.txt", "text": "line one\r\nline two\r\n" },
+        { "path": "a/b/c/d/deep.txt", "text": "deep" },
+        { "path": "empty.dat", "text": "" }
+      ]
+    },
+    {
+      "name": "utf8-order",
+      "exclude": [],
+      "files": [
+        { "path": ".txt", "text": "private use" },
+        { "path": "😀.txt", "text": "emoji" },
+        { "path": "a.txt", "text": "a" },
+        { "path": "B.txt", "text": "B" },
+        { "path": "é.txt", "text": "e acute" },
+        { "path": "z/a", "text": "z/a" },
+        { "path": "z-a", "text": "z-a" },
+        { "path": "z.a", "text": "z.a" }
+      ]
+    },
+    {
+      "name": "nfd-names",
+      "exclude": [],
+      "files": [ { "path": "Café/Aé.txt", "text": "decomposed names" } ]
+    },
+    {
+      "name": "exclusions",
+      "exclude": ["saves/", "**/*.log", "/Config\\User.ini", "./cache/**"],
+      "files": [
+        { "path": "Game.exe", "text": "game" },
+        { "path": "lapis_tree.json", "text": "{}" },
+        { "path": "lapis_manifest.json", "text": "{\"generatedOn\":\"now\"}" },
+        { "path": ".lancommander/00000000-0000-0000-0000-000000000001/Manifest.yml", "text": "Title: x" },
+        { "path": ".lapis-vanilla/Game.exe", "text": "vanilla" },
+        { "path": ".lapispacker/lapis.json", "text": "{}" },
+        { "path": "SAVES/slot1.sav", "text": "save" },
+        { "path": "Saves.txt", "text": "not a folder" },
+        { "path": "logs/run.log", "text": "log" },
+        { "path": "sub/dir/trace.LOG", "text": "log" },
+        { "path": "config/user.ini", "text": "user" },
+        { "path": "config/default.ini", "text": "default" },
+        { "path": "cache/shaders/a.bin", "text": "shader" },
+        { "path": "data/sub/lapis_tree.json", "text": "not at the root" }
+      ]
+    },
+    {
+      "name": "large",
+      "exclude": [],
+      "files": [
+        { "path": "big.bin", "repeat": "mod251", "size": 3145829 },
+        { "path": "chunk.bin", "repeat": "mod251", "size": 1025 }
+      ]
+    }
+  ]
+}

@@ -15,8 +15,11 @@ using Lapis.Launcher.Custom.Integrations;
 using Lapis.Launcher.Custom.Library;
 using Lapis.Launcher.Custom.Overlay;
 using Lapis.Launcher.Custom.Overlay.Input;
+using Lapis.Launcher.Custom.Records;
 using Lapis.Launcher.Custom.Saves;
 using Lapis.Launcher.Plugins.Extensions;
+using Lapis.Launcher.Records;
+using Lapis.Launcher.Services.Custom.TreeHash;
 using Lapis.SDK.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -60,6 +63,12 @@ public static class CustomServices
         services.AddSingleton<LapisCapabilityService>();
         services.AddSingleton<LapisUserContext>();
         services.AddSingleton<LapisClientStartup>();
+
+        // Game records (records.db, apart from LANCommander.db), the adoption of LANCommander.db's games into them,
+        // and BLAKE3 tree hashes of install folders
+        services.AddLapisRecords();
+        services.AddSingleton<LapisRecordsStartup>();
+        services.AddSingleton<TreeHashService>();
 
         // Devices: this computer's id and name, sent to the server in X-Lapis-Device-* headers and edited
         // under Player Identity
@@ -136,6 +145,15 @@ public static class CustomServices
         catch (Exception ex)
         {
             services.GetService<ILogger<LapisClientStartup>>()?.LogError(ex, "Lapis features couldn't start");
+        }
+
+        try
+        {
+            services.GetRequiredService<LapisRecordsStartup>().Start();
+        }
+        catch (Exception ex)
+        {
+            services.GetService<ILogger<LapisRecordsStartup>>()?.LogError(ex, "[Records] Game records couldn't start");
         }
 
         try

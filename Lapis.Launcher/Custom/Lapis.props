@@ -22,6 +22,11 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Lapis.Custom.Contracts\Lapis.Custom.Contracts.csproj" />
   </ItemGroup>
 
+  <!-- Game records (records.db): GameRecord and its EF Core migrations -->
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Lapis.Launcher.Records\Lapis.Launcher.Records.csproj" />
+  </ItemGroup>
+
   <!-- lapis-pipe-relay.exe (net48, run in Wine prefixes on Linux) beside the launcher, in builds and publishes.
        Built for its own framework and copied, never referenced as an assembly. -->
   <ItemGroup>

@@ -1,0 +1,365 @@
+{
+  "spec": "lapis-tree-v1",
+  "generatedBy": "reference-go (lukechampine.com/blake3 v1.5.3)",
+  "blake3": [
+    {
+      "input": "",
+      "hex": "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+    },
+    {
+      "input": "abc",
+      "hex": "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
+    },
+    {
+      "input": "BLAKE3",
+      "hex": "f890484173e516bfd935ef3d22b912dc9738de38743993cfedf2c9473b3216a4"
+    }
+  ],
+  "trees": [
+    {
+      "name": "empty",
+      "exclude": [],
+      "files": [],
+      "expected": {
+        "exclude": [
+          ".lancommander/",
+          ".lapis-vanilla/",
+          ".lapispacker/",
+          "lapis_manifest.json",
+          "lapis_tree.json"
+        ],
+        "entries": [],
+        "root": "tree:blake3:e63b7e00523b61d5dd1af5840528664df1f2ee1e50e33c320d75153c60841371"
+      }
+    },
+    {
+      "name": "basic",
+      "exclude": [],
+      "files": [
+        {
+          "path": "Game.exe",
+          "base64": "TVqQAAMAAAAEAAAA//8AALgAAAAAAAAAQAAAAAAAAAA="
+        },
+        {
+          "path": "data/level1.pak",
+          "text": "level one"
+        },
+        {
+          "path": "data/Level2.pak",
+          "text": "level two"
+        },
+        {
+          "path": "readme.txt",
+          "text": "line one\r\nline two\r\n"
+        },
+        {
+          "path": "a/b/c/d/deep.txt",
+          "text": "deep"
+        },
+        {
+          "path": "empty.dat"
+        }
+      ],
+      "expected": {
+        "exclude": [
+          ".lancommander/",
+          ".lapis-vanilla/",
+          ".lapispacker/",
+          "lapis_manifest.json",
+          "lapis_tree.json"
+        ],
+        "entries": [
+          {
+            "path": "Game.exe",
+            "size": 32,
+            "blake3": "d340ef212729c31fe4cdc76cbf96746273b1036add5381b43b8dc43764abe14d"
+          },
+          {
+            "path": "a/b/c/d/deep.txt",
+            "size": 4,
+            "blake3": "767885516adbf240135fb4d401dc157f4be7b7bd3a24adb62d34f0eb6a7fee7d"
+          },
+          {
+            "path": "data/Level2.pak",
+            "size": 9,
+            "blake3": "2de240f5a3927fb00866cf626afac6990d0381c754ef934976ae9b383777fe8b"
+          },
+          {
+            "path": "data/level1.pak",
+            "size": 9,
+            "blake3": "5efd1fa9c8cf779547649d9775cdffe7822c5c157701de5fbc7321e66eff7031"
+          },
+          {
+            "path": "empty.dat",
+            "size": 0,
+            "blake3": "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+          },
+          {
+            "path": "readme.txt",
+            "size": 20,
+            "blake3": "5d07214be4f9285381a5a5329905178c8e48a379ef13d3da69dd5a105875c773"
+          }
+        ],
+        "root": "tree:blake3:dc4401eead8da3952296658c5769dcde200592c9af3968455722fba192c8ed10"
+      }
+    },
+    {
+      "name": "utf8-order",
+      "exclude": [],
+      "files": [
+        {
+          "path": ".txt",
+          "text": "private use"
+        },
+        {
+          "path": "😀.txt",
+          "text": "emoji"
+        },
+        {
+          "path": "a.txt",
+          "text": "a"
+        },
+        {
+          "path": "B.txt",
+          "text": "B"
+        },
+        {
+          "path": "é.txt",
+          "text": "e acute"
+        },
+        {
+          "path": "z/a",
+          "text": "z/a"
+        },
+        {
+          "path": "z-a",
+          "text": "z-a"
+        },
+        {
+          "path": "z.a",
+          "text": "z.a"
+        }
+      ],
+      "expected": {
+        "exclude": [
+          ".lancommander/",
+          ".lapis-vanilla/",
+          ".lapispacker/",
+          "lapis_manifest.json",
+          "lapis_tree.json"
+        ],
+        "entries": [
+          {
+            "path": "B.txt",
+            "size": 1,
+            "blake3": "9f9524ca18c0cc03aef1a0b84faed9375e5d19575e9328e65fea72991f0f58cf"
+          },
+          {
+            "path": "a.txt",
+            "size": 1,
+            "blake3": "17762fddd969a453925d65717ac3eea21320b66b54342fde15128d6caf21215f"
+          },
+          {
+            "path": "z-a",
+            "size": 3,
+            "blake3": "783bcca6b358cc887454189234fb6cbbc25b74c6fc8ab5a1dd130a0561b75cf0"
+          },
+          {
+            "path": "z.a",
+            "size": 3,
+            "blake3": "227f9c2fc5c7681ac4e69e38ab48fe3331571867d0a8f783caef1c0990288dd8"
+          },
+          {
+            "path": "z/a",
+            "size": 3,
+            "blake3": "a6f333a161af064e2ea59dd57ffc80ee9b5d6cee9fb76ebc24c0a69cc39a1440"
+          },
+          {
+            "path": "é.txt",
+            "size": 7,
+            "blake3": "2d0db1c342cc8cf81ce85cab7217b587d7cc1263e9a403a468f151566d91deef"
+          },
+          {
+            "path": ".txt",
+            "size": 11,
+            "blake3": "853e740d309c651036a853e65b912a62f95677cd61051cedf85ae9964e931324"
+          },
+          {
+            "path": "😀.txt",
+            "size": 5,
+            "blake3": "ce675280f2e554cb466241b662033c6cc1707247143d0e16425196ca0522df06"
+          }
+        ],
+        "root": "tree:blake3:6a3e968e4fffef3212a4399aa55f30936ed75a8695e1e11ffdc1417f4300f785"
+      }
+    },
+    {
+      "name": "nfd-names",
+      "exclude": [],
+      "files": [
+        {
+          "path": "Café/Aé.txt",
+          "text": "decomposed names"
+        }
+      ],
+      "expected": {
+        "exclude": [
+          ".lancommander/",
+          ".lapis-vanilla/",
+          ".lapispacker/",
+          "lapis_manifest.json",
+          "lapis_tree.json"
+        ],
+        "entries": [
+          {
+            "path": "Café/Aé.txt",
+            "size": 16,
+            "blake3": "3a473c96f0b640293aa2e145b0b7390d8e5332b8cc7541c129314d47a0dfaf49"
+          }
+        ],
+        "root": "tree:blake3:ac1f45ff2ef16086fb0874c02615096d3e72d4db5f92d87b9dea7a6723d22d2f"
+      }
+    },
+    {
+      "name": "exclusions",
+      "exclude": [
+        "saves/",
+        "**/*.log",
+        "/Config\\User.ini",
+        "./cache/**"
+      ],
+      "files": [
+        {
+          "path": "Game.exe",
+          "text": "game"
+        },
+        {
+          "path": "lapis_tree.json",
+          "text": "{}"
+        },
+        {
+          "path": "lapis_manifest.json",
+          "text": "{\"generatedOn\":\"now\"}"
+        },
+        {
+          "path": ".lancommander/00000000-0000-0000-0000-000000000001/Manifest.yml",
+          "text": "Title: x"
+        },
+        {
+          "path": ".lapis-vanilla/Game.exe",
+          "text": "vanilla"
+        },
+        {
+          "path": ".lapispacker/lapis.json",
+          "text": "{}"
+        },
+        {
+          "path": "SAVES/slot1.sav",
+          "text": "save"
+        },
+        {
+          "path": "Saves.txt",
+          "text": "not a folder"
+        },
+        {
+          "path": "logs/run.log",
+          "text": "log"
+        },
+        {
+          "path": "sub/dir/trace.LOG",
+          "text": "log"
+        },
+        {
+          "path": "config/user.ini",
+          "text": "user"
+        },
+        {
+          "path": "config/default.ini",
+          "text": "default"
+        },
+        {
+          "path": "cache/shaders/a.bin",
+          "text": "shader"
+        },
+        {
+          "path": "data/sub/lapis_tree.json",
+          "text": "not at the root"
+        }
+      ],
+      "expected": {
+        "exclude": [
+          "**/*.log",
+          ".lancommander/",
+          ".lapis-vanilla/",
+          ".lapispacker/",
+          "cache/**",
+          "config/user.ini",
+          "lapis_manifest.json",
+          "lapis_tree.json",
+          "saves/"
+        ],
+        "entries": [
+          {
+            "path": "Game.exe",
+            "size": 4,
+            "blake3": "495e2558070e4d3aa334ff9a0d76efef3e824dde7c0310b088fccc3ffa6d91c7"
+          },
+          {
+            "path": "Saves.txt",
+            "size": 12,
+            "blake3": "e957c974707d495f9d2864ea783b4e5c427db25597b8ab5b49203f59359d1994"
+          },
+          {
+            "path": "config/default.ini",
+            "size": 7,
+            "blake3": "f78761cf8c3621e851097dff9a4b04633626e62e1f419444898fae02960d89ef"
+          },
+          {
+            "path": "data/sub/lapis_tree.json",
+            "size": 15,
+            "blake3": "f7c5de5ade5c12a4e4fb73b3102008127076c5a68e0395a8b481b69a2b38b75d"
+          }
+        ],
+        "root": "tree:blake3:01b5d06b8a54f63f79ae875fcd2b84ac895d89bd53bbfda161dd879b51b72717"
+      }
+    },
+    {
+      "name": "large",
+      "exclude": [],
+      "files": [
+        {
+          "path": "big.bin",
+          "repeat": "mod251",
+          "size": 3145829
+        },
+        {
+          "path": "chunk.bin",
+          "repeat": "mod251",
+          "size": 1025
+        }
+      ],
+      "expected": {
+        "exclude": [
+          ".lancommander/",
+          ".lapis-vanilla/",
+          ".lapispacker/",
+          "lapis_manifest.json",
+          "lapis_tree.json"
+        ],
+        "entries": [
+          {
+            "path": "big.bin",
+            "size": 3145829,
+            "blake3": "e0ae89769176dc7c9ee6308ae6a42bf497c2377406c18c502fc992d450312d36"
+          },
+          {
+            "path": "chunk.bin",
+            "size": 1025,
+            "blake3": "d00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444"
+          }
+        ],
+        "root": "tree:blake3:4befafa49a86356b5db1f7d9ebbe7bf857c101a2023d03dda4dfb841dfd0eaa2"
+      }
+    }
+  ]
+}
