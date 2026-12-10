@@ -20,7 +20,7 @@
 # rather than building FFmpeg separately and swapping a file.
 #
 # Expected to run inside one of VideoLAN's own toolchain images, which is how VLC
-# builds upstream; see .github/workflows/LANCommander.VLC.yml.
+# builds upstream; see .github/workflows/Lapis.VLC.yml.
 #
 # Usage:
 #   build-vlc-lgpl.sh <host-triplet> <output-dir>

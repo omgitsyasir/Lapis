@@ -1,0 +1,63 @@
+﻿@using Lapis.Server.Data
+@using Lapis.Server.UI.Controls
+@using Lapis.Server.Settings.Enums
+@using Lapis.Server.Services.Abstractions
+@inject NavigationManager NavigationManager
+@inject IVersionProvider VersionProvider
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    
+    <Theme />
+    <link rel="stylesheet" href="_content/XtermBlazor/XtermBlazor.min.css?v=@v"  />
+    <link rel="stylesheet" href="_content/PSC.Blazor.Components.MarkdownEditor/css/markdowneditor.css?v=@v" />
+    <link rel="stylesheet" href="_content/PSC.Blazor.Components.MarkdownEditor/css/easymde.min.css?v=@v" />
+    <link rel="stylesheet" href="_content/Lapis.Server.UI/ui.css?v=@v" />
+    <link rel="stylesheet" href="css/app.css?v=@v" />
+    <link rel="stylesheet" href="css/custom.css?v=@v" />
+    @* CUSTOM: Lapis tab title, icon and branding styles *@
+    <title>Lapis</title>
+    <link rel="icon" type="image/png" href="custom/lapis.png" />
+    <link rel="stylesheet" href="custom/lapis.css?v=@v" />
+</head>
+<body data-theme="dark">
+
+
+    <div class="page-wrapper">
+        <ComponentHost @rendermode="InteractiveServer" />
+        <LocalTimeInitializer @rendermode="InteractiveServer" />
+
+        <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+    </div>
+
+    <script src="_framework/blazor.web.js?v=@v"></script>
+    <ThemeScripts />
+
+    <script type="module" src="@Lapis.Server.UI.UIAssets.BundleUrl"></script>
+    <script src="_content/PSC.Blazor.Components.MarkdownEditor/js/easymde.min.js?v=@v"></script>
+    <script src="_content/PSC.Blazor.Components.MarkdownEditor/js/markdownEditor.js?v=@v"></script>
+    <script src="js/pages-editor.js?v=@v"></script>
+
+    <script src="_content/XtermBlazor/XtermBlazor.min.js?v=@v"></script>
+
+    <script src="_content/BlazorMonaco/jsInterop.js?v=@v"></script>
+    <script src="_content/BlazorMonaco/lib/monaco-editor/min/vs/loader.js?v=@v"></script>
+    <script src="_content/BlazorMonaco/lib/monaco-editor/min/vs/editor/editor.main.js?v=@v"></script>
+</body>
+</html>
+
+@code {
+    private string v => VersionProvider.GetCurrentVersion().ToString();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (DatabaseContext.Provider == DatabaseProvider.Unknown && !NavigationManager.Uri.Contains("/FirstTimeSetup"))
+        {
+            NavigationManager.NavigateTo("/FirstTimeSetup", true);
+        }
+    }
+}

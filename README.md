@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="LANCommander.Launcher/Custom/Assets/lapis.png" alt="Lapis" width="128" height="128" />
+<img src="Lapis.Launcher/Custom/Assets/lapis.png" alt="Lapis" width="128" height="128" />
 
 # Lapis
 
@@ -133,11 +133,11 @@ See the [LANCommander documentation](https://docs.lancommander.app) for the plat
 
 | Part | Project | What Lapis adds |
 |---|---|---|
-| Server | `LANCommander.Server` (ASP.NET Core, Blazor, EF Core, Hangfire) | `Custom/`: achievements, Bridge Profiles, Steam import, `/api/Custom/*` |
-| Launcher | `LANCommander.Launcher` (Avalonia) | `Custom/`: bridges, achievements, overlay, compatibility layer |
-| Contracts | `LANCommander.Custom.Contracts` | Versioned DTOs and routes both halves share |
-| Pipe relay | `LANCommander.Custom.WinePipeRelay` (.NET Framework 4.8) | `lapis-pipe-relay.exe`, run inside Wine |
-| SDK | `LANCommander.SDK` | Unchanged from upstream |
+| Server | `Lapis.Server` (ASP.NET Core, Blazor, EF Core, Hangfire) | `Custom/`: achievements, Bridge Profiles, Steam import, `/api/Custom/*` |
+| Launcher | `Lapis.Launcher` (Avalonia) | `Custom/`: bridges, achievements, overlay, compatibility layer |
+| Contracts | `Lapis.Custom.Contracts` | Versioned DTOs and routes both halves share |
+| Pipe relay | `Lapis.Custom.WinePipeRelay` (.NET Framework 4.8) | `lapis-pipe-relay.exe`, run inside Wine |
+| SDK | `Lapis.SDK` | Unchanged from upstream |
 
 Launchers feature-detect Lapis servers with `GET /api/Custom/Capabilities` and its `X-Lapis-Api-Version` header, so each side degrades gracefully against a stock counterpart.
 
@@ -165,12 +165,12 @@ The assemblies keep the LANCommander base version, which launchers and servers c
 Requires the .NET 10 SDK, and Node.js for the server's front end.
 
 ```powershell
-dotnet build LANCommander.Launcher/LANCommander.Launcher.csproj
+dotnet build Lapis.Launcher/Lapis.Launcher.csproj
 ```
 
 ```powershell
-cd LANCommander.Server; npm ci; cd ../LANCommander.Server.UI; npm ci; cd ..
-dotnet build LANCommander.Server/LANCommander.Server.csproj
+cd Lapis.Server; npm ci; cd ../Lapis.Server.UI; npm ci; cd ..
+dotnet build Lapis.Server/Lapis.Server.csproj
 ```
 
 `pwsh Scripts/build-lapis.ps1` builds the release archives and the Docker image locally into `artifacts/lapis/`.
@@ -178,7 +178,7 @@ dotnet build LANCommander.Server/LANCommander.Server.csproj
 <details>
 <summary>Repository layout and branches</summary>
 
-Project, namespace and assembly names stay `LANCommander.*` so upstream changes keep merging cleanly. Lapis code lives in each project's `Custom/` folder and in the `LANCommander.Custom.*` projects. See [CLAUDE.md](CLAUDE.md) for the layout and the isolation rules.
+Project, namespace and assembly names stay `Lapis.*` so upstream changes keep merging cleanly. Lapis code lives in each project's `Custom/` folder and in the `Lapis.Custom.*` projects. See [CLAUDE.md](CLAUDE.md) for the layout and the isolation rules.
 
 | Branch | Purpose |
 |---|---|

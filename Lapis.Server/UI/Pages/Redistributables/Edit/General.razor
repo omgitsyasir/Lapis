@@ -1,0 +1,74 @@
+@page "/Redistributables/{id:guid}"
+@page "/Redistributables/{id:guid}/General"
+@page "/Redistributables/Add"
+@using Lapis.SDK.Enums
+@using Lapis.Server.Models
+@using Lapis.Server.UI.Pages.Redistributables.Components
+@attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
+@inject GameService GameService
+@inject DialogService Dialogs
+
+<RedistributableEditView @ref="EditView" Id="Id">
+    <TitleTemplate>
+        @(Id == Guid.Empty ? "Add New Redistributable" : "General")
+    </TitleTemplate>
+    <TitleExtraTemplate>
+        @if (context.Id != Guid.Empty)
+        {
+            <Button Icon="IconType.Export" OnClick="() => OpenExportDialogAsync(context)">Export</Button>
+        }
+
+        <Button Primary OnClick="() => EditView!.Save()">Save</Button>
+    </TitleExtraTemplate>
+    <ChildContent>
+        <Form Model="context" OnSubmit="() => EditView!.Save()">
+            <FormItem Label="Name" Required>
+                <TextInput @bind-Value="context.Name" AutoFocus="context.Id == Guid.Empty" />
+            </FormItem>
+
+            <FormItem Label="Notes">
+                <TextArea @bind-Value="context.Notes" MaxLength="2000" Counter />
+            </FormItem>
+
+            <FormItem Label="Description">
+                <TextArea @bind-Value="context.Description" MaxLength="500" Counter />
+            </FormItem>
+
+            <FormItem Label="Games">
+                <Transfer TItem="Game"
+                          Items="Games"
+                          Values="context.Games"
+                          ValuesChanged="games => context.Games = games.ToList()"
+                          Text="g => g.Title"
+                          SourceTitle="Available"
+                          TargetTitle="Selected"
+                          Searchable
+                          Style="height: 350px" />
+            </FormItem>
+        </Form>
+    </ChildContent>
+</RedistributableEditView>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    ICollection<Game> Games = new List<Game>();
+    RedistributableEditView? EditView;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Games = await GameService
+            .AsNoTracking()
+            .SortBy(g => String.IsNullOrWhiteSpace(g.SortTitle) ? g.Title : g.SortTitle)
+            .GetAsync(g => g.Type == GameType.MainGame || g.ShowInLibrary || g.BaseGame == null);
+
+        Games = Games.OrderByTitle(g => String.IsNullOrWhiteSpace(g.SortTitle) ? g.Title : g.SortTitle).ToList();
+    }
+
+    Task OpenExportDialogAsync(Redistributable redistributable) =>
+        Dialogs.OpenAsync<ExportDialog, ExportDialogOptions, bool>($"Export {redistributable.Name}", new ExportDialogOptions
+        {
+            RecordId = redistributable.Id,
+            RecordType = ImportExportRecordType.Redistributable,
+        }, new DialogSettings { OkText = "Export" });
+}

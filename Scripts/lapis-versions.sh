@@ -41,8 +41,8 @@ if [ "lapis-v$LAPIS" != "$TAG" ]; then
 fi
 
 BASE=$(read_property Version Directory.Build.props)
-[ -n "$BASE" ] || BASE=$(read_property Version LANCommander.Server/LANCommander.Server.csproj)
-[ -n "$BASE" ] || BASE=$(read_property Version LANCommander.Launcher/LANCommander.Launcher.csproj)
+[ -n "$BASE" ] || BASE=$(read_property Version Lapis.Server/Lapis.Server.csproj)
+[ -n "$BASE" ] || BASE=$(read_property Version Lapis.Launcher/Lapis.Launcher.csproj)
 if [ -z "$BASE" ]; then
   BASE=$(git describe --tags --abbrev=0 --match 'v[1-9]*' 2>/dev/null || true)
   BASE=${BASE#v}

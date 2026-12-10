@@ -1,0 +1,7 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <ItemGroup>
+      <ProjectReference Include="..\Lapis.Server.Services\Lapis.Server.Services.csproj" />
+    </ItemGroup>
+
+</Project>

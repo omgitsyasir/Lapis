@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="coverlet.collector">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <!-- Compiles the plugin assemblies the plugin installation tests package -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <!-- A real relay server for games started through RelayGameProcessStarter to join -->
+    <PackageReference Include="LANCommander.Interposer.Relay" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lapis.Launcher.Services\Lapis.Launcher.Services.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Models\Lapis.Launcher.Models.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Data\Lapis.Launcher.Data.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Settings\Lapis.Launcher.Settings.csproj" />
+    <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />
+    <ProjectReference Include="..\Lapis.PluginManagement\Lapis.PluginManagement.csproj" />
+  </ItemGroup>
+
+</Project>

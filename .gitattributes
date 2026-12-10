@@ -159,12 +159,12 @@ PKGBUILD          text eol=lf
 ###############################################################################
 # Vendored & generated | keep out of language stats and diffs
 ###############################################################################
-LANCommander.Server/wwwroot/lib/**        linguist-vendored
+Lapis.Server/wwwroot/lib/**        linguist-vendored
 
 *.min.js   -diff linguist-generated
 *.min.css  -diff linguist-generated
 *.map      -diff linguist-generated
-LANCommander.Server/wwwroot/lib/dropzone/dist/dropzone-min.js -diff linguist-generated
+Lapis.Server/wwwroot/lib/dropzone/dist/dropzone-min.js -diff linguist-generated
 
 # EF Core model snapshots are machine-written and enormous
 **/Migrations/DatabaseContextModelSnapshot.cs -diff linguist-generated

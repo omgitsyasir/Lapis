@@ -1,0 +1,60 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="coverlet.collector"/>
+        <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk"/>
+        <PackageReference Include="Moq" />
+        <PackageReference Include="Shouldly" />
+        <PackageReference Include="xunit"/>
+        <PackageReference Include="Xunit.Extensions.TestDependency" />
+        <PackageReference Include="xunit.runner.visualstudio"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+        <PackageReference Include="System.Text.Encodings.Web" />
+        <PackageReference Include="Microsoft.CodeAnalysis.Common" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Xunit"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Lapis.Server\Lapis.Server.csproj" />
+        <ProjectReference Include="..\Lapis.Server.Services\Lapis.Server.Services.csproj" />
+    </ItemGroup>
+
+    <!--
+      A plugin with a database context and migrations for every engine. Built first, not referenced:
+      the tests deploy it to a plugins folder and load it the way the server loads plugins, in its
+      own load context, so its assemblies go to SamplePlugin\ rather than beside the tests'.
+    -->
+    <ItemGroup>
+        <SamplePluginProject Include="..\Lapis.Server.Tests.SamplePlugin\**\*.csproj" />
+        <ProjectReference Include="@(SamplePluginProject)" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
+    <Target Name="CopySamplePlugin" AfterTargets="Build">
+        <MSBuild Projects="@(SamplePluginProject)" Targets="GetTargetPath">
+            <Output TaskParameter="TargetOutputs" ItemName="_SamplePluginAssembly" />
+        </MSBuild>
+        <Copy SourceFiles="@(_SamplePluginAssembly)" DestinationFolder="$(OutDir)SamplePlugin\" SkipUnchangedFiles="true" />
+    </Target>
+
+    <ItemGroup>
+      <None Update="Files\lotrbfme2.lcx">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Update="Files\pcgamingwiki-half-life.html">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+    </ItemGroup>
+
+</Project>

@@ -1,0 +1,31 @@
+@using Lapis.Server.Data
+@using Lapis.Server.Settings
+@using Lapis.Server.Settings.Enums
+@using Microsoft.Extensions.Options
+@inject NavigationManager NavigationManager
+@inject IOptions<Settings> Settings
+
+@code {
+    protected override void OnInitialized()
+    {
+        if (DatabaseContext.Provider == DatabaseProvider.Unknown)
+        {
+            NavigationManager.NavigateTo("/FirstTimeSetup");
+            return;
+        }
+
+        var currentUri = new Uri(NavigationManager.Uri);
+        var returnUrl = currentUri.AbsolutePath;
+
+        var authentication = Settings.Value.Server.Authentication;
+        var providerCount = authentication.AuthenticationProviders?.Count() ?? 0;
+
+        // Only route through the external provider flow when auto-redirect is enabled and
+        // at least one provider is configured. The ExternalLogin page will challenge the
+        // single provider directly or present the list when multiple are available.
+        if (authentication.AutoRedirectToProvider && providerCount > 0)
+            NavigationManager.NavigateTo($"/ExternalLogin?ReturnUrl={returnUrl}", true);
+        else
+            NavigationManager.NavigateTo($"/Login?ReturnUrl={returnUrl}", true);
+    }
+}

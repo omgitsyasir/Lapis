@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lapis.Launcher.ViewModels"
+             xmlns:svg="using:Avalonia.Svg.Skia"
+             xmlns:lapis="using:Lapis.Launcher.Custom.Views"
+             x:Class="Lapis.Launcher.Views.SplashView"
+             x:DataType="vm:SplashViewModel">
+
+    <Grid>
+        <!-- Background image (set from code-behind) -->
+        <Image x:Name="BackgroundImage" Stretch="UniformToFill" />
+
+        <!-- Dark overlay for readability on any background -->
+        <Border Background="#AA000000" />
+
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="24">
+            <!-- Logo -->
+            <!-- CUSTOM: Lapis wordmark replaces the LANCommander logo -->
+            <svg:Svg Path="/Assets/logo.svg" IsVisible="False"
+                     Width="350"
+                     HorizontalAlignment="Center" />
+            <lapis:LapisWordmark Height="72" />
+
+            <!-- Loading indicator -->
+            <StackPanel HorizontalAlignment="Center" Spacing="12" IsVisible="{Binding IsLoading}">
+                <ProgressBar IsIndeterminate="True"
+                             Width="200"
+                             Height="4" />
+                <TextBlock Text="{Binding StatusMessage}"
+                           Foreground="White"
+                           Opacity="0.75"
+                           FontSize="{DynamicResource FontSizeCaption}"
+                           HorizontalAlignment="Center" />
+            </StackPanel>
+        </StackPanel>
+
+    </Grid>
+</UserControl>

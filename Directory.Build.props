@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework Condition="'$(MSBuildProjectName)' != 'LANCommander.SDK' and '$(MSBuildProjectName)' != 'LANCommander.SDK.SourceGenerators' and '$(MSBuildProjectName)' != 'LANCommander.Steam'">net10.0</TargetFramework>
+    <TargetFramework Condition="'$(MSBuildProjectName)' != 'Lapis.SDK' and '$(MSBuildProjectName)' != 'Lapis.SDK.SourceGenerators' and '$(MSBuildProjectName)' != 'Lapis.Steam'">net10.0</TargetFramework>
 
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

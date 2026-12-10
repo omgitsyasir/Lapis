@@ -1,0 +1,12 @@
+@page "/Servers/{id:guid}/Scripts"
+@using Lapis.SDK.Enums
+@using Lapis.Server.UI.Pages.Servers.Components
+@attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
+
+<ServerEditView Id="Id" Title="Scripts">
+    <ScriptEditor AllowedTypes="new[] { ScriptType.BeforeStart, ScriptType.AfterStop, ScriptType.GameStarted, ScriptType.GameStopped }" />
+</ServerEditView>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+}

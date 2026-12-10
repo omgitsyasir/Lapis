@@ -1,0 +1,270 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lapis.Launcher.ViewModels"
+             xmlns:local="using:Lapis.Launcher.Views.Components"
+             xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
+             x:Class="Lapis.Launcher.Views.Components.DownloadQueueItemView"
+             x:DataType="vm:InstallQueueItemViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Border.QueueItem">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <!-- Header is a click target for expand/collapse, not a button look: overlay hover only -->
+        <Style Selector="Button.QueueItemHeader:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource StateHoverBrush}" />
+        </Style>
+        <Style Selector="Button.QueueItemHeader:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource StatePressedBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Classes="QueueItem"
+            Classes.Expanded="{Binding IsExpanded}"
+            ClipToBounds="True">
+        <StackPanel>
+            <!-- Item header (clickable) -->
+            <Button Classes="QueueItemHeader"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Padding="18,16"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Command="{Binding $parent[local:DownloadQueueItemView].ToggleExpandedCommand}"
+                    CommandParameter="{Binding}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <!-- Cover art -->
+                    <Border Grid.Column="0" Width="48" Height="72"
+                            CornerRadius="{DynamicResource RadiusMedium}" ClipToBounds="True"
+                            VerticalAlignment="Center">
+                        <Panel>
+                            <Border Background="{DynamicResource SurfaceRaisedBrush}"
+                                    IsVisible="{Binding !HasCover}">
+                                <Icon Type="Regular" Value="{Binding FallbackIconValue}"
+                                      Width="20" Height="20"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Foreground="{DynamicResource TextTertiaryBrush}" />
+                            </Border>
+                            <local:Cover Source="{Binding CoverPath}"
+                                         Title="{Binding Title}"
+                                         IsVisible="{Binding HasCover}" />
+                        </Panel>
+                    </Border>
+
+                    <!-- Info -->
+                    <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center" Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="{Binding Title}"
+                                       FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding StatusKickerText}"
+                                       Classes="Kicker"
+                                       Foreground="{DynamicResource AccentTextBrush}"
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding IsActive}" />
+                        </StackPanel>
+
+                        <!-- Active state: sizes · percent · speed on one mono line, then the bar -->
+                        <TextBlock Classes="Mono"
+                                   FontSize="{DynamicResource FontSizeCaption}"
+                                   Foreground="{DynamicResource TextTertiaryBrush}"
+                                   IsVisible="{Binding IsActive}">
+                            <TextBlock.Text>
+                                <MultiBinding StringFormat="{}{0} · {1} · {2}">
+                                    <Binding Path="ProgressText" />
+                                    <Binding Path="PercentText" />
+                                    <Binding Path="SpeedText" />
+                                </MultiBinding>
+                            </TextBlock.Text>
+                        </TextBlock>
+                        <ProgressBar Value="{Binding Progress}"
+                                     Minimum="0" Maximum="1"
+                                     Height="6" MinHeight="6"
+                                     Margin="0,8,0,0"
+                                     Background="{DynamicResource SurfaceCanvasBrush}"
+                                     IsVisible="{Binding IsActive}" />
+
+                        <!-- Queued state -->
+                        <TextBlock Text="{DynamicResource Queued}"
+                                   FontSize="{DynamicResource FontSizeKicker}"
+                                   Foreground="{DynamicResource TextDisabledBrush}"
+                                   IsVisible="{Binding IsQueued}" />
+
+                        <!-- Completed state -->
+                        <StackPanel Orientation="Horizontal" Spacing="6"
+                                    IsVisible="{Binding IsCompleted}">
+                            <TextBlock Text="{DynamicResource Complete}"
+                                       FontSize="{DynamicResource FontSizeKicker}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding CompletedOnText}"
+                                   FontSize="{DynamicResource FontSizeKicker}"
+                                   Foreground="{DynamicResource TextDisabledBrush}"
+                                   IsVisible="{Binding CompletedOnText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+
+                    <!-- Cancel button (active) -->
+                    <Button Grid.Column="2"
+                            Command="{Binding $parent[local:DownloadQueueItemView].CancelCommand}"
+                            CommandParameter="{Binding}"
+                            Classes="Secondary"
+                            Width="34" Height="34" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Cancel"
+                            IsVisible="{Binding IsActive}">
+                        <Icon Type="Regular" Value="X" Width="14" Height="14" Foreground="{DynamicResource ErrorTextBrush}" />
+                    </Button>
+                    
+                    <IconButton Grid.Column="2"
+                                Command="{Binding $parent[local:DownloadQueueItemView].RemoveCommand}"
+                                CommandParameter="{Binding}"
+                                Classes="Text Error"
+                                Width="32" Height="32"
+                                IconType="Regular"
+                                IconValue="X"
+                                IsVisible="{Binding IsQueued}" />
+
+                    <!-- Action buttons for completed items -->
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                Spacing="4"
+                                VerticalAlignment="Center"
+                                Margin="0,0,8,0"
+                                IsVisible="{Binding IsCompleted}">
+                        <IconButton Command="{Binding $parent[local:DownloadQueueItemView].PlayCommand}"
+                                    CommandParameter="{Binding}"
+                                    Text="{DynamicResource Play}"
+                                    Classes="Primary"
+                                    IconType="Fill"
+                                    IconValue="Play"
+                                    Height="32"
+                                    VerticalContentAlignment="Center" />
+                        <IconButton Command="{Binding $parent[local:DownloadQueueItemView].ViewInLibraryCommand}"
+                                    CommandParameter="{Binding}"
+                                    Classes="Glass"
+                                    IconValue="Books"
+                                    Width="32"
+                                    Height="32"
+                                    Padding="0"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Button>
+
+            <!-- Expanded detail panel -->
+            <Border IsVisible="{Binding IsExpanded}"
+                    Padding="16,8,16,12"
+                    Background="Transparent"
+                    BorderBrush="{DynamicResource SurfaceBrush}">
+                <Grid ColumnDefinitions="2*,3*">
+                    <!-- Task timeline -->
+                    <ItemsControl Grid.Column="0" ItemsSource="{Binding Tasks}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:InstallTaskItemViewModel">
+                            <Grid ColumnDefinitions="20,*" Height="24">
+                                <!-- Top half of connecting line (hidden for first item) -->
+                                <Border Grid.Column="0"
+                                        Width="2" Height="12"
+                                        Background="{DynamicResource SurfaceBrush}"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Top"
+                                        IsVisible="{Binding ShowTopLine}" />
+
+                                <!-- Bottom half of connecting line (hidden for last item) -->
+                                <Border Grid.Column="0"
+                                        Width="2" Height="12"
+                                        Background="{DynamicResource SurfaceBrush}"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Bottom"
+                                        IsVisible="{Binding ShowBottomLine}" />
+
+                                <!-- Filled dot (completed) -->
+                                <Ellipse Grid.Column="0"
+                                         Width="10" Height="10"
+                                         Fill="{DynamicResource AccentTextBrush}"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center"
+                                         IsVisible="{Binding IsCompleted}" />
+
+                                <!-- Running dot -->
+                                <Ellipse Grid.Column="0"
+                                         Width="10" Height="10"
+                                         Fill="{DynamicResource AccentTextBrush}"
+                                         Opacity="0.6"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center"
+                                         IsVisible="{Binding IsRunning}" />
+
+                                <!-- Outlined circle (queued) -->
+                                <Ellipse Grid.Column="0"
+                                         Width="10" Height="10"
+                                         Fill="Transparent"
+                                         Stroke="{DynamicResource AccentTextBrush}"
+                                         StrokeThickness="1.5"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center"
+                                         IsVisible="{Binding IsQueued}" />
+
+                                <!-- Failed dot -->
+                                <Ellipse Grid.Column="0"
+                                         Width="10" Height="10"
+                                         Fill="{DynamicResource ErrorBrush}"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center"
+                                         IsVisible="{Binding IsFailed}" />
+
+                                <!-- Skipped dot -->
+                                <Ellipse Grid.Column="0"
+                                         Width="10" Height="10"
+                                         Fill="{DynamicResource SurfaceBrush}"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center"
+                                         IsVisible="{Binding IsSkipped}" />
+
+                                <!-- Task label -->
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                            VerticalAlignment="Center" Margin="8,0,0,0">
+                                    <TextBlock Text="{Binding Title}"
+                                               FontSize="{DynamicResource FontSizeCaption}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding ErrorMessage}"
+                                               FontSize="{DynamicResource FontSizeKicker}"
+                                               Foreground="{DynamicResource ErrorBrush}"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding IsFailed}"
+                                               MaxWidth="200"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Transfer speed chart -->
+                    <DockPanel Grid.Column="1"
+                               Margin="12,0,0,0"
+                               VerticalAlignment="Stretch"
+                               IsVisible="{Binding HasSpeedData}">
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="{Binding SpeedChartLabel}"
+                                   FontSize="{DynamicResource FontSizeKicker}"
+                                   Foreground="{DynamicResource TextDisabledBrush}"
+                                   Margin="0,0,0,2" />
+                        <lvc:CartesianChart MinHeight="80"
+                                            Series="{Binding SpeedSeries}"
+                                            XAxes="{Binding SpeedXAxes}"
+                                            YAxes="{Binding SpeedYAxes}"
+                                            TooltipPosition="Auto"
+                                            ZoomMode="None" />
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

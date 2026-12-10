@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Rebus" />
+    <PackageReference Include="Rebus.ServiceProvider" />
+    <PackageReference Include="AsmResolver.PE.Win32Resources" />
+    <PackageReference Include="Riok.Mapperly">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="CoreRCON" />
+    <PackageReference Include="craftersmine.SteamGridDB.Net" />
+    <PackageReference Include="YoutubeExplode" />
+    <PackageReference Include="IGDB" />
+    <PackageReference Include="IPXRelayDotNet" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Octokit" />
+    <PackageReference Include="NuGet.CommandLine" />
+    <PackageReference Include="rix0rrr.BeaconLib" />
+    <PackageReference Include="Semver" />
+    <PackageReference Include="SixLabors.ImageSharp" />
+    <PackageReference Include="Syncfusion.PdfToImageConverter.Net" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+    <PackageReference Include="HtmlAgilityPack" />
+    <PackageReference Include="LANCommander.HQ.SDK" />
+    <PackageReference Include="YamlDotNet" />
+    <PackageReference Include="ZiggyCreatures.FusionCache" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lapis.Server.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />
+    <ProjectReference Include="..\Lapis.Server.Data\Lapis.Server.Data.csproj" />
+    <ProjectReference Include="..\Lapis.Server.Plugins\Lapis.Server.Plugins.csproj" />
+    <ProjectReference Include="..\Lapis.Server.Settings\Lapis.Server.Settings.csproj" />
+  </ItemGroup>
+
+</Project>

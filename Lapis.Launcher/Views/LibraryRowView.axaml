@@ -1,0 +1,123 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lapis.Launcher.ViewModels"
+             xmlns:vmComponents="using:Lapis.Launcher.ViewModels.Components"
+             xmlns:components="using:Lapis.Launcher.Views.Components"
+             xmlns:controls="using:Lapis.Launcher.Controls"
+             xmlns:converters="using:Lapis.Launcher.Converters"
+             xmlns:local="using:Lapis.Launcher.Views"
+             x:Class="Lapis.Launcher.Views.LibraryRowView"
+             x:DataType="vm:LibraryViewModel">
+
+    <!-- The library's list layout: carousels over the cover grid. Its title list is the shell's
+         LibraryRail, which stays beside this and the library's game pages. -->
+    <ScrollViewer x:Name="RightPanelScrollViewer"
+                  Classes="TitlebarOffset"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="10,48,10,24" Spacing="32" Grid.IsSharedSizeScope="True">
+
+            <!-- ══ RECENTLY PLAYED ═══════════════════════════════════════════════ -->
+            <CarouselControl x:Name="RecentlyPlayedCarousel"
+                             Title="Recently Played"
+                             Kicker="PICK UP WHERE YOU LEFT OFF"
+                             ItemsSource="{Binding RecentlyPlayedGames}"
+                             ItemWidth="160"
+                             VisibleItems="5"
+                             Gap="16"
+                             ItemOverflow="14">
+                <CarouselControl.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="HasRecentlyPlayed" />
+                        <Binding Path="!IsCollectionFiltered" />
+                    </MultiBinding>
+                </CarouselControl.IsVisible>
+                <CarouselControl.ItemTemplate>
+                    <DataTemplate x:DataType="vmComponents:GameItemViewModel">
+                        <components:CoverButton Width="160" Height="240"
+                            controls:GameContextMenu.IsEnabled="True"
+                            Command="{Binding $parent[local:LibraryRowView].((vm:LibraryViewModel)DataContext).ViewGameDetailsCommand}"
+                            CommandParameter="{Binding}" />
+                    </DataTemplate>
+                </CarouselControl.ItemTemplate>
+            </CarouselControl>
+
+            <!-- ══ COLLECTIONS ═══════════════════════════════════════════════════ -->
+            <CarouselControl x:Name="CollectionsCarousel"
+                             Title="Collections"
+                             WrapItems="True"
+                             ItemsSource="{Binding LibraryCollections}"
+                             ItemWidth="200"
+                             VisibleItems="4">
+                <CarouselControl.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="HasCollections" />
+                        <Binding Path="!IsCollectionFiltered" />
+                    </MultiBinding>
+                </CarouselControl.IsVisible>
+                <CarouselControl.ItemTemplate>
+                    <DataTemplate x:DataType="vmComponents:GenreCarouselButtomViewModel">
+                        <components:GenreCarouselButton Width="200" Height="150"
+                            Command="{Binding $parent[local:LibraryRowView].((vm:LibraryViewModel)DataContext).FilterByCollectionCommand}"
+                            CommandParameter="{Binding Name}" />
+                    </DataTemplate>
+                </CarouselControl.ItemTemplate>
+            </CarouselControl>
+
+            <!-- ══ ALL GAMES GRID ═════════════════════════════════════════════════
+                 In the carousels' shared columns, so the grid spans exactly their item area. -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="CarouselNav" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="CarouselNav" />
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="AllGamesPanel" Grid.Column="1" Spacing="12"
+                            SizeChanged="AllGamesPanel_SizeChanged">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right"
+                                Command="{Binding ClearCollectionFilterCommand}"
+                                Classes="Text Error"
+                                Padding="8,4"
+                                Margin="0,-4"
+                                Focusable="False"
+                                IsVisible="{Binding IsCollectionFiltered}">
+                            <Icon Type="Regular" Value="X" Width="14" Height="14" />
+                        </Button>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="All Games" Classes="Section" VerticalAlignment="Center"
+                                       IsVisible="{Binding !IsCollectionFiltered}" />
+                            <TextBlock Text="{Binding FilteredCollectionName}" Classes="Section" VerticalAlignment="Center"
+                                       IsVisible="{Binding IsCollectionFiltered}" />
+                            <Border Classes="CountPill Neutral">
+                                <TextBlock Text="{Binding Games.Count}" />
+                            </Border>
+                        </StackPanel>
+                    </DockPanel>
+                    <ItemsRepeater x:Name="LibraryGridItemsRepeater"
+                                   ItemsSource="{Binding Games}"
+                                   ClipToBounds="False"
+                                   controls:DirectionalNavigation.IsEnabled="True">
+                        <ItemsRepeater.Layout>
+                            <UniformGridLayout MinItemWidth="105" MinItemHeight="158"
+                                               MinColumnSpacing="12" MinRowSpacing="12"
+                                               ItemsStretch="None"
+                                               ItemsJustification="Start" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate DataType="vmComponents:GameItemViewModel">
+                                <components:CoverButton
+                                    Width="{Binding $parent[local:LibraryRowView].SmallCoverWidth}"
+                                    Height="{Binding $parent[local:LibraryRowView].SmallCoverHeight}"
+                                    controls:GameContextMenu.IsEnabled="True"
+                                    Command="{Binding $parent[ItemsRepeater].((vm:LibraryViewModel)DataContext).ViewGameDetailsCommand}"
+                                    CommandParameter="{Binding}" />
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+            </Grid>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

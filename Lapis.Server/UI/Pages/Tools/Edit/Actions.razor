@@ -1,0 +1,18 @@
+@page "/Tools/{id:guid}/Actions"
+@using Lapis.Server.UI.Pages.Tools.Components
+@attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
+
+<ToolEditView Id="Id" Title="Actions">
+    <TitleExtraTemplate>
+        <Button Primary OnClick="() => _actionEditor?.Save() ?? Task.CompletedTask">Save</Button>
+    </TitleExtraTemplate>
+    <ChildContent>
+        <ActionEditor @ref="_actionEditor" />
+    </ChildContent>
+</ToolEditView>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    ActionEditor? _actionEditor;
+}

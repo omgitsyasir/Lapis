@@ -1,0 +1,18 @@
+@page "/Redistributables/{id:guid}/Options"
+@using Lapis.Server.UI.Pages.Redistributables.Components
+@attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
+
+<RedistributableEditView @ref="EditView" Id="Id" Title="Options">
+    <TitleExtraTemplate>
+        <Button Primary OnClick="() => EditView!.Save()">Save</Button>
+    </TitleExtraTemplate>
+    <ChildContent>
+        <OptionSchemaEditor @bind-Value="context.OptionSchema" OnSave="() => EditView!.Save()" />
+    </ChildContent>
+</RedistributableEditView>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    RedistributableEditView? EditView;
+}

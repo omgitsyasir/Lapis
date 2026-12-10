@@ -1,0 +1,61 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lapis.Launcher.ViewModels.Components"
+             xmlns:controls="using:Lapis.Launcher.Controls"
+             xmlns:components="using:Lapis.Launcher.Views.Components"
+             x:Class="Lapis.Launcher.Views.GameActionsOverlay"
+             x:DataType="vm:GameActionsOverlayViewModel"
+             controls:AutoFocus.IsEnabled="True">
+
+    <!-- Full-window dim backdrop -->
+    <Grid Background="{DynamicResource ScrimBrush}">
+
+        <!-- Centered card -->
+        <Border Classes="Dialog"
+                Width="380"
+                MaxHeight="520"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+
+            <StackPanel Spacing="0">
+
+                <!-- Header -->
+                <Border Classes="DialogHeader">
+                    <components:DialogTitleBar Title="Choose an action"
+                                               Subtitle="{Binding GameTitle}"
+                                               Margin="0,10"
+                                               CloseRequested="TitleBar_CloseRequested" />
+                </Border>
+
+                <!-- Action buttons -->
+                <Border Padding="12,12">
+                    <ScrollViewer MaxHeight="340"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding Actions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:GameActionViewModel">
+                                    <Button Content="{Binding Name}"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left"
+                                            Padding="14,10"
+                                            Margin="0,0,0,4"
+                                            Background="{DynamicResource SurfaceRaisedBrush}"
+                                            Click="Action_Click" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+
+                <!-- Footer -->
+                <Border Classes="DialogFooter DialogFooterBar">
+                    <Button Classes="Secondary" Content="Cancel"
+                            HorizontalAlignment="Right"
+                            Click="Cancel_Click" />
+                </Border>
+
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

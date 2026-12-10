@@ -15,7 +15,7 @@ Copyright © the VideoLAN project and its contributors.
 <https://www.videolan.org/vlc/libvlc.html>
 
 Bundled with the launcher, which uses it to decode game trailers
-(`LANCommander.Launcher/Helpers/VideoFrameRenderer.cs`). Loaded dynamically at runtime;
+(`Lapis.Launcher/Helpers/VideoFrameRenderer.cs`). Loaded dynamically at runtime;
 LANCommander links against no VLC code at build time.
 
 Only the plugins required for playback are shipped. The list is
@@ -38,14 +38,14 @@ contribs instead; see `build/build-vlc-lgpl.sh` and `build/README.md`.
 ### Satisfying LGPL section 6 (relinking)
 
 FFmpeg and libvlc are shipped as separate shared libraries and loaded dynamically, so
-they can be replaced with modified versions without rebuilding LANCommander. In
+they can be replaced with modified versions without rebuilding Lapis. In
 addition:
 
 - **Complete source** for both is available from the upstream projects above, at the
   versions pinned in `Directory.Packages.props`.
 - **The scripts used to control compilation** are in this repository:
   `build/build-vlc-lgpl.sh`, `build/VlcPlugins.props`, and
-  `.github/workflows/LANCommander.VLC.yml`. These record the exact configure flags used.
+  `.github/workflows/Lapis.VLC.yml`. These record the exact configure flags used.
 - Requests for a copy of the corresponding source may be directed to the project's issue
   tracker.
 

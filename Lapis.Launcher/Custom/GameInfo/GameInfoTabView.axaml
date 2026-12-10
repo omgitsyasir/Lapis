@@ -1,0 +1,136 @@
+<!-- The game page's Info tab: install and prefix folders, what LapisPacker's lapis_manifest.json says about the
+     game, and its save, config and executable paths. Empty sections are hidden. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:info="using:Lapis.Launcher.Custom.GameInfo"
+             x:Class="Lapis.Launcher.Custom.GameInfo.GameInfoTabView">
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.InfoHeading">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSection}" />
+        </Style>
+        <Style Selector="TextBlock.InfoLabel">
+            <Setter Property="Opacity" Value="0.6" />
+        </Style>
+        <Style Selector="TextBlock.InfoDetail">
+            <Setter Property="Opacity" Value="0.55" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel x:Name="RootPanel" x:DataType="info:GameInfoViewModel" Spacing="18">
+
+        <TextBlock Text="Nothing to show yet. Install the game, or package it with LapisPacker, and its folders and paths appear here."
+                   Opacity="0.6" TextWrapping="Wrap" IsVisible="{Binding IsEmpty}" />
+
+        <!-- Locations -->
+        <Border Classes="Card" Padding="16" IsVisible="{Binding HasLocations}">
+            <StackPanel Spacing="10">
+                <TextBlock Text="Locations" Classes="InfoHeading" />
+                <ItemsControl ItemsSource="{Binding Locations}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="info:InfoFact">
+                            <Grid ColumnDefinitions="160,*" Margin="0,3">
+                                <TextBlock Text="{Binding Label}" Classes="InfoLabel" />
+                                <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" Classes="Mono" TextWrapping="Wrap" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Game facts from lapis_manifest.json -->
+        <Border Classes="Card" Padding="16" IsVisible="{Binding HasFacts}">
+            <StackPanel Spacing="10">
+                <TextBlock Text="Game" Classes="InfoHeading" />
+                <ItemsControl ItemsSource="{Binding Facts}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="info:InfoFact">
+                            <Grid ColumnDefinitions="160,*" Margin="0,3">
+                                <TextBlock Text="{Binding Label}" Classes="InfoLabel" />
+                                <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Grid ColumnDefinitions="160,*" IsVisible="{Binding HasSteamFeatures}">
+                    <TextBlock Text="Steamworks" Classes="InfoLabel" VerticalAlignment="Top" Margin="0,3,0,0" />
+                    <ItemsControl Grid.Column="1" ItemsSource="{Binding SteamFeatures}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <Border Background="{DynamicResource SurfaceRaisedBrush}" CornerRadius="{DynamicResource RadiusSmall}"
+                                        Padding="8,3" Margin="0,0,6,6">
+                                    <TextBlock Text="{Binding}" FontSize="{DynamicResource FontSizeCaption}" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Save paths -->
+        <Border Classes="Card" Padding="16" IsVisible="{Binding HasSavePaths}">
+            <StackPanel Spacing="10">
+                <TextBlock Text="Save Paths" Classes="InfoHeading" />
+                <ItemsControl ItemsSource="{Binding SavePaths}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="info:InfoPathRow">
+                            <StackPanel Spacing="2" Margin="0,4">
+                                <SelectableTextBlock Text="{Binding Path}" Classes="Mono" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Detail}" Classes="InfoDetail" IsVisible="{Binding HasDetail}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Config paths -->
+        <Border Classes="Card" Padding="16" IsVisible="{Binding HasConfigPaths}">
+            <StackPanel Spacing="10">
+                <TextBlock Text="Config Paths" Classes="InfoHeading" />
+                <TextBlock Text="Where the game keeps its settings. Shown for reference; they aren't synced to the cloud."
+                           Classes="InfoDetail" />
+                <ItemsControl ItemsSource="{Binding ConfigPaths}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="info:InfoPathRow">
+                            <StackPanel Spacing="2" Margin="0,4">
+                                <SelectableTextBlock Text="{Binding Path}" Classes="Mono" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Detail}" Classes="InfoDetail" IsVisible="{Binding HasDetail}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Executables -->
+        <Border Classes="Card" Padding="16" IsVisible="{Binding HasExecutables}">
+            <StackPanel Spacing="10">
+                <TextBlock Text="Executables" Classes="InfoHeading" />
+                <ItemsControl ItemsSource="{Binding Executables}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="info:InfoPathRow">
+                            <StackPanel Spacing="2" Margin="0,4">
+                                <SelectableTextBlock Text="{Binding Path}" Classes="Mono" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Detail}" Classes="InfoDetail" IsVisible="{Binding HasDetail}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="{Binding GeneratedBy}" Classes="InfoDetail" IsVisible="{Binding HasGeneratedBy}" />
+    </StackPanel>
+</UserControl>

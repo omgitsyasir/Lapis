@@ -1,0 +1,288 @@
+<Window xmlns="https://github.com/avaloniaui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+       xmlns:vm="using:Lapis.Launcher.ViewModels"
+       xmlns:views="using:Lapis.Launcher.Views"
+       xmlns:converters="using:Lapis.Launcher.Converters"
+       xmlns:svg="using:Avalonia.Svg.Skia"
+       x:Class="Lapis.Launcher.Views.MainWindow"
+       x:DataType="vm:MainWindowViewModel"
+       Title="{Binding Title}"
+       Width="1200"
+       Height="800"
+       MinWidth="900"
+       MinHeight="600"
+       WindowStartupLocation="CenterScreen"
+       SystemDecorations="None"
+       ExtendClientAreaToDecorationsHint="True"
+       ExtendClientAreaChromeHints="NoChrome"
+       ExtendClientAreaTitleBarHeightHint="-1">
+
+    <Window.Resources>
+        <converters:FilePathToBitmapConverter x:Key="FilePathToBitmapConverter" />
+    </Window.Resources>
+
+    <Grid>
+        <!-- Window resize handles — thin transparent strips on each edge + corner.
+             ZIndex=15 puts them above the floating titlebar (ZIndex=10) so they're
+             always reachable; the center cell is empty so content is not blocked. -->
+        <Grid ZIndex="15"
+              ColumnDefinitions="6,*,6"
+              RowDefinitions="6,*,6"
+              IsVisible="{Binding IsNotBigScreenMode}">
+            <Border x:Name="ResizeNW" Grid.Row="0" Grid.Column="0" Cursor="TopLeftCorner"    Background="Transparent" PointerPressed="ResizeGrip_PointerPressed" />
+            <Border x:Name="ResizeN"  Grid.Row="0" Grid.Column="1" Cursor="SizeNorthSouth"  Background="Transparent" PointerPressed="ResizeGrip_PointerPressed" />
+            <Border x:Name="ResizeNE" Grid.Row="0" Grid.Column="2" Cursor="TopRightCorner"  Background="Transparent" PointerPressed="ResizeGrip_PointerPressed" />
+            <Border x:Name="ResizeW"  Grid.Row="1" Grid.Column="0" Cursor="SizeWestEast"    Background="Transparent" PointerPressed="ResizeGrip_PointerPressed" />
+            <!-- Center cell intentionally empty: content stays fully interactive -->
+            <Border x:Name="ResizeE"  Grid.Row="1" Grid.Column="2" Cursor="SizeWestEast"    Background="Transparent" PointerPressed="ResizeGrip_PointerPressed" />
+            <Border x:Name="ResizeSW" Grid.Row="2" Grid.Column="0" Cursor="BottomLeftCorner"  Background="Transparent" PointerPressed="ResizeGrip_PointerPressed" />
+            <Border x:Name="ResizeS"  Grid.Row="2" Grid.Column="1" Cursor="SizeNorthSouth"  Background="Transparent" PointerPressed="ResizeGrip_PointerPressed" />
+            <Border x:Name="ResizeSE" Grid.Row="2" Grid.Column="2" Cursor="BottomRightCorner" Background="Transparent" PointerPressed="ResizeGrip_PointerPressed" />
+        </Grid>
+
+        <!-- Main Content (fills full window height). Data templates are supplied in code-behind from
+             the IViewRegistry so plugins can add view mappings. -->
+        <ContentControl x:Name="MainContent" Content="{Binding CurrentView}" ZIndex="0" />
+
+        <!-- Floating Title Bar (overlays content) -->
+        <Grid VerticalAlignment="Top"
+              Height="40"
+              ZIndex="10"
+              ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+
+            <!-- Translucent tint — hidden on depot/library so covers show through -->
+            <Border Grid.ColumnSpan="5"
+                    IsHitTestVisible="False"
+                    Background="#80000000"
+                    IsVisible="{Binding ShowTitlebarTint}" />
+
+            <!-- Logo -->
+            <Border Grid.Column="0" Padding="8,0" VerticalAlignment="Center"
+                    IsVisible="{Binding IsLogoVisible}">
+                <!-- CUSTOM: Lapis icon -->
+                <Image Width="24" Height="24" Source="avares://Lapis.Launcher/Custom/Assets/lapis.png" />
+            </Border>
+
+            <!-- View title (shown when shell is active) -->
+            <Border Grid.Column="1"
+                    IsVisible="{Binding IsShellActive}"
+                    VerticalAlignment="Center"
+                    Padding="4,0,12,0">
+                <TextBlock Text="{Binding ShellViewModel.ContentViewTitle}"
+                           FontSize="{DynamicResource FontSizeLabel}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+            </Border>
+
+            <!-- Drag Region -->
+            <Border Grid.Column="2"
+                    x:Name="TitleBarDragRegion"
+                    Background="Transparent"
+                    PointerPressed="TitleBarDragRegion_PointerPressed"
+                    DoubleTapped="TitleBarDragRegion_DoubleTapped" />
+
+            <!-- Profile button + offline indicator (visible only when shell is active) -->
+            <Border Grid.Column="3"
+                    IsVisible="{Binding IsShellActive}"
+                    Padding="0,0,4,0"
+                    VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+
+                <!-- Offline Mode indicator: the whole button reconnects when clicked.
+                     Only shown while offline. -->
+                <Button Command="{Binding ShellViewModel.TryGoOnlineCommand}"
+                        IsEnabled="{Binding ShellViewModel.CanGoOnline}"
+                        IsVisible="{Binding ShellViewModel.IsOfflineMode}"
+                        Background="#4A2D00"
+                        BorderThickness="0"
+                        Padding="10,4"
+                        VerticalAlignment="Center"
+                        ToolTip.Tip="Offline Mode — click to reconnect">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Icon Type="Regular" Value="Warning" Width="14" Height="14" Foreground="#FFA500" VerticalAlignment="Center" />
+                        <TextBlock Text="Offline Mode" Foreground="#FFA500" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
+                <!-- A newer launcher is available: installs it behind the update window -->
+                <Button Command="{Binding InstallUpdateCommand}"
+                        IsVisible="{Binding IsUpdateAvailable}"
+                        Classes="Glass"
+                        Padding="6"
+                        VerticalAlignment="Center"
+                        ToolTip.Tip="{Binding UpdateToolTip}">
+                    <Icon Type="Regular" Value="ArrowCircleUp" Width="18" Height="18" Foreground="{DynamicResource AccentTextBrush}" />
+                </Button>
+
+                <Button Classes="Primary"
+                        Padding="8,4">
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <!-- Alias and avatar are kept on the server -->
+                            <MenuItem Header="Edit Profile..."
+                                      Command="{Binding ShellViewModel.ShowEditProfileCommand}"
+                                      IsVisible="{Binding !ShellViewModel.IsOfflineMode}" />
+                            <!-- Only shown to accounts that may create games on the server, and
+                                 only where packaging can actually run. -->
+                            <MenuItem Header="Package a Game..."
+                                      Command="{Binding ShellViewModel.ShowPackagingCommand}"
+                                      IsVisible="{Binding ShellViewModel.CanPackageGames}" />
+                            <!-- What other players see in chat and game details while this one plays -->
+                            <MenuItem Header="Activity Status"
+                                      IsVisible="{Binding ShellViewModel.Profile.HasPresenceVisibility}">
+                                <MenuItem Header="Share what I'm playing"
+                                          ToggleType="Radio" GroupName="PresenceVisibility"
+                                          IsChecked="{Binding ShellViewModel.Profile.SharesEverything, Mode=TwoWay}" />
+                                <MenuItem Header="Share only the game"
+                                          ToggleType="Radio" GroupName="PresenceVisibility"
+                                          IsChecked="{Binding ShellViewModel.Profile.SharesGameOnly, Mode=TwoWay}" />
+                                <MenuItem Header="Don't share what I'm playing"
+                                          ToggleType="Radio" GroupName="PresenceVisibility"
+                                          IsChecked="{Binding ShellViewModel.Profile.SharesNothing, Mode=TwoWay}" />
+                            </MenuItem>
+                            <!-- Launcher-wide: whether LAN games join the server's network relay.
+                                 Also connects or disconnects games already running on it. -->
+                            <MenuItem Header="Network Relay"
+                                      ToggleType="CheckBox"
+                                      IsChecked="{Binding ShellViewModel.IsNetworkRelayEnabled, Mode=TwoWay}"
+                                      IsVisible="{Binding ShellViewModel.IsNetworkRelayAvailable}" />
+                            <MenuItem Header="Settings"
+                                      Command="{Binding ShellViewModel.ShowSettingsCommand}" />
+                            <MenuItem Header="Big Screen Mode"
+                                      Command="{Binding EnterBigScreenModeCommand}"
+                                      IsVisible="{Binding IsNotBigScreenMode}" />
+                            <MenuItem Header="Exit Big Screen Mode"
+                                      Command="{Binding ExitBigScreenModeCommand}"
+                                      IsVisible="{Binding IsBigScreenMode}" />
+                            <MenuItem Header="Switch to Offline Mode"
+                                      Command="{Binding ShellViewModel.GoOfflineCommand}"
+                                      IsVisible="{Binding !ShellViewModel.IsOfflineMode}" />
+                            <MenuItem Header="Go Online"
+                                      Command="{Binding ShellViewModel.TryGoOnlineCommand}"
+                                      IsVisible="{Binding ShellViewModel.CanGoOnline}" />
+                            <MenuItem Header="Logout"
+                                      Command="{Binding ShellViewModel.LogoutCommand}" />
+                            <MenuItem Header="Exit"
+                                      Command="{Binding ExitLauncherCommand}" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <!-- Avatar: 2px rounded rectangle, with User icon fallback -->
+                        <Panel Width="22" Height="22">
+                            <!-- Fallback: shown when no avatar is available -->
+                            <Border CornerRadius="2"
+                                    Background="{DynamicResource AccentFillBrush}"
+                                    IsVisible="{Binding !ShellViewModel.Profile.HasAvatar}">
+                                <Icon Type="Regular" Value="User" Width="13" Height="13" Color="White" />
+                            </Border>
+                            <!-- Avatar image: 2px rounded rectangle (not a circle) -->
+                            <Border CornerRadius="2"
+                                    ClipToBounds="True"
+                                    IsVisible="{Binding ShellViewModel.Profile.HasAvatar}">
+                                <Image Source="{Binding ShellViewModel.Profile.AvatarPath, Converter={StaticResource FilePathToBitmapConverter}}"
+                                       Stretch="UniformToFill" />
+                            </Border>
+                        </Panel>
+                        <!-- Username -->
+                        <TextBlock Text="{Binding ShellViewModel.Profile.Alias}"
+                                   VerticalAlignment="Center"
+                                   Foreground="White"
+                                   FontSize="{DynamicResource FontSizeLabel}" />
+                    </StackPanel>
+                </Button>
+
+              </StackPanel>
+            </Border>
+
+            <!-- Big Screen status items (battery / volume / time) — shown only in big screen mode,
+                 where the window controls are hidden, so the two panels never overlap. -->
+            <StackPanel Grid.Column="4"
+                        Orientation="Horizontal"
+                        Spacing="16"
+                        VerticalAlignment="Center"
+                        Margin="0,0,16,0"
+                        DataContext="{Binding StatusBar}"
+                        IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsBigScreenMode}">
+
+                <!-- Battery (hidden on devices without a battery) -->
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                            IsVisible="{Binding HasBattery}">
+                    <Icon Type="Regular" Value="{Binding BatteryIcon}" Width="18" Height="18" Color="White" />
+                    <TextBlock Text="{Binding BatteryPercent, StringFormat='{}{0}%'}"
+                               Foreground="White" FontSize="{DynamicResource FontSizeLabel}" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Volume (interactive: click opens a slider that changes system volume) -->
+                <Button Classes="Text"
+                        Padding="4,2"
+                        VerticalAlignment="Center"
+                        IsVisible="{Binding IsVolumeSupported}"
+                        ToolTip.Tip="Volume">
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <StackPanel Spacing="8" Width="60">
+                                <TextBlock Text="{Binding Volume, StringFormat='{}{0}%'}"
+                                           HorizontalAlignment="Center" FontSize="{DynamicResource FontSizeCaption}" />
+                                <Slider Orientation="Vertical"
+                                        Height="140"
+                                        HorizontalAlignment="Center"
+                                        Minimum="0" Maximum="100"
+                                        Value="{Binding Volume, Mode=TwoWay}" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Icon Type="Regular" Value="{Binding VolumeIcon}" Width="18" Height="18" Color="White" />
+                        <TextBlock Text="{Binding Volume, StringFormat='{}{0}%'}"
+                                   Foreground="White" FontSize="{DynamicResource FontSizeLabel}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
+                <!-- Time -->
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Icon Type="Regular" Value="Clock" Width="18" Height="18" Color="White" />
+                    <TextBlock Text="{Binding Time}" Foreground="White" FontSize="{DynamicResource FontSizeLabel}" VerticalAlignment="Center" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Window Controls (hidden in big screen mode) -->
+            <StackPanel Grid.Column="4" Orientation="Horizontal"
+                        IsVisible="{Binding IsNotBigScreenMode}">
+                <Button x:Name="MinimizeButton"
+                        Width="46"
+                        Height="40"
+                        Classes="Text"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        Click="MinimizeButton_Click">
+                    <!-- Minus as a Rectangle: the Icon control stretches geometry to its bounds, and a lone horizontal line has none -->
+                    <Rectangle Width="12" Height="1.6" Fill="{Binding $parent[Button].Foreground}" />
+                </Button>
+                <Button x:Name="MaximizeButton"
+                        Width="46"
+                        Height="40"
+                        Classes="Text"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        Click="MaximizeButton_Click">
+                    <Icon Type="Regular" Value="Square" Width="12" Height="12" />
+                </Button>
+                <Button x:Name="CloseButton"
+                        Width="46"
+                        Height="40"
+                        Classes="Text"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        Click="CloseButton_Click">
+                    <Button.Styles>
+                        <Style Selector="Button:pointerover /template/ ContentPresenter">
+                            <Setter Property="Background" Value="#C42B1C" />
+                        </Style>
+                    </Button.Styles>
+                    <Icon Type="Regular" Value="X" Width="13" Height="13" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+    </Grid>
+</Window>

@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vmComponents="using:Lapis.Launcher.ViewModels.Components"
+             xmlns:controls="using:Lapis.Launcher.Controls"
+             xmlns:local="using:Lapis.Launcher.Views.Components"
+             x:Class="Lapis.Launcher.Views.Components.GenreCarouselButton"
+             x:DataType="vmComponents:GenreCarouselButtomViewModel"
+             ClipToBounds="False">
+
+    <UserControl.Styles>
+        <Style Selector="Button.GenreCarouselButton">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusMedium}" />
+        </Style>
+        
+        <Style Selector="Button.GenreCarouselButton Border.GlassOverlay">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions">
+                <Setter.Value>
+                    <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+                    </Transitions>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style Selector="Button.GenreCarouselButton:pointerover Border.GlassOverlay">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+    </UserControl.Styles>
+    
+    <Button Classes="GenreCarouselButton"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            HorizontalContentAlignment="Stretch"
+            ClipToBounds="False"
+            Command="{Binding $parent[local:GenreCarouselButton].Command}"
+            CommandParameter="{Binding $parent[local:GenreCarouselButton].CommandParameter}">
+        <!-- Clip art, scrim and hover glass to the card's rounded corners -->
+        <Border CornerRadius="{DynamicResource RadiusMedium}" ClipToBounds="True">
+        <Panel>
+            <!-- Fallback when no hero image: a Surface card; the hairline ring below draws its edge -->
+            <Border IsVisible="{Binding !HasBackground}"
+                    Background="{DynamicResource SurfaceBrush}" />
+
+            <!-- Hero background image -->
+            <Image controls:AsyncImage.Source="{Binding BackgroundPath}"
+                   controls:AsyncImage.DecodeHeight="150"
+                   Stretch="UniformToFill"
+                   IsVisible="{Binding HasBackground}" />
+
+            <!-- Neutral scrim over hero art so the name stays legible -->
+            <Border IsHitTestVisible="False" IsVisible="{Binding HasBackground}">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#88000000" Offset="0" />
+                        <GradientStop Color="#DD000000" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <!-- Always-visible genre name -->
+            <TextBlock Text="{Binding Name}"
+                       FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
+                       TextWrapping="Wrap" TextAlignment="Center"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Margin="10" Foreground="White" />
+
+            <!-- Hover glass overlay -->
+            <Border Classes="GlassOverlay" IsHitTestVisible="False" CornerRadius="0">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="70%,100%">
+                        <GradientStop Color="#45FFFFFF" Offset="0" />
+                        <GradientStop Color="#10FFFFFF" Offset="0.45" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <!-- Hairline ring and lit top edge over art and fallback alike, matching covers -->
+            <Border CornerRadius="{DynamicResource RadiusMedium}"
+                    BoxShadow="{DynamicResource HairlineShadow}"
+                    IsHitTestVisible="False" />
+        </Panel>
+        </Border>
+    </Button>
+</UserControl>

@@ -1,0 +1,93 @@
+@using Lapis.Server.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<DatabaseContext> DatabaseContextFactory
+
+@* Lapis: the dashboard's "Share of playtime" pie, with each game's icon in its legend. The pie draws without
+   its own legend; the swatches use the tokens upstream's ChartPalette mirrors, in the same order *@
+<AsyncContent T="List<GameShare>" Load="LoadAsync" LoadingText="Loading playtime">
+<ChildContent>
+    @if (context.Count == 0)
+    {
+        <Lapis.Server.UI.Controls.Empty Small Description="No sessions have been played yet" />
+    }
+    else
+    {
+        <div class="lapis-share">
+            <PieChart Items="context" Label="g => g.Title" Value="g => g.Seconds" ValueFormat="FormatPlaytime" ValueTitle="Total Playtime" NoLegend Class="lapis-share-chart" />
+            <ul class="lapis-share-legend">
+                @for (var i = 0; i < context.Count; i++)
+                {
+                    var share = context[i];
+                    <li title="@($"{share.Title}: {FormatPlaytime(share.Seconds)}")">
+                        <span class="lapis-share-swatch" style="background: @Swatches[i % Swatches.Length]"></span>
+                        @if (share.IconUrl != null)
+                        {
+                            <img class="lapis-share-icon" src="@share.IconUrl" alt="" loading="lazy" />
+                        }
+                        else
+                        {
+                            <span class="lapis-share-icon lapis-share-icon-empty"></span>
+                        }
+                        <span class="lapis-share-title">@share.Title</span>
+                        <span class="lapis-share-time">@FormatPlaytime(share.Seconds)</span>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</ChildContent>
+</AsyncContent>
+
+@code {
+    /// <summary>The series tokens upstream's ChartPalette mirrors, in its order.</summary>
+    static readonly string[] Swatches =
+    [
+        "var(--rz-primary)", "var(--rz-success)", "var(--rz-warning)", "var(--rz-danger)",
+        "var(--lc-accent-text-color)", "var(--lc-success-text-color)", "var(--lc-warning-text-color)", "var(--lc-danger-text-color)",
+    ];
+
+    public sealed record GameShare(Guid GameId, string Title, double Seconds, string? IconUrl);
+
+    async Task<List<GameShare>> LoadAsync()
+    {
+        await using var context = await DatabaseContextFactory.CreateDbContextAsync();
+
+        var totals = await context.Set<PlaySession>().AsNoTracking()
+            .Where(s => s.GameId != null && s.GameId != Guid.Empty && s.Start != null && s.End != null)
+            .Select(s => new { GameId = s.GameId!.Value, s.Start, s.End })
+            .ToListAsync();
+
+        var top = totals
+            .GroupBy(s => s.GameId)
+            .Select(g => new { GameId = g.Key, Seconds = g.Sum(s => (s.End!.Value - s.Start!.Value).TotalSeconds) })
+            .OrderByDescending(g => g.Seconds)
+            .Take(10)
+            .ToList();
+
+        var ids = top.Select(t => t.GameId).ToList();
+        var games = await context.Set<Game>().AsNoTracking()
+            .Where(g => ids.Contains(g.Id))
+            .Select(g => new
+            {
+                g.Id,
+                g.Title,
+                Icon = g.Media!.Where(m => m.Type == SDK.Enums.MediaType.Icon).Select(m => new { m.Id, m.FileId }).FirstOrDefault(),
+            })
+            .ToDictionaryAsync(g => g.Id);
+
+        return top.Select(t =>
+        {
+            var game = games.GetValueOrDefault(t.GameId);
+            var icon = game?.Icon != null ? $"/api/Media/{game.Icon.Id}/Download?fileId={game.Icon.FileId}" : null;
+
+            return new GameShare(t.GameId, game?.Title ?? "Unknown", t.Seconds, icon);
+        }).ToList();
+    }
+
+    static string FormatPlaytime(double seconds)
+    {
+        var time = TimeSpan.FromSeconds(seconds);
+
+        return time.TotalHours >= 1 ? $"{(int)time.TotalHours}h {time.Minutes}m" : $"{time.Minutes}m";
+    }
+}

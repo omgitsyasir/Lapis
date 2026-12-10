@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Copies made here would flow into the launcher's output beside the executable; the launcher
+       deploys the Interposer's binaries under Data\Libraries\ itself. -->
+  <PropertyGroup>
+    <InterposerCopyNativeBinaries>false</InterposerCopyNativeBinaries>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Emzi0767.NtfsDataStreams" />
+    <!-- Starts LAN games under the Interposer so they can join the server's network relay -->
+    <PackageReference Include="LANCommander.Interposer" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lapis.Launcher.Services.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lapis.Launcher.Data\Lapis.Launcher.Data.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Models\Lapis.Launcher.Models.csproj" />
+    <ProjectReference Include="..\Lapis.Packaging\Lapis.Packaging.csproj" />
+    <ProjectReference Include="..\Lapis.PluginManagement\Lapis.PluginManagement.csproj" />
+    <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />
+  </ItemGroup>
+
+</Project>

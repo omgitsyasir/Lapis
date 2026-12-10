@@ -1,0 +1,64 @@
+<Solution>
+  <Folder Name="/Configuration/">
+    <File Path="Directory.Packages.props" />
+  </Folder>
+  <Folder Name="/Lapis.Launcher/">
+    <Project Path="Lapis.Custom.WinePipeRelay/Lapis.Custom.WinePipeRelay.csproj" />
+    <Project Path="Lapis.Launcher.Data\Lapis.Launcher.Data.csproj" />
+    <Project Path="Lapis.Launcher.Models\Lapis.Launcher.Models.csproj" />
+    <Project Path="Lapis.Launcher.Plugins\Lapis.Launcher.Plugins.csproj" />
+    <Project Path="Lapis.Launcher.Services\Lapis.Launcher.Services.csproj" />
+    <Project Path="Lapis.Launcher.Settings\Lapis.Launcher.Settings.csproj" />
+    <Project Path="Lapis.Launcher/Lapis.Launcher.csproj" />
+  </Folder>
+  <Folder Name="/Lapis.Server/">
+    <Project Path="Lapis.Custom.Contracts/Lapis.Custom.Contracts.csproj" />
+    <Project Path="Lapis.Server.ImportExport\Lapis.Server.ImportExport.csproj" />
+    <Project Path="Lapis.Server.Plugins\Lapis.Server.Plugins.csproj" />
+    <Project Path="Lapis.Server.Services\Lapis.Server.Services.csproj" />
+    <Project Path="Lapis.Server.Settings\Lapis.Server.Settings.csproj" />
+    <Project Path="Lapis.Server\Lapis.Server.csproj" />
+    <Project Path="Lapis.Server.UI\Lapis.Server.UI.csproj" />
+    <Project Path="Lapis.Server.UI.Fixtures\Lapis.Server.UI.Fixtures.csproj" />
+  </Folder>
+  <Folder Name="/Lapis.Server/Lapis.Server.Data/">
+    <Project Path="Lapis.Server.Data.MySQL\Lapis.Server.Data.MySQL.csproj" />
+    <Project Path="Lapis.Server.Data.PostgreSQL\Lapis.Server.Data.PostgreSQL.csproj" />
+    <Project Path="Lapis.Server.Data.SQLite\Lapis.Server.Data.SQLite.csproj" />
+    <Project Path="Lapis.Server.Data\Lapis.Server.Data.csproj" />
+  </Folder>
+  <Folder Name="/Lapis.Tests/">
+    <Project Path="Lapis.Launcher.IntegrationTests\Lapis.Launcher.IntegrationTests.csproj" />
+    <Project Path="Lapis.Launcher.Services.Tests\Lapis.Launcher.Services.Tests.csproj" />
+    <Project Path="Lapis.Launcher.Tests\Lapis.Launcher.Tests.csproj" />
+    <Project Path="Lapis.Packaging.Tests\Lapis.Packaging.Tests.csproj" />
+    <Project Path="Lapis.Packaging.Worker.Tests\Lapis.Packaging.Worker.Tests.csproj" />
+    <Project Path="Lapis.SDK.Tests\Lapis.SDK.Tests.csproj" />
+    <Project Path="Lapis.Server.Tests\Lapis.Server.Tests.csproj" />
+    <Project Path="Lapis.Server.Tests.SamplePlugin\Plugin\Lapis.Server.Tests.SamplePlugin.csproj" />
+    <Project Path="Lapis.Server.Tests.SamplePlugin\Migrations.Sqlite\Lapis.Server.Tests.SamplePlugin.Migrations.Sqlite.csproj" />
+    <Project Path="Lapis.Server.Tests.SamplePlugin\Migrations.MySql\Lapis.Server.Tests.SamplePlugin.Migrations.MySql.csproj" />
+    <Project Path="Lapis.Server.Tests.SamplePlugin\Migrations.PostgreSql\Lapis.Server.Tests.SamplePlugin.Migrations.PostgreSql.csproj" />
+    <Project Path="Lapis.Server.UI.Tests\Lapis.Server.UI.Tests.csproj" />
+    <Project Path="Lapis.Testing.Visual\Lapis.Testing.Visual.csproj" />
+  </Folder>
+  <Folder Name="/Scripts/">
+    <File Path="Scripts\Clean.ps1" />
+    <File Path="Scripts\Send-UdpBroadcast.ps1" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Packages.props" />
+    <File Path="Microsoft.Common.props" />
+  </Folder>
+  <Project Path="Lapis.CompletionGenerator\Lapis.CompletionGenerator.csproj" />
+  <Project Path="Lapis.Packaging\Lapis.Packaging.csproj" />
+  <Project Path="Lapis.Packaging.Abstractions\Lapis.Packaging.Abstractions.csproj" />
+  <Project Path="Lapis.Packaging.Worker\Lapis.Packaging.Worker.csproj" />
+  <Project Path="Lapis.Packaging.Worker.Core\Lapis.Packaging.Worker.Core.csproj" />
+  <Project Path="Lapis.SDK.SourceGenerators\Lapis.SDK.SourceGenerators.csproj" />
+  <Project Path="Lapis.SDK\Lapis.SDK.csproj" />
+  <Folder Name="/Plugins/">
+    <Project Path="Lapis.PluginManagement\Lapis.PluginManagement.csproj" />
+    <Project Path="Lapis.SamplePlugin\Lapis.SamplePlugin.csproj" />
+  </Folder>
+</Solution>

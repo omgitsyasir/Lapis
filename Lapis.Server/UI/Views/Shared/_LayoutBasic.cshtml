@@ -1,0 +1,34 @@
+﻿@using Lapis.Server.Services.Abstractions
+@inject IVersionProvider VersionProvider
+@{
+    var v = VersionProvider.GetCurrentVersion();
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - Lapis</title> @* CUSTOM: Lapis tab title, icon and branding styles *@
+    <link rel="icon" type="image/png" href="~/custom/lapis.png" />
+    <link rel="stylesheet" href="~/custom/lapis.css?v=@v" />
+    <base href="~/" />
+
+    <component type="typeof(Lapis.Server.UI.Controls.Theme)" render-mode="Static" />
+    <link rel="stylesheet" href="_content/Lapis.Server.UI/ui.css?v=@v" />
+    <link rel="stylesheet" href="css/site.css?v=@v" />
+    <link rel="stylesheet" href="css/app.css?v=@v" />
+    <link rel="stylesheet" href="css/custom.css?v=@v" />
+</head>
+<body>
+    <main class="layout-basic">
+        @RenderBody()
+    </main>
+
+    <script src="~/_framework/blazor.server.js?v=@v"></script>
+    <component type="typeof(Lapis.Server.UI.Controls.ThemeScripts)" render-mode="Static" />
+    <script src="~/js/site.js?v=@v"></script>
+
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

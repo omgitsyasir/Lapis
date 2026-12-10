@@ -1,0 +1,397 @@
+@page "/Servers/Add"
+@page "/Servers/{id:guid}"
+@page "/Servers/{id:guid}/General"
+@attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
+@using System.Runtime.InteropServices
+@using Lapis.SDK.Enums
+@using Lapis.Server.Models
+@using Lapis.Server.Plugins
+@using Lapis.Server.Services.ServerEngines
+@using Lapis.Server.Settings
+@using Lapis.Server.Settings.Enums
+@using Lapis.Server.Settings.Models
+@using Lapis.Server.UI.Components
+@using Lapis.Server.UI.Pages.Servers.Components
+@using Microsoft.Extensions.Options
+@inject ServerService ServerService
+@inject GameService GameService
+@inject PluginServerEngines PluginEngines
+@inject PluginServerSections PluginSections
+@inject ServerManager ServerManager
+@inject RemoteServerEngine RemoteServerEngine
+@inject IOptions<Settings> Settings
+@inject NavigationManager NavigationManager
+@inject NotificationService Notifications
+@inject DialogService Dialogs
+
+<ServerEditView @ref="_view" Id="Id" ShowDelete OnLoaded="OnServerLoaded" ContentClass="edit-form-content">
+    <TitleTemplate>
+        @(context.Id == Guid.Empty ? "Add new server" : "General")
+    </TitleTemplate>
+    <TitleExtraTemplate>
+        @if (IsDirty(context))
+        {
+            <span class="edit-unsaved" role="status">
+                <span class="edit-unsaved-dot" aria-hidden="true"></span>
+                Unsaved changes
+            </span>
+        }
+
+        @if (context.Id != Guid.Empty)
+        {
+            <Button Text Icon="IconType.Export" OnClick="() => OpenExportDialogAsync(context)">Export</Button>
+        }
+
+        <Button Disabled="@(!IsDirty(context) || _saving)" OnClick="DiscardAsync">Discard</Button>
+        <Button Primary Loading="_saving" OnClick="() => SaveAsync(context)">Save</Button>
+    </TitleExtraTemplate>
+
+    <ChildContent>
+        @* Plugins' summaries of the server, above its settings; only once it has been saved *@
+        @if (context.Id != Guid.Empty && PluginSections.GetOverviews(context) is { Count: > 0 } overviews)
+        {
+            @foreach (var overview in overviews)
+            {
+                <div class="server-plugin-overview" data-extension="@overview.Extension.Id">
+                    <ErrorHandler Inline Title="@($"{overview.Extension.Name}'s overview could not be displayed")">
+                        <DynamicComponent @key="(context.Id, overview.Extension.Id)" Type="overview.Component" Parameters="OverviewParameters(context)" />
+                    </ErrorHandler>
+                </div>
+            }
+
+            <Divider Class="edit-form-divider" />
+        }
+
+        @* As drawn: identity, then the engine and where it runs, then the network and how the process is managed *@
+        <Form @ref="_form" Model="context" OnSubmit="() => SaveAsync(context)" Class="edit-form">
+            <div class="edit-form-pair">
+                <FormItem Label="Name" Required>
+                    <TextInput @bind-Value="context.Name" AutoFocus="context.Id == Guid.Empty" />
+                </FormItem>
+                <FormItem Label="Game" Help="Links this server to a game so it can be launched from it.">
+                    <Select TValue="Guid?" Items="GameItems" @bind-Value="context.GameId" Placeholder="Select a game" Searchable Clearable />
+                </FormItem>
+            </div>
+
+            <FormItem Label="Engine">
+                <Select TValue="string" Items="EngineItems(context)" Value="EngineKey(context)" ValueChanged="key => SetEngine(context, key)" />
+            </FormItem>
+
+            @if (context.Engine == ServerEngine.Extension)
+            {
+                var extension = PluginEngines.Find(context.EngineExtensionId);
+
+                if (extension == null)
+                {
+                    <Alert Warning>The engine this server uses, @context.EngineExtensionId, isn't installed. Install the plugin it came from to run the server, or choose another engine.</Alert>
+                }
+                else if (extension.EditorComponent != null)
+                {
+                    <DynamicComponent @key="extension.Id" Type="extension.EditorComponent" Parameters="EditorParameters(context)" />
+                }
+            }
+
+            @if (context.Engine == ServerEngine.Remote)
+            {
+                <div class="edit-form-pair">
+                    <FormItem Label="Remote host">
+                        <Select TValue="Guid?" Items="HostItems(ServerEngine.Remote)" @bind-Value="context.RemoteHostId" @bind-Value:after="() => LoadRemoteServersAsync(context)" />
+                    </FormItem>
+                    <FormItem Label="Remote server">
+                        <Select TValue="Guid?" Items="RemoteServerItems" Disabled="!RemoteServerItems.Any()" @bind-Value="context.RemoteServerId" />
+                    </FormItem>
+                </div>
+
+                @if (RemoteServerEngine.GetProblem(context.Id) is { } problem)
+                {
+                    <Alert Warning>@problem</Alert>
+                }
+            }
+
+            @if (context.Engine == ServerEngine.Local)
+            {
+                <Divider Class="edit-form-divider" />
+
+                <FormItem Label="Executable path" Class="edit-form-mono">
+                    <FilePicker Root="@RootPath" EntrySelectable="x => x is FileManagerFile" @bind-Value="context.Path" OnSelected="path => context.WorkingDirectory = Path.GetDirectoryName(path)" />
+                </FormItem>
+                <div class="edit-form-pair">
+                    <FormItem Label="Arguments" Class="edit-form-mono">
+                        <TextInput @bind-Value="context.Arguments" />
+                    </FormItem>
+                    <FormItem Label="Working directory" Help="Defaults to the folder of the executable you choose." Class="edit-form-mono">
+                        <FilePicker Root="@RootPath" Title="Choose Working Directory" OkText="Select Directory" EntrySelectable="x => x is FileManagerDirectory" @bind-Value="context.WorkingDirectory" />
+                    </FormItem>
+                </div>
+            }
+
+            <Divider Class="edit-form-divider" />
+
+            @{
+                // Host and Port override what an engine reports; left blank, the report is used
+                var addressEngine = AddressReportingEngine(context);
+                var reported = addressEngine != null && context.Id != Guid.Empty ? ServerManager.GetReportedAddress(context.Id) : null;
+            }
+
+            <div class="edit-form-pair">
+                <FormItem Label="Host" Class="edit-form-mono">
+                    <ChildContent>
+                        <TextInput @bind-Value="context.Host" Placeholder="@(string.IsNullOrWhiteSpace(reported?.Host) ? null : reported.Host)" />
+                    </ChildContent>
+                    <HelpTemplate>
+                        @if (addressEngine != null)
+                        {
+                            <Typography Secondary>Leave blank to use the host @addressEngine.Name reports@(reported?.Host is { Length: > 0 } host ? $" (now {host})" : "").</Typography>
+                        }
+                    </HelpTemplate>
+                </FormItem>
+                <FormItem Label="Port" Class="edit-form-mono">
+                    <ChildContent>
+                        <ServerPortInput @bind-Value="context.Port" @bind-PortInUse="PortInUse" ServerId="context.Id" />
+                    </ChildContent>
+                    <HelpTemplate>
+                        @if (PortInUse)
+                        {
+                            <Typography Warning>Another server may already be bound to this port</Typography>
+                        }
+                        else if (addressEngine != null)
+                        {
+                            <Typography Secondary>Set to 0 to use the port @addressEngine.Name reports@(reported?.Port is { } port ? $" (now {port})" : "").</Typography>
+                        }
+                    </HelpTemplate>
+                </FormItem>
+            </div>
+
+            @if (context.Engine == ServerEngine.Local)
+            {
+                <Divider Class="edit-form-divider" />
+
+                <Switch @bind-Value="context.UseShellExecute" Class="edit-form-switch">
+                    <span class="edit-form-switch-title">Use shell execute</span>
+                    <span class="edit-form-switch-help">Run the server through the shell. Some servers need this because they have a UI or don't write their logs to stdout.</span>
+                </Switch>
+
+                <FormItem Label="Termination method">
+                    <EnumSelect TEnum="ProcessTerminationMethod" @bind-Value="context.ProcessTerminationMethod" Only="AllowedProcessTerminationMethods" />
+                </FormItem>
+            }
+        </Form>
+    </ChildContent>
+</ServerEditView>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    IEnumerable<SelectItem<Guid?>> GameItems = [];
+    IEnumerable<SelectItem<Guid?>> RemoteServerItems = [];
+
+    string RootPath = Path.GetPathRoot(Directory.GetCurrentDirectory());
+    bool PortInUse;
+
+    bool _saving;
+
+    ServerEditView? _view;
+    Form? _form;
+
+    /// <summary>The fields as loaded or last saved; the header's "Unsaved changes" compares against it.</summary>
+    ServerEditSnapshot? _saved;
+
+    static IEnumerable<ProcessTerminationMethod> AllowedProcessTerminationMethods =>
+        RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+            ? [ProcessTerminationMethod.SIGHUP, ProcessTerminationMethod.SIGINT, ProcessTerminationMethod.SIGKILL, ProcessTerminationMethod.SIGTERM]
+            : [ProcessTerminationMethod.Close, ProcessTerminationMethod.Kill];
+
+    IEnumerable<SelectItem<Guid?>> HostItems(ServerEngine type) =>
+        Settings.Value.Server.GameServers.ServerEngines
+            .Where(e => e.Type == type)
+            .Select(e => new SelectItem<Guid?>(e.Id, e.Name))
+            .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var games = await GameService.Include(g => g.Media).GetAsync();
+
+        GameItems = games
+            .OrderBy(g => String.IsNullOrWhiteSpace(g.SortTitle) ? g.Title : g.SortTitle)
+            .ToSelectItems(g => (Guid?)g.Id, g => g.Title, image: GetIcon)
+            .ToList();
+    }
+
+    void OnServerLoaded(Server server)
+    {
+        _saved = ServerEditSnapshot.Of(server);
+        _savedInfo = server.Id == Guid.Empty ? null : PluginServerSections.ToInfo(server);
+        _form?.MarkAsUnmodified();
+    }
+
+    bool IsDirty(Server server) => _saved != null && ServerEditSnapshot.Of(server) != _saved;
+
+    async Task DiscardAsync()
+    {
+        _saved = null;
+
+        if (_view != null)
+            await _view.ReloadAsync();
+    }
+
+    // As last saved, not with the page's unsaved edits
+    Dictionary<string, object?> OverviewParameters(Server server) => new()
+    {
+        ["Server"] = _savedInfo ?? PluginServerSections.ToInfo(server),
+        ["ServerId"] = server.Id,
+    };
+
+    ServerInfo? _savedInfo;
+
+    static string? GetIcon(Game game)
+    {
+        var media = game.Media?.FirstOrDefault(m => m.Type == MediaType.Icon);
+
+        return media != null ? $"/api/Media/{media.Id}/Download?fileId={media.FileId}" : null;
+    }
+
+    const string ExtensionKeyPrefix = "Extension:";
+
+    /// <summary>Local, Remote, then the plugins' engines; and the server's own if its plugin has gone.</summary>
+    IEnumerable<SelectItem<string>> EngineItems(Server server)
+    {
+        var items = new List<SelectItem<string>>
+        {
+            new(nameof(ServerEngine.Local), ServerEngine.Local.GetDisplayName()),
+            new(nameof(ServerEngine.Remote), ServerEngine.Remote.GetDisplayName()),
+        };
+
+        items.AddRange(PluginEngines.Extensions
+            .OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(e => new SelectItem<string>(ExtensionKeyPrefix + e.Id, e.Name)));
+
+        if (server.Engine == ServerEngine.Extension && PluginEngines.Find(server.EngineExtensionId) == null)
+            items.Add(new SelectItem<string>(EngineKey(server), $"{server.EngineExtensionId} (not installed)"));
+
+        return items;
+    }
+
+    /// <summary>The server's plugin engine, if it reports where its servers can be reached.</summary>
+    IServerEngineExtension? AddressReportingEngine(Server server) =>
+        server.Engine == ServerEngine.Extension && PluginEngines.Find(server.EngineExtensionId) is { } extension
+            && extension.Features.HasFlag(ServerEngineFeatures.Address)
+            ? extension
+            : null;
+
+    static string EngineKey(Server server) => server.Engine == ServerEngine.Extension
+        ? ExtensionKeyPrefix + server.EngineExtensionId
+        : server.Engine.ToString();
+
+    void SetEngine(Server server, string key)
+    {
+        if (key == EngineKey(server))
+            return;
+
+        if (key.StartsWith(ExtensionKeyPrefix, StringComparison.Ordinal))
+        {
+            server.Engine = ServerEngine.Extension;
+            server.EngineExtensionId = key[ExtensionKeyPrefix.Length..];
+        }
+        else
+        {
+            server.Engine = Enum.Parse<ServerEngine>(key);
+            server.EngineExtensionId = "";
+        }
+
+        // One engine's settings mean nothing to another
+        server.EngineSettings = "";
+        _editorContext = null;
+    }
+
+    ServerEngineEditorContext? _editorContext;
+    Server? _editorServer;
+
+    /// <summary>
+    /// The engine editor's parameters. Its context reads and writes the server on the page, so its
+    /// changes are saved, discarded and counted as unsaved with the page's own.
+    /// </summary>
+    Dictionary<string, object?> EditorParameters(Server server)
+    {
+        if (_editorContext == null || !ReferenceEquals(_editorServer, server))
+        {
+            _editorServer = server;
+            _editorContext = new ServerEngineEditorContext(
+                () => PluginServerEngines.ToEngineServer(server),
+                change =>
+                {
+                    var changed = change(PluginServerEngines.ToEngineServer(server));
+
+                    server.EngineSettings = changed.Settings;
+                    server.Host = changed.Host;
+                    server.Port = changed.Port;
+
+                    StateHasChanged();
+                });
+        }
+
+        return new() { ["Context"] = _editorContext };
+    }
+
+    async Task LoadRemoteServersAsync(Server server)
+    {
+        try
+        {
+            RemoteServerItems = server.RemoteHostId is { } hostId
+                ? (await RemoteServerEngine.GetRemoteServersAsync(hostId)).ToSelectItems(s => (Guid?)s.Id, s => s.Name).ToList()
+                : [];
+        }
+        catch (Exception ex)
+        {
+            RemoteServerItems = [];
+            Notifications.Error(ex, "The remote host's servers could not be listed");
+        }
+    }
+
+    async Task SaveAsync(Server server)
+    {
+        if (_form?.Validate() == false)
+        {
+            Notifications.Error("Could not save! Check fields and try again");
+            return;
+        }
+
+        _saving = true;
+
+        try
+        {
+            if (server.Id != Guid.Empty)
+            {
+                await ServerService.UpdateAsync(server);
+
+                _saved = ServerEditSnapshot.Of(server);
+                _savedInfo = PluginServerSections.ToInfo(server);
+                _form?.MarkAsUnmodified();
+
+                Notifications.Success("Server updated!");
+            }
+            else
+            {
+                server = await ServerService.AddAsync(server);
+
+                Notifications.Success("Server added!");
+
+                NavigationManager.NavigateTo($"/Servers/{server.Id}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Notifications.Error(ex, "Could not save!");
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    Task OpenExportDialogAsync(Server server) =>
+        Dialogs.OpenAsync<ExportDialog, ExportDialogOptions, bool>($"Export {server.Name}", new ExportDialogOptions
+        {
+            RecordId = server.Id,
+            RecordType = ImportExportRecordType.Server,
+        }, new DialogSettings { OkText = "Export" });
+}

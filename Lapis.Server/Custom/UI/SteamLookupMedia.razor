@@ -1,0 +1,169 @@
+@using Lapis.Server.Custom.Steam
+@using ManifestGame = Lapis.SDK.Models.Manifest.Game
+@inject SteamStoreClient Store
+@inject SteamStoreImporter StoreImporter
+@inject NotificationService Notifications
+@inject ILogger<SteamLookupMedia> Logger
+
+@*
+    Lapis: media rows under the metadata lookup's import checklist, shown when the fetched game has a Steam
+    app id (from the Steam provider, or IGDB's external ids). Checked rows are fetched from the Steam store
+    right after the metadata is imported, through SteamStoreImporter (the Lapis tab's Steam fetch).
+*@
+@if (_appId != null)
+{
+    <div class="lapis-lookup-media" style="margin-top: 12px">
+        <Typography Strong>Steam media (app @_appId)</Typography>
+
+        <Spin Loading="_loading">
+            <Table TItem="MediaRow" Items="_rows" Key="r => r.Name" NoPaging Small EmptyText="@(_loading ? "Looking for media…" : "Steam has no media for this app")" SettingsKey="lapis-lookup-steam-media">
+                <Columns>
+                    <TemplateColumn TItem="MediaRow" Title="Import" Width="80px">
+                        <Checkbox @bind-Value="context.Import" aria-label="@($"Import {context.Name}")" />
+                    </TemplateColumn>
+                    <TemplateColumn TItem="MediaRow" Title="Media" Width="160px">
+                        @context.Name
+                    </TemplateColumn>
+                    <TemplateColumn TItem="MediaRow" Title="Preview">
+                        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap">
+                            @foreach (var thumbnail in context.Thumbnails.Take(5))
+                            {
+                                <img src="@thumbnail" alt="" loading="lazy" referrerpolicy="no-referrer" style="height: 48px; max-width: 120px; object-fit: contain; border-radius: 2px" />
+                            }
+                            @if (context.Detail != null)
+                            {
+                                <Typography Secondary>@context.Detail</Typography>
+                            }
+                            @if (context.Name == TrailersRow)
+                            {
+                                <Select TValue="SteamTrailerMode" Items="_trailerModes" @bind-Value="_trailerMode" Style="min-width: 220px" />
+                            }
+                        </div>
+                    </TemplateColumn>
+                </Columns>
+            </Table>
+        </Spin>
+    </div>
+}
+
+@code {
+    const string TrailersRow = "Video trailers";
+    const int MaxScreenshots = 10;
+    const int MaxTrailers = 3;
+
+    /// <summary>The game the lookup fetched; its <c>Steam</c> external id picks the app.</summary>
+    [Parameter] public ManifestGame? Manifest { get; set; }
+
+    sealed class MediaRow(string name, MediaType? type, bool import, IReadOnlyList<string> thumbnails, string? detail = null)
+    {
+        public string Name { get; } = name;
+        public MediaType? Type { get; } = type;
+        public bool Import { get; set; } = import;
+        public IReadOnlyList<string> Thumbnails { get; } = thumbnails;
+        public string? Detail { get; } = detail;
+    }
+
+    static readonly IEnumerable<SelectItem<SteamTrailerMode>> _trailerModes =
+    [
+        new(SteamTrailerMode.Link, "Link (stream from Steam)"),
+        new(SteamTrailerMode.Download, "Download to the server"),
+    ];
+
+    ManifestGame? _loadedFor;
+    string? _appId;
+    bool _loading;
+    List<MediaRow> _rows = [];
+    SteamTrailerMode _trailerMode = SteamTrailerMode.Link;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(Manifest, _loadedFor))
+            return;
+
+        _loadedFor = Manifest;
+        _rows = [];
+        _appId = Manifest?.ExternalIds?
+            .Where(e => string.Equals(e.Provider, SteamMetadataProvider.ProviderName, StringComparison.OrdinalIgnoreCase))
+            .Select(e => SteamStoreClient.ParseAppId(e.ExternalId))
+            .FirstOrDefault(id => id != null);
+
+        if (_appId == null)
+            return;
+
+        _loading = true;
+
+        try
+        {
+            var assets = await Store.GetMediaAsync(_appId,
+                [MediaType.Cover, MediaType.Background, MediaType.Logo, MediaType.Grid, MediaType.Screenshot, MediaType.Video]);
+
+            foreach (var type in new[] { MediaType.Cover, MediaType.Background, MediaType.Logo, MediaType.Grid })
+            {
+                if (assets.FirstOrDefault(a => a.Type == type) is { } asset)
+                    _rows.Add(new MediaRow(type == MediaType.Background ? "Background (hero)" : type == MediaType.Grid ? "Grid (header)" : type.ToString(), type, true, [asset.Url]));
+            }
+
+            var screenshots = assets.Where(a => a.Type == MediaType.Screenshot).ToList();
+
+            if (screenshots.Count > 0)
+                _rows.Add(new MediaRow("Screenshots", MediaType.Screenshot, true, screenshots.Select(s => s.ThumbnailUrl ?? s.Url).ToList(),
+                    $"{Math.Min(screenshots.Count, MaxScreenshots)} of {screenshots.Count}"));
+
+            var trailers = assets.Where(a => a.Type == MediaType.Video).GroupBy(a => a.Name).ToList();
+
+            if (trailers.Count > 0)
+                _rows.Add(new MediaRow(TrailersRow, MediaType.Video, false,
+                    trailers.Select(t => t.First().ThumbnailUrl).OfType<string>().ToList(),
+                    $"{Math.Min(trailers.Count, MaxTrailers)} of {trailers.Count}"));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not list the Steam media of app {AppId}", _appId);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    bool Importing(MediaType type) => _rows.Any(r => r.Type == type && r.Import);
+
+    /// <summary>
+    /// Fetches the checked media into the game, after its metadata was imported. Never throws: a failure is a
+    /// warning, and the metadata import still counts.
+    /// </summary>
+    public async Task ImportAsync(Guid gameId, Func<string, Task>? status = null)
+    {
+        if (_appId == null || gameId == Guid.Empty || !_rows.Any(r => r.Import))
+            return;
+
+        var options = new SteamStoreImportOptions
+        {
+            Cover = Importing(MediaType.Cover),
+            Background = Importing(MediaType.Background),
+            Logo = Importing(MediaType.Logo),
+            Grid = Importing(MediaType.Grid),
+            Screenshots = Importing(MediaType.Screenshot),
+            MaxScreenshots = MaxScreenshots,
+            Trailers = Importing(MediaType.Video) ? _trailerMode : SteamTrailerMode.None,
+            MaxTrailers = MaxTrailers,
+            FillEmptyMetadata = false,
+        };
+
+        try
+        {
+            if (status != null)
+                await status("Downloading Steam media...");
+
+            var result = await StoreImporter.ImportAsync(gameId, _appId, options);
+
+            if (result.Warnings.Count > 0)
+                Notifications.Warning($"Steam media: {result.Summary}");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Steam media import failed for game {GameId} (app {AppId})", gameId, _appId);
+            Notifications.Warning($"The metadata was imported, but the Steam media couldn't be: {ex.Message}");
+        }
+    }
+}

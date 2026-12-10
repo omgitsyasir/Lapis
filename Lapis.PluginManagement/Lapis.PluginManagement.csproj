@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Installing plugins from NuGet packages, shared by the server and the launcher. Hosts only; plugins never reference it. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lapis.Server" />
+    <InternalsVisibleTo Include="Lapis.Server.Tests" />
+    <InternalsVisibleTo Include="Lapis.Server.UI.Tests" />
+    <InternalsVisibleTo Include="Lapis.Launcher.Services" />
+    <InternalsVisibleTo Include="Lapis.Launcher.Services.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NuGet.Packaging" />
+    <PackageReference Include="NuGet.Protocol" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />
+  </ItemGroup>
+
+</Project>

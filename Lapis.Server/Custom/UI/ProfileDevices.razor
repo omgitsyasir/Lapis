@@ -1,0 +1,122 @@
+@page "/Profile/Devices"
+@using Lapis.Custom.Contracts.Devices
+@using Lapis.Server.Custom.Devices
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize]
+@inject UserService UserService
+@inject ClientDeviceService Devices
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NotificationService Notifications
+@inject ILogger<ProfileDevices> Logger
+
+@* Lapis: the machines the signed-in user plays on, as their launchers reported them *@
+<PageHeader Title="Devices" />
+
+<PageContent Loading="_loading">
+    <Typography Secondary>
+        Each Lapis launcher names the machine it runs on. Saves and play sessions show the device they came from.
+        Renaming here sticks; launchers show the new name. After reinstalling a machine, its launcher can link back
+        to its old device under Settings, Player Identity.
+    </Typography>
+
+    <Table TItem="ClientDeviceInfo" Items="_devices" Key="d => d.DeviceId" Small NoPaging EmptyText="No devices yet. Sign in from a Lapis launcher." SettingsKey="lapis-profile-devices">
+        <Columns>
+            <TemplateColumn TItem="ClientDeviceInfo" Title="Name" Width="260px">
+                @if (_editing == context.DeviceId)
+                {
+                    <Flex Gap="Gap.Small" Align="Align.Center">
+                        <TextInput @bind-Value="_name" MaxLength="LapisDeviceHeaders.MaxNameLength" Style="width: 240px" />
+                        <Button Primary Small OnClick="() => RenameAsync(context)">Save</Button>
+                        <Button Text Small OnClick="() => _editing = null">Cancel</Button>
+                    </Flex>
+                }
+                else
+                {
+                    <Flex Gap="Gap.Small" Align="Align.Center">
+                        <span>@context.Name</span>
+                        <Button Text Small Icon="IconType.PencilSimple" title="Rename" OnClick="() => StartRename(context)" />
+                    </Flex>
+                }
+            </TemplateColumn>
+            <TemplateColumn TItem="ClientDeviceInfo" Title="OS" Width="220px">@context.Os</TemplateColumn>
+            <TemplateColumn TItem="ClientDeviceInfo" Title="Device ID" Width="320px"><code style="white-space: nowrap">@context.DeviceId</code></TemplateColumn>
+            <TemplateColumn TItem="ClientDeviceInfo" Title="Saves" Width="70px">@context.SaveCount</TemplateColumn>
+            <TemplateColumn TItem="ClientDeviceInfo" Title="Last seen" Width="180px"><LocalTime Value="context.LastSeen" /></TemplateColumn>
+            <TemplateColumn TItem="ClientDeviceInfo" Title="Launcher" Width="110px">@context.LauncherVersion</TemplateColumn>
+            <ActionsColumn TItem="ClientDeviceInfo">
+                <Popconfirm OnConfirm="() => DeleteAsync(context)" Title="Forget this device? Its saves stay, without a device name." OkText="Forget" Danger>
+                    <Button Text Danger Icon="IconType.X" title="Forget" />
+                </Popconfirm>
+            </ActionsColumn>
+        </Columns>
+    </Table>
+</PageContent>
+
+@code {
+    Guid _userId;
+    List<ClientDeviceInfo> _devices = [];
+    bool _loading = true;
+    Guid? _editing;
+    string _name = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+            if (authState.User.Identity?.Name is { } userName && await UserService.GetAsync(userName) is { } user)
+            {
+                _userId = user.Id;
+                _devices = await Devices.ListAsync(_userId);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load devices");
+            Notifications.Error(ex, "The devices could not be loaded");
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    void StartRename(ClientDeviceInfo device)
+    {
+        _editing = device.DeviceId;
+        _name = device.Name;
+    }
+
+    async Task RenameAsync(ClientDeviceInfo device)
+    {
+        try
+        {
+            if (await Devices.RenameAsync(_userId, device.DeviceId, _name) is { } renamed)
+                device.Name = renamed.Name;
+
+            _editing = null;
+        }
+        catch (ArgumentException ex)
+        {
+            Notifications.Warning(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Notifications.Error(ex, "The device could not be renamed");
+        }
+    }
+
+    async Task DeleteAsync(ClientDeviceInfo device)
+    {
+        try
+        {
+            await Devices.DeleteAsync(_userId, device.DeviceId);
+            _devices = _devices.Where(d => d.DeviceId != device.DeviceId).ToList();
+        }
+        catch (Exception ex)
+        {
+            Notifications.Error(ex, "The device could not be forgotten");
+        }
+    }
+}

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    UI-free, database-free packaging domain logic: turning a captured set of file and registry
+    changes into an .lcx package. Shared by the launcher and testable headlessly.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Lapis.Packaging</RootNamespace>
+    <AssemblyName>Lapis.Packaging</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lapis.Packaging.Abstractions\Lapis.Packaging.Abstractions.csproj" />
+    <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,21 @@
+<!-- App-wide Lapis styles, included at the end of Theme/AppStyles.axaml. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Every window (main, update, chat, debugger...) carries the Lapis icon -->
+    <Style Selector="Window">
+        <Setter Property="Icon" Value="avares://Lapis.Launcher/Custom/Assets/lapis.ico" />
+    </Style>
+
+    <!-- The tray menu window is named after the tooltip, now "Lapis" (LapisBrand.TrayToolTip).
+         Same rules AppStyles.axaml gives AvaloniaTrayPopupRoot_Lapis. -->
+    <Style Selector="Window#AvaloniaTrayPopupRoot_Lapis MenuItem">
+        <Setter Property="Padding" Value="11,6,11,6" />
+    </Style>
+    <Style Selector="Window#AvaloniaTrayPopupRoot_Lapis MenuItem:not(:icon) /template/ ContentPresenter#PART_HeaderPresenter">
+        <Setter Property="Margin" Value="-28,0,0,0" />
+    </Style>
+    <Style Selector="Window#AvaloniaTrayPopupRoot_Lapis Separator">
+        <Setter Property="Margin" Value="0,4,0,4" />
+    </Style>
+</Styles>

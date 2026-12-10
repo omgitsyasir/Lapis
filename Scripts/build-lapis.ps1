@@ -12,7 +12,7 @@
     Assemblies get the LANCommander base version from Directory.Build.props, not the Lapis version
     (see Lapis.Version.props), exactly as the release workflow builds them.
 
-    Needs the .NET 10 SDK, npm ci run once in LANCommander.Server and LANCommander.Server.UI,
+    Needs the .NET 10 SDK, npm ci run once in Lapis.Server and Lapis.Server.UI,
     and Docker for the image. The win-x64 launcher's x86 packaging worker is Native AOT and needs
     the MSVC build tools; without them the script falls back to a self-contained worker, with a
     warning. Unlike the release workflow, the local linux-x64 archive does not bundle libvlc.
@@ -68,25 +68,25 @@ if (-not $SkipDocker) {
         throw 'Docker was not found. Install it, or pass -SkipDocker to build only the launcher archives.'
     }
 
-    foreach ($project in 'LANCommander.Server', 'LANCommander.Server.UI') {
+    foreach ($project in 'Lapis.Server', 'Lapis.Server.UI') {
         if (-not (Test-Path (Join-Path $root $project 'node_modules'))) {
             throw "Run 'npm ci' in $project first; the server build packages its front end."
         }
     }
 
-    # A context of its own, so the repo's LANCommander.Server folder is never touched
+    # A context of its own, so the repo's Lapis.Server folder is never touched
     $context = Join-Path $Output 'docker'
     Remove-Item -Recurse -Force $context -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $context | Out-Null
 
     Invoke-Native 'Publish server (linux-x64)' {
-        dotnet publish (Join-Path $root 'LANCommander.Server' 'LANCommander.Server.csproj') `
+        dotnet publish (Join-Path $root 'Lapis.Server' 'Lapis.Server.csproj') `
             -c $Configuration --self-contained --runtime linux-x64 @versionArgs `
             -o (Join-Path $context 'published-amd64')
     }
 
     foreach ($file in 'Dockerfile', 'entrypoint.sh', 'steamcmd.sh') {
-        Copy-Item (Join-Path $root 'LANCommander.Server' $file) $context
+        Copy-Item (Join-Path $root 'Lapis.Server' $file) $context
     }
 
     Invoke-Native 'Build server image (linux/amd64)' {
@@ -96,7 +96,7 @@ if (-not $SkipDocker) {
 
 # --- Launcher archives ------------------------------------------------------------------------
 
-# ELF binaries and shared libraries, by their magic number (names like LANCommander.Launcher have a dot)
+# ELF binaries and shared libraries, by their magic number (names like Lapis.Launcher have a dot)
 function Test-Elf([string] $path) {
     $stream = [IO.File]::OpenRead($path)
     try {
@@ -131,7 +131,7 @@ function New-TarGz([string] $source, [string] $destination, [string] $topFolder)
 }
 
 if (-not $SkipLauncher) {
-    $launcherProject = Join-Path $root 'LANCommander.Launcher' 'LANCommander.Launcher.csproj'
+    $launcherProject = Join-Path $root 'Lapis.Launcher' 'Lapis.Launcher.csproj'
     $singleFile = @(
         '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
         '-p:IncludeAllContentForSelfExtract=true', '-p:EnableCompressionInSingleFile=true', '-p:DebugType=embedded'
@@ -153,7 +153,7 @@ if (-not $SkipLauncher) {
                 Invoke-Native "Publish launcher ($rid, self-contained worker)" { dotnet publish @publishArgs -p:PackagingWorkerAot=false }
             }
 
-            if (-not (Get-ChildItem (Join-Path $publish 'Data' 'Libraries' 'Packaging') -Recurse -Filter 'LANCommander.Packaging.Worker*.exe' -ErrorAction SilentlyContinue)) {
+            if (-not (Get-ChildItem (Join-Path $publish 'Data' 'Libraries' 'Packaging') -Recurse -Filter 'Lapis.Packaging.Worker*.exe' -ErrorAction SilentlyContinue)) {
                 Write-Warning 'No x86 packaging worker in the win-x64 build (workers only build on Windows); game packaging will not work for 32-bit installers.'
             }
 

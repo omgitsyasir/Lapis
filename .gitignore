@@ -354,42 +354,42 @@ LANCommander/Updates/
 LANCommander/Launcher
 LANCommander/dist
 LANCommander/wwwroot/scripts/dist
-LANCommander.Server/Media
-LANCommander.Server/Uploads
-LANCommander.Server/Updates
-LANCommander.Server/Saves
-LANCommander.Server/Launcher
-LANCommander.Server/Settings.yml
-LANCommander.Server/LANCommander.db*
-LANCommander.Server/wwwroot/css/custom.css
-LANCommander.Server/wwwroot/css/app.css*
-LANCommander.Launcher/wwwroot/css/app.css*
-LANCommander.Launcher/wwwroot/css/main.js
-LANCommander.Server/wwwroot/css/main.js
+Lapis.Server/Media
+Lapis.Server/Uploads
+Lapis.Server/Updates
+Lapis.Server/Saves
+Lapis.Server/Launcher
+Lapis.Server/Settings.yml
+Lapis.Server/LANCommander.db*
+Lapis.Server/wwwroot/css/custom.css
+Lapis.Server/wwwroot/css/app.css*
+Lapis.Launcher/wwwroot/css/app.css*
+Lapis.Launcher/wwwroot/css/main.js
+Lapis.Server/wwwroot/css/main.js
 
 .aspire
-LANCommander.Server/config/
-LANCommander.Server.UI/wwwroot/
-LANCommander.Server.UI/Components/MonacoCodeEditor/PowerShellCompletions.g.ts
-LANCommander.Server/Data/
+Lapis.Server/config/
+Lapis.Server.UI/wwwroot/
+Lapis.Server.UI/Components/MonacoCodeEditor/PowerShellCompletions.g.ts
+Lapis.Server/Data/
 
-LANCommander.Launcher.Avalonia/Data/
+Lapis.Launcher.Avalonia/Data/
 
 Data/
 
 # Source folders that the broad Upload/ and Data/ rules above would otherwise hide
-!LANCommander.Server.UI/Controls/Upload/
-!LANCommander.Server.Tests/Data/
-!LANCommander.Server.UI.Fixtures/Data/
-!LANCommander.Server.Plugins/Data/
-!LANCommander.Server/Plugins/Data/
+!Lapis.Server.UI/Controls/Upload/
+!Lapis.Server.Tests/Data/
+!Lapis.Server.UI.Fixtures/Data/
+!Lapis.Server.Plugins/Data/
+!Lapis.Server/Plugins/Data/
 # CUSTOM: Lapis data model and migrations
-!LANCommander.Server/Custom/Data/
+!Lapis.Server/Custom/Data/
 
 # Visual test output — screenshots & diffs are CI artifacts, not committed.
 # Baselines/ is committed; everything else is transient.
-LANCommander.Launcher.Avalonia.Tests/Screenshots/
-LANCommander.Launcher.Avalonia.Tests/Diffs/
+Lapis.Launcher.Avalonia.Tests/Screenshots/
+Lapis.Launcher.Avalonia.Tests/Diffs/
 visual-test-output/
 liblancommander
 /Media

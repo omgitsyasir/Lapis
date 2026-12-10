@@ -12,7 +12,7 @@
   can move to Lapis's own SemVer later without cutting off existing launchers. Only bump it, deliberately, when
   the API breaks.
 
-  Imported by LANCommander.Custom.Contracts and by each host's Custom/Lapis.props.
+  Imported by Lapis.Custom.Contracts and by each host's Custom/Lapis.props.
 -->
 <Project>
   <PropertyGroup>

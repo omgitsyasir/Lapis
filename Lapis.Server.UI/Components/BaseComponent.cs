@@ -1,0 +1,17 @@
+using Lapis.Server.UI.Providers;
+using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
+
+namespace Lapis.Server.UI.Components;
+
+public class BaseComponent : ComponentBase
+{
+    [Inject]
+    protected IJSRuntime? JS { get; set; }
+
+    [Inject]
+    protected ScriptProvider ScriptProvider { get; set; }
+
+    [Inject]
+    protected NavigationManager NavigationManager { get; set; }
+}

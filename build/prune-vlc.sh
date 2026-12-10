@@ -146,7 +146,7 @@ cmd_verify() {
   done < <(find "$dir" -name "libavcodec_plugin.*" 2>/dev/null)
 
   if [[ $found -eq 1 ]]; then
-    echo "error: refusing to ship GPL components alongside MIT-licensed LANCommander." >&2
+    echo "error: refusing to ship GPL components alongside MIT-licensed Lapis." >&2
     echo "       See build/README.md for how the LGPL runtime is produced." >&2
     exit 1
   fi

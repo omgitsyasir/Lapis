@@ -1,0 +1,79 @@
+@page "/Settings/UserSaves"
+@using Lapis.SDK.Enums
+@using Lapis.Server.Settings
+@using Lapis.Server.UI.Components
+@using Microsoft.Extensions.Options
+@inject StorageLocationService StorageLocationService
+@inject NotificationService Notifications
+@inject IOptions<Settings> Settings
+@inject SettingsProvider<Settings> SettingsProvider
+@attribute [Authorize(Roles = RoleService.AdministratorRoleName)]
+
+<PageHeader Title="User Saves">
+    <Extra>
+        <Button Primary Disabled="SaveStorageLocation == null" OnClick="SaveAsync">Save</Button>
+    </Extra>
+</PageHeader>
+
+<PageContent Loading="SaveStorageLocation == null">
+    @if (SaveStorageLocation != null)
+    {
+        <Form Model="Settings.Value" OnSubmit="SaveAsync">
+            <FormItem Label="Storage Path">
+                <FilePicker Root="@RootPath" EntrySelectable="x => x is FileManagerDirectory" @bind-Value="SaveStorageLocation.Path" OkText="Select Path" Title="Choose Path" OnSelected="OnPathSelected" />
+            </FormItem>
+
+            <FormItem Label="Max Size (MB)">
+                <NumberInput @bind-Value="Settings.Value.Server.UserSaves.MaxSize" Min="1" />
+            </FormItem>
+
+            <FormItem Label="Maximum Number of Saves">
+                <NumberInput @bind-Value="Settings.Value.Server.UserSaves.MaxSaves" Min="0" />
+            </FormItem>
+        </Form>
+    }
+</PageContent>
+
+@code {
+    string RootPath = Path.GetPathRoot(Directory.GetCurrentDirectory());
+
+    StorageLocation? SaveStorageLocation;
+
+    protected override async Task OnInitializedAsync()
+    {
+        SaveStorageLocation = await StorageLocationService.FirstOrDefaultAsync(l => l.Default && l.Type == StorageLocationType.Save)
+                              ?? new StorageLocation { Type = StorageLocationType.Save, Default = true };
+    }
+
+    async Task SaveAsync()
+    {
+        try
+        {
+            SettingsProvider.Update(s =>
+            {
+                s.Server.UserSaves = Settings.Value.Server.UserSaves;
+            });
+
+            if (SaveStorageLocation!.Id == Guid.Empty)
+                SaveStorageLocation = await StorageLocationService.AddAsync(SaveStorageLocation);
+            else
+                await StorageLocationService.UpdateAsync(SaveStorageLocation);
+
+            Notifications.Success("Settings saved!");
+        }
+        catch (Exception ex)
+        {
+            Notifications.Error(ex, "The settings could not be saved");
+        }
+    }
+
+    void OnPathSelected(string path)
+    {
+        var appPath = Directory.GetCurrentDirectory();
+
+        if (path != null && path.StartsWith(appPath))
+            path = path.Substring(appPath.Length).TrimStart(Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar);
+
+        SaveStorageLocation!.Path = path;
+    }
+}
