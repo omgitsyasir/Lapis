@@ -62,11 +62,12 @@ public sealed class GitHubReleaseUpdateService
     public static string DefaultDownloadDirectory => Path.Combine(Path.GetTempPath(), "LapisUpdate");
 
     /// <summary>
-    /// Arguments for the downloaded installer: no wizard, close and restart running copies, and
+    /// Arguments for the downloaded installer: no wizard, close running copies (forcibly if one won't close, since
+    /// with message boxes suppressed setup would otherwise give up) and restart them, and
     /// <c>/relaunch=1</c> so <c>Lapis.iss</c> starts the updated launcher even when this one has already exited.
     /// </summary>
     public static readonly string[] InstallerArguments =
-        ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS", "/relaunch=1"];
+        ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS", "/relaunch=1"];
 
     private readonly Func<HttpClient> _http;
     private readonly LapisUpdateSettings _settings;

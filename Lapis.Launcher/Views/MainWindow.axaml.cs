@@ -31,7 +31,10 @@ public partial class MainWindow : Window
             // Hide to the system tray instead of closing; the app keeps running.
             if (_allowClose)
                 return;
-            
+
+            if (Lapis.Launcher.Custom.Updates.LapisShutdownClose.Allows(e)) // CUSTOM: let Windows (Restart Manager, log off) close it
+                return;
+
             e.Cancel = true;
             
             Hide();

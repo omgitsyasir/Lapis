@@ -12,7 +12,7 @@
 ; Neither can be chosen as the install folder.
 ;
 ; Lapis's updater (Lapis.Launcher/Custom/Updates/) runs it with
-;   /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /relaunch=1
+;   /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /RESTARTAPPLICATIONS /relaunch=1
 ; and exits; /relaunch=1 starts the updated launcher when setup is done.
 
 #ifndef AppVersion

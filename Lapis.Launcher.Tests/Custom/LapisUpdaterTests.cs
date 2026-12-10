@@ -411,7 +411,7 @@ public sealed class LapisUpdaterTests : IDisposable
 
     [Fact]
     public void The_installer_runs_silently_and_relaunches()
-        => Assert.Equal(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS", "/relaunch=1"],
+        => Assert.Equal(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS", "/relaunch=1"],
             GitHubReleaseUpdateService.InstallerArguments);
 
     // --- Release notes ----------------------------------------------------------------------------------
