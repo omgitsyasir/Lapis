@@ -1031,6 +1031,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task PlayAsync()
     {
+        if (!IsStarting && !IsRunning && await Custom.Library.LocalGamePlay.TryPlayAsync(_serviceProvider, GameId, Title, s => StatusMessage = s, b => IsStarting = b)) return; // CUSTOM: record-only games run from their record
         if (!IsInstalled || IsStarting || IsRunning) return;
 
         // With actions loaded, play the primary one, or ask which when there are several

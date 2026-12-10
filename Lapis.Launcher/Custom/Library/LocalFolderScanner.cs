@@ -207,26 +207,33 @@ public static class LocalFolderScanner
         return (null, null);
     }
 
-    private static int CountExecutables(string folder, int depth)
+    private static int CountExecutables(string folder, int depth) => FindExecutables(folder, depth).Count;
+
+    /// <summary>
+    /// The programs in <paramref name="folder"/> and <paramref name="depth"/> - 1 levels below it (dot-folders,
+    /// installers and uninstallers left out), as full paths, a folder's own programs before its sub-folders'.
+    /// </summary>
+    public static IReadOnlyList<string> FindExecutables(string folder, int depth = ExecutableDepth)
     {
-        var count = 0;
+        var found = new List<string>();
+        Collect(folder, depth, found);
+        return found;
 
-        try
+        static void Collect(string folder, int depth, List<string> found)
         {
-            foreach (var file in Directory.EnumerateFiles(folder, "*", TopLevel))
-                if (IsExecutable(file))
-                    count++;
+            try
+            {
+                found.AddRange(Directory.EnumerateFiles(folder, "*", TopLevel).Where(IsExecutable).OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
 
-            if (depth > 1)
-                foreach (var child in Directory.EnumerateDirectories(folder, "*", TopLevel))
-                    if (!Path.GetFileName(child).StartsWith('.'))
-                        count += CountExecutables(child, depth - 1);
+                if (depth > 1)
+                    foreach (var child in Directory.EnumerateDirectories(folder, "*", TopLevel).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+                        if (!Path.GetFileName(child).StartsWith('.'))
+                            Collect(child, depth - 1, found);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-
-        return count;
     }
 
     /// <summary>A Windows program, a Linux game binary or launch script.</summary>

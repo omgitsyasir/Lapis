@@ -88,6 +88,7 @@ public static class CustomServices
         services.AddSingleton<ILibraryProvider>(sp => sp.GetRequiredService<LocalFolderProvider>());
         services.AddSingleton<LibrarySyncCoordinator>();
         services.AddSingleton<TreeHashQueue>();
+        services.AddSingleton<LocalGameRunner>();
 
         // Devices: this computer's id and name, sent to the server in X-Lapis-Device-* headers and edited
         // under Player Identity
