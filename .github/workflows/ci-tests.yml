@@ -1,4 +1,4 @@
-# Lapis tests, split by subsystem so a failure names what broke. Each suite runs only when its paths (or the
+# Lapis tests (Debug: the launcher's UI fixtures only exist in Debug builds), split by subsystem so a failure names what broke. Each suite runs only when its paths (or the
 # shared ones it builds on) changed; release.yml calls this with all: true to run everything. Require only the
 # "CI result" check in branch protection: skipped suites count as passed there.
 name: CI Tests
@@ -85,7 +85,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: dotnet test Lapis.SDK.Tests/Lapis.SDK.Tests.csproj -c Release --logger "console;verbosity=normal" --logger "trx;LogFileName=sdk.trx" --results-directory test-results
+      - run: dotnet test Lapis.SDK.Tests/Lapis.SDK.Tests.csproj --logger "console;verbosity=normal" --logger "trx;LogFileName=sdk.trx" --results-directory test-results
+      - if: failure()
+        run: python3 .github/scripts/trx-annotations.py test-results
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: test-results-sdk, path: test-results, retention-days: 7 }
@@ -101,14 +103,16 @@ jobs:
       # Avalonia's headless rendering uses Skia and fontconfig
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libfontconfig1 libfreetype6 libice6 libsm6 libx11-6 libxcb1 libxext6
       - name: Launcher services
-        run: dotnet test Lapis.Launcher.Services.Tests/Lapis.Launcher.Services.Tests.csproj -c Release --logger "trx;LogFileName=services.trx" --results-directory test-results
+        run: dotnet test Lapis.Launcher.Services.Tests/Lapis.Launcher.Services.Tests.csproj --logger "trx;LogFileName=services.trx" --results-directory test-results
       - name: Launcher integration
         if: success() || failure()
-        run: dotnet test Lapis.Launcher.IntegrationTests/Lapis.Launcher.IntegrationTests.csproj -c Release --logger "trx;LogFileName=integration.trx" --results-directory test-results
+        run: dotnet test Lapis.Launcher.IntegrationTests/Lapis.Launcher.IntegrationTests.csproj --logger "trx;LogFileName=integration.trx" --results-directory test-results
       # Visual baseline tests are left out until Stage 1E removes them
       - name: Launcher app
         if: success() || failure()
-        run: dotnet test Lapis.Launcher.Tests/Lapis.Launcher.Tests.csproj -c Release --filter "FullyQualifiedName!~VisualTests" --logger "trx;LogFileName=launcher.trx" --results-directory test-results
+        run: dotnet test Lapis.Launcher.Tests/Lapis.Launcher.Tests.csproj --filter "FullyQualifiedName!~VisualTests" --logger "trx;LogFileName=launcher.trx" --results-directory test-results
+      - if: failure()
+        run: python3 .github/scripts/trx-annotations.py test-results
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: test-results-launcher, path: test-results, retention-days: 7 }
@@ -123,10 +127,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: Packaging
-        run: dotnet test Lapis.Packaging.Tests/Lapis.Packaging.Tests.csproj -c Release --logger "trx;LogFileName=packaging.trx" --results-directory test-results
+        run: dotnet test Lapis.Packaging.Tests/Lapis.Packaging.Tests.csproj --logger "trx;LogFileName=packaging.trx" --results-directory test-results
       - name: Packaging worker
         if: success() || failure()
-        run: dotnet test Lapis.Packaging.Worker.Tests/Lapis.Packaging.Worker.Tests.csproj -c Release --logger "trx;LogFileName=worker.trx" --results-directory test-results
+        run: dotnet test Lapis.Packaging.Worker.Tests/Lapis.Packaging.Worker.Tests.csproj --logger "trx;LogFileName=worker.trx" --results-directory test-results
+      - if: failure()
+        run: python3 .github/scripts/trx-annotations.py test-results
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: test-results-packaging, path: test-results, retention-days: 7 }
@@ -140,7 +146,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with: { server-frontend: 'true' }
-      - run: dotnet test Lapis.Server.Tests/Lapis.Server.Tests.csproj -c Release --logger "trx;LogFileName=server.trx" --results-directory test-results
+      - run: dotnet test Lapis.Server.Tests/Lapis.Server.Tests.csproj --logger "trx;LogFileName=server.trx" --results-directory test-results
+      - if: failure()
+        run: python3 .github/scripts/trx-annotations.py test-results
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: test-results-server, path: test-results, retention-days: 7 }
@@ -154,10 +162,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with: { server-frontend: 'true' }
-      - run: dotnet build Lapis.Server.UI.Tests/Lapis.Server.UI.Tests.csproj -c Release
-      - run: pwsh Lapis.Server.UI.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+      - run: dotnet build Lapis.Server.UI.Tests/Lapis.Server.UI.Tests.csproj
+      - name: Install Playwright Chromium
+        run: |
+          set -o pipefail
+          pwsh Lapis.Server.UI.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium 2>&1 | tee playwright.log || {
+            echo "::error title=Playwright install::$(tail -n 40 playwright.log | sed -e 's/%/%25/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')"
+            exit 1
+          }
       # Visual baseline tests are left out until Stage 1E removes them
-      - run: dotnet test Lapis.Server.UI.Tests/Lapis.Server.UI.Tests.csproj -c Release --no-build --filter "FullyQualifiedName!~VisualTests" --logger "trx;LogFileName=server-ui.trx" --results-directory test-results
+      - run: dotnet test Lapis.Server.UI.Tests/Lapis.Server.UI.Tests.csproj --no-build --filter "FullyQualifiedName!~VisualTests" --logger "trx;LogFileName=server-ui.trx" --results-directory test-results
+      - if: failure()
+        run: python3 .github/scripts/trx-annotations.py test-results
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: test-results-server-ui, path: test-results, retention-days: 7 }
