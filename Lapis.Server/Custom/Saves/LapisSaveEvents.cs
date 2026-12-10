@@ -16,15 +16,22 @@ internal sealed class LapisSaveEvents(
     IServiceScopeFactory scopeFactory,
     ILogger<LapisSaveEvents> logger) : IHostedService
 {
-    readonly List<IDisposable> _subscriptions = [];
+    // Swapped whole, never changed in place: the host can be stopped twice at once (WebApplicationFactory
+    // stops it while Program's app.Run() does the same), and a List cleared under a foreach throws.
+    IDisposable[] _subscriptions = [];
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _subscriptions.Add(events.Subscribe<SaveUploadedEvent>((e, ct) =>
-            RunAsync("record save upload", e.SaveId, service => service.RecordUploadAsync(e.SaveId, e.GameId, e.UserId, httpContextAccessor.HttpContext, ct))));
+        IDisposable[] subscriptions =
+        [
+            events.Subscribe<SaveUploadedEvent>((e, ct) =>
+                RunAsync("record save upload", e.SaveId, service => service.RecordUploadAsync(e.SaveId, e.GameId, e.UserId, httpContextAccessor.HttpContext, ct))),
+            events.Subscribe<PlaySessionStartedEvent>((e, ct) =>
+                RunAsync("record play session device", e.SessionId, service => service.RecordPlaySessionAsync(e.SessionId, e.UserId, httpContextAccessor.HttpContext, ct))),
+        ];
 
-        _subscriptions.Add(events.Subscribe<PlaySessionStartedEvent>((e, ct) =>
-            RunAsync("record play session device", e.SessionId, service => service.RecordPlaySessionAsync(e.SessionId, e.UserId, httpContextAccessor.HttpContext, ct))));
+        foreach (var previous in Interlocked.Exchange(ref _subscriptions, subscriptions))
+            previous.Dispose();
 
         return Task.CompletedTask;
     }
@@ -47,10 +54,9 @@ internal sealed class LapisSaveEvents(
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        foreach (var subscription in _subscriptions)
+        foreach (var subscription in Interlocked.Exchange(ref _subscriptions, []))
             subscription.Dispose();
 
-        _subscriptions.Clear();
         return Task.CompletedTask;
     }
 }

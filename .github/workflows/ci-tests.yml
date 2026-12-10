@@ -24,6 +24,10 @@ concurrency:
   group: ci-tests-${{ github.workflow_ref }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   changes:
     name: Changed areas
@@ -84,13 +88,15 @@ jobs:
     if: needs.changes.outputs.sdk == 'true'
     # The save path and environment variable tests expect Windows paths
     runs-on: windows-latest
+    # A deadlocked test fails the job in minutes (run-tests.sh also aborts a test after 30s)
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       # The runner's TEMP is an 8.3 short path (RUNNER~1); the tests expect the long one
       - run: Add-Content $env:GITHUB_ENV "TEMP=$env:LOCALAPPDATA\Temp`nTMP=$env:LOCALAPPDATA\Temp"
         shell: pwsh
-      - run: dotnet test Lapis.SDK.Tests/Lapis.SDK.Tests.csproj --logger "console;verbosity=normal" --logger "trx;LogFileName=sdk.trx" --results-directory test-results
+      - run: bash .github/scripts/run-tests.sh Lapis.SDK.Tests/Lapis.SDK.Tests.csproj sdk
       - if: failure()
         run: python .github/scripts/trx-annotations.py test-results
       - if: failure()
@@ -103,17 +109,19 @@ jobs:
     if: needs.changes.outputs.launcher == 'true'
     # Many tests expect Windows paths (backslashes, drive letters) and the Windows renderer
     runs-on: windows-latest
+    # A deadlocked test fails the job in minutes (run-tests.sh also aborts a test after 30s)
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: Launcher services
-        run: dotnet test Lapis.Launcher.Services.Tests/Lapis.Launcher.Services.Tests.csproj --logger "trx;LogFileName=services.trx" --results-directory test-results
+        run: bash .github/scripts/run-tests.sh Lapis.Launcher.Services.Tests/Lapis.Launcher.Services.Tests.csproj services
       - name: Launcher integration
         if: success() || failure()
-        run: dotnet test Lapis.Launcher.IntegrationTests/Lapis.Launcher.IntegrationTests.csproj --logger "trx;LogFileName=integration.trx" --results-directory test-results
+        run: bash .github/scripts/run-tests.sh Lapis.Launcher.IntegrationTests/Lapis.Launcher.IntegrationTests.csproj integration
       - name: Launcher app
         if: success() || failure()
-        run: dotnet test Lapis.Launcher.Tests/Lapis.Launcher.Tests.csproj --logger "trx;LogFileName=launcher.trx" --results-directory test-results
+        run: bash .github/scripts/run-tests.sh Lapis.Launcher.Tests/Lapis.Launcher.Tests.csproj launcher
       - if: failure()
         run: python .github/scripts/trx-annotations.py test-results
       - if: failure()
@@ -126,14 +134,16 @@ jobs:
     if: needs.changes.outputs.packaging == 'true'
     # The worker hooks Win32 APIs
     runs-on: windows-latest
+    # A deadlocked test fails the job in minutes (run-tests.sh also aborts a test after 30s)
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: Packaging
-        run: dotnet test Lapis.Packaging.Tests/Lapis.Packaging.Tests.csproj --logger "trx;LogFileName=packaging.trx" --results-directory test-results
+        run: bash .github/scripts/run-tests.sh Lapis.Packaging.Tests/Lapis.Packaging.Tests.csproj packaging
       - name: Packaging worker
         if: success() || failure()
-        run: dotnet test Lapis.Packaging.Worker.Tests/Lapis.Packaging.Worker.Tests.csproj --logger "trx;LogFileName=worker.trx" --results-directory test-results
+        run: bash .github/scripts/run-tests.sh Lapis.Packaging.Worker.Tests/Lapis.Packaging.Worker.Tests.csproj worker
       - if: failure()
         run: python .github/scripts/trx-annotations.py test-results
       - if: failure()
@@ -145,11 +155,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
+    # A deadlocked test fails the job in minutes (run-tests.sh also aborts a test after 30s)
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with: { server-frontend: 'true' }
-      - run: dotnet test Lapis.Server.Tests/Lapis.Server.Tests.csproj --logger "trx;LogFileName=server.trx" --results-directory test-results
+      - run: bash .github/scripts/run-tests.sh Lapis.Server.Tests/Lapis.Server.Tests.csproj server
       - if: failure()
         run: python .github/scripts/trx-annotations.py test-results
       - if: failure()
