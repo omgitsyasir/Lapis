@@ -86,6 +86,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+      # The runner's TEMP is an 8.3 short path (RUNNER~1); the tests expect the long one
+      - run: Add-Content $env:GITHUB_ENV "TEMP=$env:LOCALAPPDATA\Temp`nTMP=$env:LOCALAPPDATA\Temp"
+        shell: pwsh
       - run: dotnet test Lapis.SDK.Tests/Lapis.SDK.Tests.csproj --logger "console;verbosity=normal" --logger "trx;LogFileName=sdk.trx" --results-directory test-results
       - if: failure()
         run: python .github/scripts/trx-annotations.py test-results
