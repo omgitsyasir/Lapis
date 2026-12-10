@@ -155,8 +155,13 @@ internal sealed class NamedPipeWorkerChannel : IPackagingWorkerChannel
 
         try
         {
-            process.EnableRaisingEvents = true;
+            // Handler first, then events on, then a look: a worker that died before the handler was added raises
+            // nothing it could see
             process.Exited += (_, _) => Fault("the worker process exited");
+            process.EnableRaisingEvents = true;
+
+            if (process.HasExited)
+                Fault("the worker process exited");
         }
         catch (Exception ex)
         {

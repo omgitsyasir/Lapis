@@ -40,6 +40,10 @@ namespace Lapis.SDK.Helpers
         // by an unrelated process while it is a member, or a parent of one
         private readonly Dictionary<int, Process> _members = new();
 
+        // Linux: members that are Wine's own processes (services.exe, winedevice.exe, wineserver...). Killed with
+        // the game, but they don't keep it running: they outlive it while anything else uses the prefix
+        private readonly HashSet<int> _wineSystem = new();
+
         private bool _reportedRootExit;
 
         /// <param name="root">The game's first process, already started. Not disposed by the tree.</param>
@@ -73,15 +77,22 @@ namespace Lapis.SDK.Helpers
             }
         }
 
-        /// <summary>Whether any process in the tree is still running, as of the last refresh.</summary>
+        /// <summary>
+        /// Whether any process in the tree is still running, as of the last refresh. On Linux, Wine's own processes
+        /// (see <see cref="LinuxProcessInfo"/>) don't count unless one is the first process.
+        /// </summary>
         public bool IsRunning
         {
             get
             {
                 lock (_lock)
-                    return _members.Values.Any(IsAlive);
+                    return KeepsRunning().Any();
             }
         }
+
+        /// <summary>The live members that keep the game running. Call under the lock.</summary>
+        private IEnumerable<Process> KeepsRunning()
+            => _members.Where(m => !_wineSystem.Contains(m.Key)).Select(m => m.Value).Where(IsAlive);
 
         /// <summary>
         /// Waits until every process in the tree has exited. When <paramref name="cancellationToken"/>
@@ -192,7 +203,7 @@ namespace Lapis.SDK.Helpers
                     while (added);
                 }
 
-                if (!_reportedRootExit && !IsAlive(_root) && _members.Values.Any(IsAlive))
+                if (!_reportedRootExit && !IsAlive(_root) && KeepsRunning().Any())
                 {
                     _reportedRootExit = true;
 
@@ -200,7 +211,7 @@ namespace Lapis.SDK.Helpers
                         "Game process {ProcessName} ({ProcessId}) exited; the game keeps running while these do: {Processes}",
                         SafeName(_root),
                         _root.Id,
-                        string.Join(", ", _members.Values.Where(IsAlive).Select(p => $"{SafeName(p)} ({p.Id})")));
+                        string.Join(", ", KeepsRunning().Select(p => $"{SafeName(p)} ({p.Id})")));
                 }
             }
         }
@@ -240,6 +251,13 @@ namespace Lapis.SDK.Helpers
 
                 _members[processId] = process;
 
+                if (OperatingSystem.IsLinux() && LinuxProcessInfo.IsWineSystemProcess(processId))
+                {
+                    _wineSystem.Add(processId);
+                    _logger?.LogDebug("Tracking Wine's {ProcessName} ({ProcessId}), {Reason}; it doesn't keep the game running", SafeName(process), processId, reason);
+                    return true;
+                }
+
                 _logger?.LogDebug("Tracking game process {ProcessName} ({ProcessId}), {Reason}", SafeName(process), processId, reason);
 
                 return true;
@@ -257,7 +275,12 @@ namespace Lapis.SDK.Helpers
         {
             try
             {
-                return !process.HasExited;
+                if (process.HasExited)
+                    return false;
+
+                // A zombie has exited, but HasExited asks kill(pid, 0) about a process that isn't our own child, and
+                // that succeeds until its parent reaps it, which a parent that's still running may never do
+                return !(OperatingSystem.IsLinux() && LinuxProcessInfo.IsDefunct(process.Id));
             }
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
             {
@@ -298,6 +321,7 @@ namespace Lapis.SDK.Helpers
                         process.Dispose();
 
                 _members.Clear();
+                _wineSystem.Clear();
             }
 
             // Closing the job leaves its processes running: the launcher closing doesn't stop the game
@@ -367,11 +391,7 @@ namespace Lapis.SDK.Helpers
 
                     try
                     {
-                        // pid (comm) state ppid ...; comm may itself contain spaces and parentheses
-                        var stat = File.ReadAllText(Path.Combine(directory, "stat"));
-                        var fields = stat.Substring(stat.LastIndexOf(')') + 2).Split(' ');
-
-                        if (fields.Length > 1 && int.TryParse(fields[1], out var parentId))
+                        if (LinuxProcessInfo.TryParseStat(File.ReadAllText(Path.Combine(directory, "stat")), out _, out _, out var parentId))
                             entries.Add(new Entry(processId, parentId));
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
