@@ -119,7 +119,7 @@ public class AuthenticationRecoveryTests
         Assert.True(fixture.Connection.Disconnected);
     }
 
-    private sealed class RecoveryFixture : IAsyncDisposable
+    internal sealed class RecoveryFixture : IAsyncDisposable // CUSTOM: shared with the zero-gate boot tests
     {
         private readonly HttpClient _httpClient;
         private readonly SqliteConnection _database = new("Data Source=:memory:");
@@ -129,8 +129,9 @@ public class AuthenticationRecoveryTests
         public ConnectedClient Connection { get; } = new();
         public MainWindowViewModel ViewModel { get; }
         public ApiRequestFactory Requests { get; }
+        public IServiceProvider Services => _services; // CUSTOM: for the zero-gate boot tests
 
-        public RecoveryFixture(bool hasCredentials = true, bool hasServer = true)
+        public RecoveryFixture(bool hasCredentials = true, bool hasServer = true, Action<ServiceCollection>? configure = null) // CUSTOM: configure
         {
             _httpClient = new HttpClient(Handler);
             var settings = new Launcher.Settings.Settings();
@@ -187,6 +188,7 @@ public class AuthenticationRecoveryTests
             services.AddSingleton(_session);
             services.AddSingleton(new BeaconClient(
                 NullLogger<BeaconClient>.Instance, new NoNetworkInterfaces()));
+            configure?.Invoke(services); // CUSTOM: extra registrations
             _services = services.BuildServiceProvider();
             _services.GetRequiredService<Launcher.Data.DatabaseContext>().Database.EnsureCreated();
             var settingsProvider = _services.GetRequiredService<SettingsProvider<Launcher.Settings.Settings>>();
@@ -214,7 +216,7 @@ public class AuthenticationRecoveryTests
         public void Update(Action<SDK.Models.Settings> patch) => patch(settings);
     }
 
-    private sealed class RecoveryHandler : HttpMessageHandler
+    internal sealed class RecoveryHandler : HttpMessageHandler
     {
         public int RequestCount { get; private set; }
 
@@ -252,7 +254,7 @@ public class AuthenticationRecoveryTests
         public IEnumerable<IPAddress> GetBroadcastAddresses() => [];
     }
 
-    private sealed class ConnectedClient : IConnectionClient
+    internal sealed class ConnectedClient : IConnectionClient
     {
         public event EventHandler? OnConnect;
         public event EventHandler? OnDisconnect;

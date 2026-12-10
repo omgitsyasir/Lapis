@@ -1,0 +1,91 @@
+<!-- Settings → Servers: the servers this launcher knows (ServerProfileService). Switch, edit, remove, add, and the
+     extra headers a reverse proxy needs (sent only to their own server). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:servers="using:Lapis.Launcher.Custom.Servers"
+             x:Class="Lapis.Launcher.Custom.Servers.ServerSettingsView"
+             x:DataType="servers:ServerSettingsViewModel">
+
+    <StackPanel Spacing="16">
+        <TextBlock Text="Lapis works without a server: games on this computer play, and their saves back up to a folder. A server adds its games, cloud saves and achievements. You can keep several and switch between them; one is signed in at a time."
+                   Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+
+        <TextBlock Text="No servers yet." Opacity="0.6" IsVisible="{Binding !HasServers}" />
+
+        <ItemsControl ItemsSource="{Binding Servers}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="servers:ServerRowViewModel">
+                    <Border Padding="12" BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="1">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="2">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                    <TextBlock Text="ACTIVE" Opacity="0.7" FontSize="{DynamicResource FontSizeCaption}" VerticalAlignment="Center" IsVisible="{Binding IsActive}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Details}" Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Classes="Primary" Content="Switch" Padding="12,6" IsVisible="{Binding !IsActive}" Command="{Binding SwitchCommand}" />
+                                <Button Classes="Secondary" Content="Edit" Padding="12,6" Command="{Binding EditCommand}" />
+                                <Button Classes="Secondary" Content="{Binding RemoveLabel}" Padding="12,6" Command="{Binding RemoveCommand}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Button Classes="Secondary" Content="+ Add Server" Padding="12,6" HorizontalAlignment="Left"
+                Command="{Binding AddCommand}" IsVisible="{Binding !IsEditing}" />
+
+        <!-- Add / edit -->
+        <Border Padding="16" BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="1" IsVisible="{Binding IsEditing}">
+            <StackPanel Spacing="12">
+                <TextBlock Text="{Binding EditorTitle}" FontWeight="SemiBold" />
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Address" Opacity="0.7" />
+                    <TextBox Text="{Binding EditAddress}" Watermark="https://lapis.example.com" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Name (optional)" Opacity="0.7" />
+                    <TextBox Text="{Binding EditName}" Watermark="Home server" />
+                </StackPanel>
+
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Proxy headers" Opacity="0.7" />
+                    <TextBlock Text="Sent with every request to this server only, for a reverse proxy or tunnel in front of it (an access token header, say). Mark tokens and passwords secret: they're stored encrypted and not shown again."
+                               Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding EditHeaders}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="servers:ProxyHeaderRowViewModel">
+                                <Grid ColumnDefinitions="200,8,*,8,Auto,8,Auto">
+                                    <TextBox Text="{Binding Name}" Watermark="X-Access-Token" />
+                                    <TextBox Grid.Column="2" Text="{Binding Value}" Watermark="{Binding ValueWatermark}" PasswordChar="{Binding Mask}" />
+                                    <CheckBox Grid.Column="4" Content="Secret" IsChecked="{Binding IsSecret}" />
+                                    <Button Grid.Column="6" Classes="Secondary" Content="Remove" Padding="10,6" Command="{Binding RemoveCommand}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Classes="Secondary" Content="+ Add Header" Padding="10,6" HorizontalAlignment="Left" Command="{Binding AddHeaderCommand}" />
+                </StackPanel>
+
+                <TextBlock Text="{Binding EditError}" Foreground="IndianRed" TextWrapping="Wrap" IsVisible="{Binding EditError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="Primary" Content="Save" Padding="12,6" Command="{Binding SaveCommand}" />
+                    <Button Classes="Secondary" Content="Cancel" Padding="12,6" Command="{Binding CancelCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="{Binding StatusMessage}" Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                   IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+</UserControl>

@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+       xmlns:lapisBoot="using:Lapis.Launcher.Custom.Boot"
        xmlns:vm="using:Lapis.Launcher.ViewModels"
        xmlns:views="using:Lapis.Launcher.Views"
        xmlns:converters="using:Lapis.Launcher.Converters"
@@ -43,6 +44,9 @@
         <!-- Main Content (fills full window height). Data templates are supplied in code-behind from
              the IViewRegistry so plugins can add view mappings. -->
         <ContentControl x:Name="MainContent" Content="{Binding CurrentView}" ZIndex="0" />
+
+        <!-- CUSTOM: zero-gate boot, back to the library from sign-in and server selection -->
+        <lapisBoot:GateBackButton ZIndex="20" />
 
         <!-- Floating Title Bar (overlays content) -->
         <Grid VerticalAlignment="Top"

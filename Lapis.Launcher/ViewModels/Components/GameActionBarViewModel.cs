@@ -438,6 +438,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             LastPlayed = Localize("LastPlayedNever");
             Manuals.Clear();
             HasManuals = false;
+            await Custom.Library.RecordLibrary.ApplyToActionBarAsync(_serviceProvider, game.Id, (installed, folder) => { IsInstalled = installed; InstallDirectory = folder; IsInLibrary = true; }); // CUSTOM: record-only games play from their folder
         }
 
         // Download size from latest archive (only show when not installed)

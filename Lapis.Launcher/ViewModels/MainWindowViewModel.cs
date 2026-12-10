@@ -85,6 +85,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         IsShellActive = value is ShellViewModel;
         OnPropertyChanged(nameof(ShowTitlebarTint));
+        Custom.Boot.LapisBoot.For(_serviceProvider)?.OnViewChanged(this, value); // CUSTOM: zero-gate boot follows the view
     }
 
     partial void OnIsBigScreenModeChanged(bool value)
@@ -241,6 +242,7 @@ public partial class MainWindowViewModel : ViewModelBase
             }
 
             // We have a server but no valid token - go to login
+            if (await Custom.Boot.LapisBoot.TryEnterLibraryAsync(this, _serviceProvider, serverOnline ? Custom.Boot.LapisConnectionState.SignedOut : Custom.Boot.LapisConnectionState.Offline)) return; // CUSTOM: zero-gate boot, the library instead of sign-in
             // If server is offline and no credentials, user stays on login (can't proceed)
             LoginViewModel.ServerAddress = settings.Authentication.ServerAddress.ToString();
             LoginViewModel.IsServerOffline = !serverOnline;
@@ -257,6 +259,7 @@ public partial class MainWindowViewModel : ViewModelBase
         }
         
         // No saved server - show server selection
+        if (await Custom.Boot.LapisBoot.TryEnterLibraryAsync(this, _serviceProvider, Custom.Boot.LapisConnectionState.None)) return; // CUSTOM: zero-gate boot, the library instead of server selection
         CurrentView = ServerSelectionViewModel;
     }
 
@@ -285,6 +288,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private void OnSessionExpired(object? sender, EventArgs e)
     {
+        if (Custom.Boot.LapisBoot.TryHandleSessionExpired(this, _serviceProvider)) return; // CUSTOM: zero-gate, stay in the library signed out
         _requiresSignIn = true;
         Dispatcher.UIThread.Post(async () =>
         {
@@ -319,6 +323,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private void OnLogoutRequested(object? sender, EventArgs e)
     {
+        if (Custom.Boot.LapisBoot.TryHandleLogout(this, _serviceProvider)) return; // CUSTOM: zero-gate, stay in the library signed out
         CurrentView = LoginViewModel;
     }
 }

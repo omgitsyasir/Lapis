@@ -90,6 +90,7 @@ public static class CustomServices
         services.AddSingleton<LibrarySyncCoordinator>();
         services.AddSingleton<TreeHashQueue>();
         services.AddSingleton<LocalGameRunner>();
+        services.AddSingleton<Boot.LapisBoot>();
 
         // Save sync beyond the SDK's server sync: providers a game's SaveSyncPolicy names (a save folder, the
         // server for games the SDK doesn't sync), restored before launch and backed up after exit
@@ -101,6 +102,7 @@ public static class CustomServices
         services.AddSingleton<ISaveSyncProvider>(sp => sp.GetRequiredService<LapisServerSync>());
         services.AddSingleton<SaveSyncCoordinator>();
         services.AddSingleton<ISettingsPageExtension, SaveBackupSettingsExtension>();
+        services.AddSingleton<ISettingsPageExtension, Servers.ServerSettingsExtension>();
         services.AddSingleton<IGameManageSectionExtension, GameSaveBackupManageSection>();
 
         // Devices: this computer's id and name, sent to the server in X-Lapis-Device-* headers and edited
@@ -198,6 +200,7 @@ public static class CustomServices
 
         try
         {
+            services.GetRequiredService<Boot.LapisBoot>().Start();
             services.GetRequiredService<TreeHashQueue>().Start();
             services.GetRequiredService<SaveSyncCoordinator>().Start();
             services.GetRequiredService<LibrarySyncCoordinator>().Start();

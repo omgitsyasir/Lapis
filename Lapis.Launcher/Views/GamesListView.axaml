@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:lapisBoot="using:Lapis.Launcher.Custom.Boot"
             xmlns:vm="using:Lapis.Launcher.ViewModels"
             xmlns:enums="using:Lapis.Launcher.Settings.Enums"
             xmlns:local="using:Lapis.Launcher.Views"
@@ -229,6 +230,8 @@
                 <TextBlock Text="No Games Found" FontSize="{DynamicResource FontSizeBody}" Opacity="0.5" HorizontalAlignment="Center" />
                 <TextBlock Text="Try adjusting your filters or search terms."
                            FontSize="{DynamicResource FontSizeLabel}" Opacity="0.4" HorizontalAlignment="Center" />
+                <!-- CUSTOM: Lapis onboarding (add local games, connect a server); library only, hidden without Lapis -->
+                <lapisBoot:OnboardingCards />
             </StackPanel>
 
             <!-- ── Loading overlay ─────────────────────────────────────────

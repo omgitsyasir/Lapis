@@ -43,6 +43,7 @@ public partial class LibraryViewModel : GamesCollectionViewModel
         _logger = serviceProvider.GetRequiredService<ILogger<LibraryViewModel>>();
         // Default to List view for library
         SelectedViewType = GameViewType.List;
+        Custom.Library.RecordLibrary.Follow(this, serviceProvider); // CUSTOM: reload when this computer's games change
     }
 
     public override Task LoadGamesAsync() => LoadLibraryAsync();
@@ -101,6 +102,8 @@ public partial class LibraryViewModel : GamesCollectionViewModel
                     vm.IconPath = iconPath;
                     results.Add(vm);
                 }
+
+                results.AddRange(await Custom.Library.RecordLibrary.ItemsAsync(_serviceProvider, results.Select(r => r.Id))); // CUSTOM: games only records.db knows (this computer's folders)
 
                 // Recently Played: query play sessions for library games, client-side grouping
                 var gameIds = gameModels.Select(g => g.Id).ToHashSet();
@@ -301,7 +304,7 @@ public partial class LibraryViewModel : GamesCollectionViewModel
             using var scope = _serviceProvider.CreateScope();
 
             var gameService = scope.ServiceProvider.GetRequiredService<GameService>();
-            var game = await gameService.GetDetailsAsync(gameItem.Id, IsOfflineMode);
+            var game = await Custom.Library.RecordLibrary.DetailsAsync(_serviceProvider, gameItem.Id) ?? await gameService.GetDetailsAsync(gameItem.Id, IsOfflineMode); // CUSTOM: record-only games
 
             if (game != null)
                 RaiseGameSelected(game);

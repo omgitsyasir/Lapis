@@ -1,0 +1,22 @@
+<!-- Over the shell's content: signed out of the server (an expired session, or signed out), with Sign In and
+     Connect Another Server. Hidden otherwise, and when Lapis isn't running (the fixtures). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:boot="using:Lapis.Launcher.Custom.Boot"
+             x:Class="Lapis.Launcher.Custom.Boot.ConnectionBanner"
+             x:DataType="boot:ConnectionBannerViewModel"
+             IsVisible="{Binding IsVisible}">
+
+    <Border Classes="Card" Padding="16,10" MaxWidth="720"
+            Background="{DynamicResource SurfaceRaisedBrush}"
+            BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="1">
+        <Grid ColumnDefinitions="Auto,*,Auto" >
+            <Icon Type="Regular" Value="UserCircleMinus" Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,12,0" Opacity="0.7" />
+            <TextBlock Grid.Column="1" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0">
+                <Button Classes="Secondary" Content="Another Server" Padding="12,6" Command="{Binding ConnectServerCommand}" />
+                <Button Classes="Primary" Content="Sign In" Padding="12,6" Command="{Binding SignInCommand}" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

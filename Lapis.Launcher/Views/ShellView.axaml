@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lapisBoot="using:Lapis.Launcher.Custom.Boot"
              xmlns:vm="using:Lapis.Launcher.ViewModels"
              xmlns:views="using:Lapis.Launcher.Views"
              xmlns:controls="using:Lapis.Launcher.Controls"
@@ -50,6 +51,10 @@
                 <controls:FadeInPageTransition Duration="0:0:0.2" />
             </TransitioningContentControl.PageTransition>
         </TransitioningContentControl>
+
+        <!-- CUSTOM: signed out of the server (zero-gate boot), with Sign In -->
+        <lapisBoot:ConnectionBanner Grid.Row="0" Grid.Column="1"
+                          VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,16" ZIndex="5" />
 
         <!-- ── Loading overlay (shown during async navigation), over the content only ───── -->
         <Border Grid.Row="0" Grid.Column="1"
