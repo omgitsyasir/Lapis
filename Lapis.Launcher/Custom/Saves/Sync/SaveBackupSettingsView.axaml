@@ -1,0 +1,33 @@
+<!-- Settings → Save Backups: the folder LocalFolderSync keeps save snapshots in, and how many per game. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sync="using:Lapis.Launcher.Custom.Saves.Sync"
+             xmlns:components="using:Lapis.Launcher.Views.Components"
+             x:Class="Lapis.Launcher.Custom.Saves.Sync.SaveBackupSettingsView"
+             x:DataType="sync:SaveBackupSettingsViewModel">
+
+    <StackPanel Spacing="16">
+        <TextBlock Text="Lapis copies the saves of games it finds on this computer to a folder each time you stop playing, and restores the newest copy before you play. Point it at a synced or network folder to carry saves between computers without a server."
+                   Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+
+        <ToggleSwitch IsChecked="{Binding Enabled}" OnContent="Back up saves to a folder" OffContent="Back up saves to a folder" />
+
+        <StackPanel Spacing="4" IsEnabled="{Binding Enabled}">
+            <TextBlock Text="Folder" Opacity="0.7" />
+            <Grid ColumnDefinitions="*,8,Auto">
+                <components:PathPicker Mode="Directory" Text="{Binding Root}" Watermark="{Binding DefaultRoot}" DialogTitle="Save backup folder" />
+                <Button Grid.Column="2" Content="Open" Command="{Binding OpenFolderCommand}" Padding="12,8" Classes="Secondary" />
+            </Grid>
+            <TextBlock Text="Leave empty to use the Lapis data folder. Each game gets a folder named after it, with one zip per backup."
+                       Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="4" IsEnabled="{Binding Enabled}">
+            <TextBlock Text="Backups kept per game" Opacity="0.7" />
+            <NumericUpDown Value="{Binding Keep}" Minimum="1" Maximum="1000" Increment="1" FormatString="0" Width="160" HorizontalAlignment="Left" />
+        </StackPanel>
+
+        <TextBlock Text="{Binding StatusMessage}" Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                   IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+</UserControl>

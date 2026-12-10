@@ -1,0 +1,36 @@
+<!-- A game's Manage dialog → Save Backups: which providers its saves sync with, its last sync, and Back Up Now / Restore Newest. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sync="using:Lapis.Launcher.Custom.Saves.Sync"
+             x:Class="Lapis.Launcher.Custom.Saves.Sync.GameSaveBackupView"
+             x:DataType="sync:GameSaveBackupViewModel">
+
+    <StackPanel Spacing="16">
+        <TextBlock Text="{Binding Description}" Classes="Caption" TextWrapping="Wrap" />
+
+        <StackPanel Spacing="4" IsVisible="{Binding IsAvailable}">
+            <TextBlock Text="Back up this game's saves to" Opacity="0.7" />
+            <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}" MinWidth="260">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="sync:SaveBackupChoice">
+                        <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </StackPanel>
+
+        <StackPanel Spacing="4" IsVisible="{Binding IsAvailable}">
+            <TextBlock Text="Last sync" Opacity="0.7" />
+            <TextBlock Text="{Binding LastSyncText}" Classes="Caption" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding SnapshotText}" Classes="Caption" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAvailable}">
+            <Button Classes="Primary" Content="Back Up Now" Padding="12,6" Command="{Binding BackUpCommand}" />
+            <Button Classes="Secondary" Content="Restore Newest" Padding="12,6" Command="{Binding RestoreCommand}" />
+        </StackPanel>
+
+        <TextBlock Text="{Binding Status}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource AccentTextBrush}"
+                   TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+</UserControl>

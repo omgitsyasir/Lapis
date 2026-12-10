@@ -49,10 +49,15 @@ public static class LocalGameManifest
             SortTitle = record.SortTitle,
         };
 
+        manifest.SavePaths = RecordSavePaths(record);
+
         if (OtherLauncherManifest(folder, record.Id) is { Actions.Count: > 0 } other)
         {
             manifest.Actions = other.Actions.Select(Copy).ToList();
-            manifest.SavePaths = other.SavePaths?.ToList() ?? new List<ManifestSavePath>();
+
+            if (other.SavePaths is { Count: > 0 })
+                manifest.SavePaths = other.SavePaths.ToList();
+
             return (manifest, LocalManifestSource.LauncherManifest);
         }
 
@@ -89,6 +94,46 @@ public static class LocalGameManifest
     /// <summary>An action's path as the SDK expands it: <c>{InstallDir}</c> then the path below the folder.</summary>
     public static string InstallPath(string relative)
         => "{InstallDir}" + Path.DirectorySeparatorChar + relative.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+
+    /// <summary>
+    /// The record's save paths (LapisPacker's, a folder's manifest's) as the SDK packs them: <c>{installDir}</c> in
+    /// any case becomes <c>{InstallDir}</c>, registry keys take backslashes, and a path's platforms its flags.
+    /// </summary>
+    public static List<ManifestSavePath> RecordSavePaths(GameRecord record)
+        => record.SavePaths
+            .Where(p => !string.IsNullOrWhiteSpace(p.Path))
+            .OrderBy(p => p.Source, StringComparer.Ordinal).ThenBy(p => p.Path, StringComparer.Ordinal)
+            .Select(p => new ManifestSavePath
+            {
+                Id = DeterministicId(record.Id, p.Type + "|" + p.Path),
+                Type = p.Type == GamePathType.Registry ? SavePathType.Registry : SavePathType.File,
+                Path = p.Type == GamePathType.Registry
+                    ? p.Path.Replace('/', '\\')
+                    : System.Text.RegularExpressions.Regex.Replace(p.Path, @"\{installdir\}", "{InstallDir}", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                WorkingDirectory = p.WorkingDirectory ?? "",
+                IsRegex = p.IsRegex,
+                Platforms = ParsePlatforms(p.Platforms),
+            })
+            .ToList();
+
+    private static RuntimePlatform ParsePlatforms(string? platforms)
+    {
+        var result = RuntimePlatform.None;
+
+        foreach (var part in (platforms ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (Enum.TryParse<RuntimePlatform>(part, ignoreCase: true, out var platform))
+                result |= platform;
+
+        // None would match no runtime in the SDK's filter: no platforms named means every one
+        return result == RuntimePlatform.None ? RuntimePlatform.Windows | RuntimePlatform.Linux | RuntimePlatform.macOS : result;
+    }
+
+    /// <summary>A stable id for a save path, so archive entries (kept per save path id) match across packs.</summary>
+    private static Guid DeterministicId(Guid recordId, string value)
+    {
+        var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(recordId.ToString("D") + "|" + value));
+        return new Guid(bytes.AsSpan(0, 16));
+    }
 
     private static ManifestGame? ReadExisting(string folder, Guid id)
     {
