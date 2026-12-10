@@ -106,6 +106,21 @@ public static class CustomServices
         services.AddSingleton<ISettingsPageExtension, Servers.ServerSettingsExtension>();
         services.AddSingleton<ISettingsPageExtension, Settings.StorageSettingsExtension>();
 
+        // Lapis's own updates: the latest GitHub release of the configured repository, installed in place by
+        // its Windows installer (Settings → About → Lapis Updates, and a quiet check after startup)
+        services.AddHttpClient(Updates.GitHubReleaseUpdateService.HttpClientName, http =>
+        {
+            http.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Lapis-Launcher");
+            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+            http.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
+        });
+        services.AddSingleton<Updates.LapisUpdateSettings>();
+        services.AddSingleton(sp => new Updates.GitHubReleaseUpdateService(
+            () => sp.GetRequiredService<System.Net.Http.IHttpClientFactory>().CreateClient(Updates.GitHubReleaseUpdateService.HttpClientName),
+            sp.GetRequiredService<Updates.LapisUpdateSettings>(), sp.GetService<ILogger<Updates.GitHubReleaseUpdateService>>()));
+        services.AddSingleton<ISettingsPageExtension, Updates.LapisUpdatesSettingsExtension>();
+
         // Discover (Steam's store, artwork streamed from Valve's CDN) and the player's external tools
         // (Settings → Sources), run from a Discover game's page with their output in Downloads
         services.AddSingleton<Discover.SteamStore>();
@@ -235,6 +250,16 @@ public static class CustomServices
         catch (Exception ex)
         {
             services.GetService<ILogger<OverlayCoordinator>>()?.LogError(ex, "[Overlay] The in-game overlay couldn't start");
+        }
+
+        // Off the startup path: a delayed check whose failures (offline) are only logged
+        try
+        {
+            services.GetService<Updates.GitHubReleaseUpdateService>()?.StartBackgroundCheck();
+        }
+        catch (Exception ex)
+        {
+            services.GetService<ILogger<Updates.GitHubReleaseUpdateService>>()?.LogDebug(ex, "[Updates] The update check couldn't start");
         }
     }
 

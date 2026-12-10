@@ -1,9 +1,10 @@
 # Lapis release. Runs for lapis-v* tags whose commit is on main (push them with Scripts/release.ps1), or by hand
 # on such a tag (Use workflow from: lapis-vX.Y.Z). Never v* tags: those name upstream LANCommander's releases.
 #
-# Runs every test suite, builds the Windows x64 and Linux x64 launchers and the linux/amd64 server image
-# (ghcr.io/omgitsyasir/lapis-server:v{LapisVersion}, plus latest for non-prereleases), and publishes the GitHub
-# Release with structured notes. Assets: Lapis-win-x64-v{LapisVersion}.zip, Lapis-linux-x64-v{LapisVersion}.tar.gz,
+# Runs every test suite, builds the Windows x64 and Linux x64 launchers, the Windows installer and the linux/amd64
+# server image (ghcr.io/omgitsyasir/lapis-server:v{LapisVersion}, plus latest for non-prereleases), and publishes the
+# GitHub Release with structured notes. Assets: Lapis-Setup-{LapisVersion}-win-x64.exe (+ .sha256, what the launcher's
+# updater installs), Lapis-win-x64-v{LapisVersion}.zip, Lapis-linux-x64-v{LapisVersion}.tar.gz,
 # and the launcher zips under the upstream names the server's launcher updater parses
 # (LANCommander.Launcher-{Windows,Linux}-x64-v{base}.zip): keep those, or launchers stop self-updating.
 name: Release
@@ -72,11 +73,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/build-launcher
+      - id: launcher
+        uses: ./.github/actions/build-launcher
         with:
           runtime: win-x64
           archive-name: Lapis-win-x64-v${{ needs.prep.outputs.version }}
           upstream-name: LANCommander.Launcher-Windows-x64-v${{ needs.prep.outputs.base_version }}
+
+      # The installer Lapis's updater downloads (Lapis-Setup-{version}-win-x64.exe and its .sha256), from the same publish
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Installing Inno Setup failed" }
+          }
+      - name: Build installer
+        shell: pwsh
+        run: |
+          ./packaging/windows/build-installer.ps1 -Release -PublishDir "${{ steps.launcher.outputs.publish-dir }}" -Output out
+          if (-not (Test-Path "out/Lapis-Setup-${{ needs.prep.outputs.version }}-win-x64.exe")) { throw "No installer was built" }
       - uses: actions/upload-artifact@v4
         with: { name: release-win-x64, path: out/*, retention-days: 7 }
 

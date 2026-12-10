@@ -1,0 +1,43 @@
+<!-- Settings → About → Lapis Updates: GitHub releases of Lapis, and Update & Restart through the installer. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:updates="using:Lapis.Launcher.Custom.Updates"
+             x:Class="Lapis.Launcher.Custom.Updates.LapisUpdatesView"
+             x:DataType="updates:LapisUpdatesViewModel">
+
+    <StackPanel Spacing="12">
+        <TextBlock Opacity="0.7" Text="{Binding CurrentVersionText}" />
+
+        <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap"
+                   IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+        <Border Padding="12" BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="1" IsVisible="{Binding IsAvailable}">
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding AvailableTitle}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding ReleaseNotes}" Opacity="0.7" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                           IsVisible="{Binding ReleaseNotes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Text="This copy of Lapis wasn't installed with the Lapis installer, so it can't update itself. Download the release and run its installer, or unzip the new version over this one."
+                           Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap" IsVisible="{Binding ShowPortableNotice}" />
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding DownloadPercent}" IsVisible="{Binding IsDownloading}" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="Secondary" Content="Check for Updates" Padding="12,8"
+                    Command="{Binding CheckCommand}" IsEnabled="{Binding !IsBusy}" />
+            <Button Classes="Primary" Content="Update &amp; Restart" Padding="12,8"
+                    Command="{Binding UpdateAndRestartCommand}" IsVisible="{Binding CanUpdateInPlace}" IsEnabled="{Binding !IsBusy}" />
+            <Button Classes="Secondary" Content="View Release" Padding="12,8"
+                    Command="{Binding OpenReleaseCommand}" IsVisible="{Binding IsAvailable}" />
+        </StackPanel>
+
+        <CheckBox Content="Check for updates when Lapis starts" IsChecked="{Binding CheckOnStartup}" />
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="Release repository (GitHub owner/name)" Opacity="0.7" />
+            <TextBox Text="{Binding Repository}" Watermark="{Binding DefaultRepository}" LostFocus="OnRepositoryLostFocus" />
+            <TextBlock Text="{Binding RepositoryError}" Foreground="IndianRed" FontSize="{DynamicResource FontSizeCaption}"
+                       IsVisible="{Binding RepositoryError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

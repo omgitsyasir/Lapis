@@ -55,6 +55,7 @@ Lapis **v$VERSION**, based on LANCommander v$BASE (API version $API).
 
 | Asset | What it is |
 |---|---|
+| \`Lapis-Setup-$VERSION-win-x64.exe\` | Installer for Windows x64 (per user, no admin rights; upgrades in place, and Lapis updates itself from it) |
 | \`Lapis-win-x64-v$VERSION.zip\` | Launcher for Windows x64 (self-contained; unzip and run \`Lapis.Launcher.exe\`) |
 | \`Lapis-linux-x64-v$VERSION.tar.gz\` | Launcher for Linux x64, including SteamOS (self-contained; run \`Lapis/Lapis.Launcher\`) |
 | \`LANCommander.Launcher-*-x64-v$BASE.zip\` | The same launchers under the names the server's launcher updater looks for |
