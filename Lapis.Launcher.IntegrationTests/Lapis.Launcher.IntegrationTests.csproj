@@ -22,6 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- A small in-process stand-in server (Kestrel + SignalR) for the proxy header tests; not Lapis.Server -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Avalonia launcher stack only — no Server, no UI, no npm/pwsh build chain. -->
     <ProjectReference Include="..\Lapis.Launcher\Lapis.Launcher.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Services\Lapis.Launcher.Services.csproj" />
