@@ -3050,7 +3050,12 @@ namespace Lapis.SDK.Services
             return toolId != Guid.Empty;
         }
 
-        public async Task RunAsync(string installDirectory, Guid gameId, Models.Manifest.Action action, DateTime? lastRun, string args = "")
+        /// <param name="syncServerSaves">
+        /// Whether to download the latest save from the connected server before launch and upload one after exit.
+        /// Pass false for a game the connected server doesn't hold (a local game, or one from another server), so its
+        /// saves never go to the wrong server; nothing else in the run changes.
+        /// </param>
+        public async Task RunAsync(string installDirectory, Guid gameId, Models.Manifest.Action action, DateTime? lastRun, string args = "", bool syncServerSaves = true)
         {
             var isToolAction = TryGetActionOwnerTool(action, out var toolId);
 
@@ -3058,7 +3063,8 @@ namespace Lapis.SDK.Services
 
             using (var context = processExecutionContextFactory.Create())
             {
-                context.AddVariable("ServerAddress", connectionClient.GetServerAddress().ToString());
+                // Empty when no server is configured: a game can run with no server at all
+                context.AddVariable("ServerAddress", connectionClient.GetServerAddress()?.ToString() ?? String.Empty);
                 
                 try
                 {
@@ -3158,7 +3164,7 @@ namespace Lapis.SDK.Services
                     }
 
                     #region Download Latest Saves
-                    if (connectionClient.IsConnected())
+                    if (syncServerSaves && connectionClient.IsConnected())
                     {
                         await RetryHelper.RetryOnExceptionAsync(10, TimeSpan.FromSeconds(1), false, async () =>
                         {
@@ -3290,7 +3296,8 @@ namespace Lapis.SDK.Services
                     
                     cancellationTokenSource.Dispose();
 
-                    await UploadSavesAsync(manifests, installDirectory);
+                    if (syncServerSaves)
+                        await UploadSavesAsync(manifests, installDirectory);
                 }
                 catch (Exception ex)
                 {

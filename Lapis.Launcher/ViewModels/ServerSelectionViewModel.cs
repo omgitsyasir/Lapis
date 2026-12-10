@@ -84,7 +84,7 @@ public partial class ServerSelectionViewModel : ViewModelBase, IDisposable
             // (pings candidate URIs). If it returns without throwing, the server is reachable.
             await _connectionClient.UpdateServerAddressAsync(ServerAddress);
 
-            ServerAddress = _connectionClient.GetServerAddress().ToString();
+            ServerAddress = _connectionClient.GetServerAddress()?.ToString() ?? ServerAddress;
 
             StatusMessage = "Connected!";
             ServerConnected?.Invoke(this, EventArgs.Empty);

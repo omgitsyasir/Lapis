@@ -16,7 +16,8 @@ public class ConnectionClient(
     ISettingsProvider settingsProvider,
     IServerAddressProvider serverAddressProvider,
     RpcClient rpc,
-    ITokenProvider tokenProvider) : IConnectionClient
+    ITokenProvider tokenProvider,
+    IServerRequestHeaders requestHeaders = null) : IConnectionClient
 {
     public event EventHandler OnConnect;
     public event EventHandler OnDisconnect;
@@ -122,6 +123,10 @@ public class ConnectionClient(
                 return;
 
             using var request = new HttpRequestMessage(HttpMethod.Head, address);
+
+            // The ping client is static, outside IHttpClientFactory, so a proxy's headers are added here
+            requestHeaders?.ApplyTo(request);
+
             using var response = await _pingHttpClient.SendAsync(request);
 
             if (!response.Headers.TryGetValues("X-API-Version", out var values))
@@ -191,6 +196,8 @@ public class ConnectionClient(
             var httpRequest = new HttpRequestMessage(HttpMethod.Head, address);
 
             httpRequest.Headers.Add("X-Ping", pingId);
+
+            requestHeaders?.ApplyTo(httpRequest);
 
             var response = await _pingHttpClient.SendAsync(httpRequest);
 

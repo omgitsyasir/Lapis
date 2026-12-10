@@ -213,8 +213,9 @@ namespace Lapis.SDK.Services
             }
         }
 
+        /// <summary>The user's avatar on the server, or null when no server is configured.</summary>
         public Uri GetAvatarUri(string userName)
-            => connectionClient.GetServerAddress().Join("api", "Profile", userName, "Avatar");
+            => connectionClient.GetServerAddress()?.Join("api", "Profile", userName, "Avatar");
 
         public async Task<string> GetCustomFieldAsync(string name)
         {

@@ -324,7 +324,7 @@ namespace Lapis.Launcher.Services
             try
             {
                 if (String.IsNullOrWhiteSpace(options.ServerAddress))
-                    options.ServerAddress = settingsProvider.CurrentValue.Authentication.ServerAddress.ToString();
+                    options.ServerAddress = settingsProvider.CurrentValue.Authentication?.ServerAddress?.ToString();
 
                 if (String.IsNullOrWhiteSpace(options.ServerAddress))
                     throw new ArgumentException("A server address must be specified");

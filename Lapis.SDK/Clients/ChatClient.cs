@@ -20,6 +20,7 @@ public class ChatClient : IChatClient, HubChatClient, IDisposable
     private readonly ITokenProvider _tokenProvider;
     private readonly IConnectionClient _connectionClient;
     private readonly ILogger<ChatClient> _logger;
+    private readonly IServerRequestHeaders? _requestHeaders;
     private readonly Dictionary<Guid, ChatThread> _threads = new();
     private readonly EventHandler _onConnect;
     private readonly EventHandler _onDisconnect;
@@ -27,11 +28,13 @@ public class ChatClient : IChatClient, HubChatClient, IDisposable
     public ChatClient(
         ITokenProvider tokenProvider,
         IConnectionClient connectionClient,
-        ILogger<ChatClient> logger)
+        ILogger<ChatClient> logger,
+        IServerRequestHeaders? requestHeaders = null)
     {
         _tokenProvider = tokenProvider;
         _connectionClient = connectionClient;
         _logger = logger;
+        _requestHeaders = requestHeaders;
 
         // Subscribe to connection events to manage chat hub connection
         _onConnect = async (sender, e) => await EnsureConnectedAsync();
@@ -57,10 +60,13 @@ public class ChatClient : IChatClient, HubChatClient, IDisposable
 
         try
         {
+            var hubUri = serverAddress.Join("hubs/chat");
+
             _connection = new HubConnectionBuilder()
-                .WithUrl(serverAddress.Join("hubs/chat"), options =>
+                .WithUrl(hubUri, options =>
                 {
                     options.AccessTokenProvider = () => Task.FromResult(_tokenProvider.GetToken().AccessToken);
+                    _requestHeaders?.ApplyTo(hubUri, options.Headers);
                 })
                 .WithAutomaticReconnect()
                 .Build();

@@ -141,7 +141,7 @@ namespace Lapis.SDK.Services
         /// <param name="archivePath">Path to the save archive (ZIP)</param>
         /// <param name="installDirectory">Install directory of the game the save belongs to</param>
         /// <param name="gameId">ID of the game, used for logging</param>
-        internal async Task RestoreAsync(string archivePath, string installDirectory, Guid gameId)
+        public async Task RestoreAsync(string archivePath, string installDirectory, Guid gameId)
         {
             string tempLocation = string.Empty;
 

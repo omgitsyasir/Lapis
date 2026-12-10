@@ -50,7 +50,11 @@ public sealed class ChatAvatarCache(ProfileClient profileClient, ILogger<ChatAva
     {
         try
         {
-            using var response = await Http.GetAsync(profileClient.GetAvatarUri(userName));
+            // No server configured, so nowhere to fetch it from
+            if (profileClient.GetAvatarUri(userName) is not { } avatarUri)
+                return cached;
+
+            using var response = await Http.GetAsync(avatarUri);
 
             // No avatar (404), or one in a format notifications can't show
             if (!response.IsSuccessStatusCode

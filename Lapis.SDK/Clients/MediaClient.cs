@@ -37,8 +37,9 @@ namespace Lapis.SDK.Services
                 .DownloadAsync(destination);
         }
 
+        /// <summary>The media's download URL on the server, or null when no server is configured.</summary>
         public string GetAbsoluteUrl(Media media)
-            => connectionClient.GetServerAddress().Join(GetDownloadPath(media)).ToString();
+            => connectionClient.GetServerAddress()?.Join(GetDownloadPath(media)).ToString();
 
         public bool IsOfflineMode()
             => connectionClient.IsOfflineMode();
@@ -60,11 +61,13 @@ namespace Lapis.SDK.Services
         public string GetStreamPath(Media media)
             => $"/api/Media/{media.Id}/Stream";
 
+        /// <summary>The media's stream URL on the server, or null when no server is configured.</summary>
         public string GetAbsoluteStreamUrl(Media media)
-            => connectionClient.GetServerAddress().Join(GetStreamPath(media)).ToString();
+            => connectionClient.GetServerAddress()?.Join(GetStreamPath(media)).ToString();
 
+        /// <summary>The media's thumbnail URL on the server, or null when no server is configured.</summary>
         public string GetAbsoluteThumbnailUrl(Media media)
-            => connectionClient.GetServerAddress().Join(GetThumbnailPath(media)).ToString();
+            => connectionClient.GetServerAddress()?.Join(GetThumbnailPath(media)).ToString();
 
         public string GetThumbnailPath(Media media)
             => $"/api/Media/{media.Id}/Thumbnail";

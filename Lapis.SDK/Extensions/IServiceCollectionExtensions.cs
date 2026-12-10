@@ -26,6 +26,7 @@ public static class IServiceCollectionExtensions
         services.TryAddSingleton<ITokenProvider, TokenProvider>();
         services.TryAddSingleton<INetworkInformationProvider, NetworkInformationProvider>();
         services.TryAddSingleton<IServerAddressProvider, ServerAddressProvider>();
+        services.TryAddSingleton<IServerRequestHeaders>(NoServerRequestHeaders.Instance);
         
         services.AddSingleton<IRpcSubscriber, RpcSubscriber>();
         services.AddSingleton<RpcClient>();

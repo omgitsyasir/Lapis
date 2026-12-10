@@ -10,7 +10,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Lapis.SDK.Rpc.Clients;
 
-internal partial class RpcSubscriber(ITokenProvider tokenProvider, PresenceClient presence, ILogger<RpcSubscriber> logger) : IRpcSubscriber
+internal partial class RpcSubscriber(
+    ITokenProvider tokenProvider,
+    PresenceClient presence,
+    ILogger<RpcSubscriber> logger,
+    IServerRequestHeaders requestHeaders = null) : IRpcSubscriber
 {
     private HubConnection _connection = default!;
     
@@ -18,10 +22,13 @@ internal partial class RpcSubscriber(ITokenProvider tokenProvider, PresenceClien
     {
         try
         {
+            var hubUri = serverAddress.Join("rpc");
+
             _connection = new HubConnectionBuilder()
-                .WithUrl(serverAddress.Join("rpc"), options =>
+                .WithUrl(hubUri, options =>
                 {
                     options.AccessTokenProvider = () => Task.FromResult(tokenProvider.GetToken().AccessToken);
+                    requestHeaders?.ApplyTo(hubUri, options.Headers);
                 })
                 .Build();
 

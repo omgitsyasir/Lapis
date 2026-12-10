@@ -229,6 +229,8 @@ Startup and DI: `Lapis.Launcher/Program.cs`, `Lapis.Launcher/App.axaml.cs` (`Con
 | `Lapis.PluginManagement` | Plugin install/update shared by launcher and server |
 | `Lapis.SamplePlugin` | Example plugin |
 
+The SDK runs with no server configured: `MediaClient`'s absolute URLs and `ProfileClient.GetAvatarUri` are null, and a game's `ServerAddress` script variable is empty. Connections outside `IHttpClientFactory` (the `ConnectionClient` ping, `ServerConfigurationProvider`, the RPC and chat hubs) take a server's extra headers, such as a reverse proxy's token, from `IServerRequestHeaders` (`Lapis.SDK/Abstractions/`; `NoServerRequestHeaders` by default, `ReadFromServer`'s `requestHeaders` for the configuration fetch).
+
 Repository: `Lapis.Version.props`, `Directory.Build.props`, `Directory.Packages.props` (central package versions), `build/` (VLC plugin allowlist), `Scripts/` (release, local build, release notes), `.github/` (CI/CD).
 
 Startup: `Lapis.Server/Program.cs` calls the `Startup/` extensions in order (`AddSettings`, ..., `AddLANCommanderServices`, `AddDatabase`, then `Build` and the `Use*` calls).
@@ -265,6 +267,8 @@ Flow:
    2. `GameBeforeLaunchEvent`
    3. run-wrapper script, or `ProcessExecutionContext.ExecuteGameActionAsync` (`Lapis.SDK/ProcessExecutionContext.cs`), with 30 s keepalives
    4. on exit: save upload, after-stop scripts, `GameAfterExitEvent` (skipped if the launch throws)
+
+   `RunAsync(..., syncServerSaves: false)` skips the save download and upload, for a game the connected server doesn't hold.
 3. Process start can be intercepted through `IGameProcessStarter` (`Lapis.SDK/Abstractions/IGameProcessStarter.cs`), implemented by `Lapis.Launcher.Services/Interposer/InterposerGameProcessStarter.cs`.
 
 On Linux, `ProcessTree` (`Lapis.SDK/Helpers/ProcessTree.cs`, with `LinuxProcessInfo`) treats a zombie descendant as exited (`HasExited` asks `kill(pid, 0)` about a process that isn't our child, which a zombie passes). Wine's own processes (`services.exe`, `winedevice.exe`, `plugplay.exe`, `explorer.exe`, `rpcss.exe`, `svchost.exe`, ... run from the prefix's `system32`/`syswow64`, and `wineserver`) don't keep a game running unless one is the first process; they're still killed on Stop. They outlive the game while anything else uses the prefix, such as the pipe relay, which is only stopped after the game exits. Every launcher process wait uses `WaitForExitAsync`, or subscribes to `Exited` before starting or enabling events and then checks `HasExited`.

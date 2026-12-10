@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Lapis.SDK.Abstractions;
 using Lapis.SDK.Extensions;
 using Lapis.SDK.Models;
 using Microsoft.Extensions.Configuration;
@@ -19,6 +20,12 @@ public interface IServerConfigurationRefresher
 public sealed class ServerConfigurationSource : IConfigurationSource
 {
     public required IConfiguration Configuration { get; set; }
+
+    /// <summary>
+    /// Supplies the headers a server needs on each request (a reverse proxy's token, say). Asked on every refresh,
+    /// since configuration is built before the host's services exist; null or returning null adds none.
+    /// </summary>
+    public Func<IServerRequestHeaders?>? RequestHeaders { get; set; }
     
     internal ServerConfigurationProvider? Provider { get; set; }
     
@@ -73,6 +80,8 @@ public sealed class ServerConfigurationProvider : ConfigurationProvider, IDispos
             {
                 request.Headers.Add("Authorization", $"Bearer {settings.Authentication.Token.AccessToken}");
             }
+
+            _source.RequestHeaders?.Invoke()?.ApplyTo(request);
             
             // Use ConfigureAwait(false) to prevent deadlocks when called from UI threads
             var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);

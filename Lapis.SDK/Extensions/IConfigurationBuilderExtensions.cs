@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Lapis.SDK.Abstractions;
 using Lapis.SDK.Factories;
 using Lapis.SDK.Providers;
 using Microsoft.Extensions.Configuration;
@@ -37,12 +38,20 @@ public static class IConfigurationBuilderExtensions
         return bootstrap;
     }
 
-    public static IServerConfigurationRefresher ReadFromServer<TSettings>(this IConfigurationBuilder configurationBuilder, IConfiguration source)
+    /// <param name="requestHeaders">
+    /// Supplies the headers the server needs on each request (see <see cref="IServerRequestHeaders"/>). Asked on
+    /// every refresh, so it may return null until the host's services are built.
+    /// </param>
+    public static IServerConfigurationRefresher ReadFromServer<TSettings>(
+        this IConfigurationBuilder configurationBuilder,
+        IConfiguration source,
+        Func<IServerRequestHeaders?>? requestHeaders = null)
         where TSettings : Settings, new()
     {
         var src = new ServerConfigurationSource
         {
             Configuration = source,
+            RequestHeaders = requestHeaders,
         };
         
         configurationBuilder.Add(src);
