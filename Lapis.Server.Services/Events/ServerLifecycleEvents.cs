@@ -13,6 +13,7 @@ public sealed class ServerLifecycleEvents(
     private readonly List<IDisposable> _subscriptions = [];
     private readonly HashSet<Guid> _runningServers = [];
     private readonly object _serverLock = new();
+    private readonly object _subscriptionLock = new();
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -103,8 +104,16 @@ public sealed class ServerLifecycleEvents(
 
     public void Dispose()
     {
-        foreach (var subscription in _subscriptions)
+        // The host can be stopped twice at once (WebApplicationFactory stops it while Program's app.Run()
+        // does the same); take the subscriptions under a lock so a Clear never lands mid-foreach.
+        IDisposable[] subscriptions;
+        lock (_subscriptionLock)
+        {
+            subscriptions = _subscriptions.ToArray();
+            _subscriptions.Clear();
+        }
+
+        foreach (var subscription in subscriptions)
             subscription.Dispose();
-        _subscriptions.Clear();
     }
 }

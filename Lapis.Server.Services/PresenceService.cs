@@ -56,6 +56,7 @@ public sealed class PresenceService(
     private static readonly TimeSpan VisibilityDuration = TimeSpan.FromHours(1);
 
     private readonly List<IDisposable> _subscriptions = new();
+    private readonly object _subscriptionLock = new();
 
     private static string ActivityKey(Guid userId) => $"Presence/Activity/{userId}";
     private static string VisibilityKey(Guid userId) => $"Presence/Visibility/{userId}";
@@ -72,10 +73,17 @@ public sealed class PresenceService(
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        foreach (var subscription in _subscriptions)
-            subscription.Dispose();
+        // The host can be stopped twice at once (WebApplicationFactory stops it while Program's app.Run()
+        // does the same); take the subscriptions under a lock so a Clear never lands mid-foreach.
+        IDisposable[] subscriptions;
+        lock (_subscriptionLock)
+        {
+            subscriptions = _subscriptions.ToArray();
+            _subscriptions.Clear();
+        }
 
-        _subscriptions.Clear();
+        foreach (var subscription in subscriptions)
+            subscription.Dispose();
 
         return Task.CompletedTask;
     }
