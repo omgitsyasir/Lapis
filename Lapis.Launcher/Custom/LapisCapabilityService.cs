@@ -171,7 +171,7 @@ public sealed class LapisCapabilityService(
     {
         try
         {
-            var address = services.GetService<ISettingsProvider>()?.CurrentValue.Authentication.ServerAddress;
+            var address = Servers.ServerProfileService.ActiveAddressOf(services);
 
             return address?.GetLeftPart(UriPartial.Authority).ToLowerInvariant() ?? "";
         }

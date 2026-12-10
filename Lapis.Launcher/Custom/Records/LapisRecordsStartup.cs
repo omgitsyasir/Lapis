@@ -106,7 +106,7 @@ public sealed class LapisRecordsStartup(
     {
         try
         {
-            return LegacyGameAdopter.ServerKey(services.GetService<ISettingsProvider>()?.CurrentValue.Authentication.ServerAddress);
+            return LegacyGameAdopter.ServerKey(Servers.ServerProfileService.ActiveAddressOf(services));
         }
         catch
         {

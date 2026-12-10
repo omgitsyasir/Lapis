@@ -17,11 +17,13 @@ using Lapis.Launcher.Custom.Overlay;
 using Lapis.Launcher.Custom.Overlay.Input;
 using Lapis.Launcher.Custom.Records;
 using Lapis.Launcher.Custom.Saves;
+using Lapis.Launcher.Custom.Servers;
 using Lapis.Launcher.Plugins.Extensions;
 using Lapis.Launcher.Records;
 using Lapis.Launcher.Services.Custom.TreeHash;
 using Lapis.SDK.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace Lapis.Launcher.Custom;
@@ -59,6 +61,17 @@ public static class CustomServices
 
         // Lapis server features: capability negotiation, and the local store that caches what they return
         services.AddSingleton<LapisStore>(sp => new LapisStore(sp.GetService<ILogger<LapisStore>>()));
+
+        // Server profiles: the servers the player has added (lapis.db, secrets protected), the active one mirrored
+        // into the settings the SDK reads, and each server's proxy headers on every request to it (the SDK's own
+        // connections outside IHttpClientFactory take them from IServerRequestHeaders)
+        services.AddSingleton<SecretProtector>(sp => new SecretProtector(sp.GetService<ILogger<SecretProtector>>()));
+        services.AddSingleton<ServerProfileStore>();
+        services.AddSingleton<ServerProfileService>();
+        services.AddSingleton<ServerProxyHeaders>();
+        services.Replace(ServiceDescriptor.Singleton<IServerRequestHeaders>(sp => sp.GetRequiredService<ServerProxyHeaders>()));
+        services.AddTransient<ServerProxyHeadersHandler>();
+        services.ConfigureHttpClientDefaults(http => http.AddHttpMessageHandler<ServerProxyHeadersHandler>());
         services.AddSingleton<LapisApiClient>();
         services.AddSingleton<LapisCapabilityService>();
         services.AddSingleton<LapisUserContext>();
@@ -135,9 +148,25 @@ public static class CustomServices
         return services;
     }
 
+    /// <summary>
+    /// The server proxy headers for the SDK's settings fetch, which is set up before the services exist (it
+    /// adds none until they do).
+    /// </summary>
+    public static IServerRequestHeaders? ServerRequestHeaders() => App.Services?.GetService<IServerRequestHeaders>();
+
     /// <summary>Starts what has to run from launch on. Called once the service provider is built.</summary>
     public static void StartCustomClient(IServiceProvider services)
     {
+        // First: the rest ask it which server is active
+        try
+        {
+            services.GetRequiredService<ServerProfileService>().Start();
+        }
+        catch (Exception ex)
+        {
+            services.GetService<ILogger<ServerProfileService>>()?.LogError(ex, "[Servers] Server profiles couldn't start");
+        }
+
         try
         {
             services.GetRequiredService<LapisClientStartup>().Start();

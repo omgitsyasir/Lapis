@@ -397,7 +397,7 @@ public partial class App : Application
         // Configure settings from file (same as main launcher's AddSettings())
         var configurationBuilder = new ConfigurationBuilder();
         var configuration = configurationBuilder.ReadFromFile<Settings.Settings>();
-        var refresher = configurationBuilder.ReadFromServer<Settings.Settings>(configuration);
+        var refresher = configurationBuilder.ReadFromServer<Settings.Settings>(configuration, Lapis.Launcher.Custom.CustomServices.ServerRequestHeaders); // CUSTOM: server proxy headers on the settings fetch
         configuration = configurationBuilder.Build();
         
         services.Configure<Settings.Settings>(configuration);

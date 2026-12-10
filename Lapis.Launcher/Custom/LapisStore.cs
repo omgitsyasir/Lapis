@@ -13,8 +13,9 @@ namespace Lapis.Launcher.Custom;
 /// <c>LANCommander.db</c> rather than in it, so upstream migrations never see Lapis tables. Holds what
 /// the launcher keeps between runs for Lapis features: a key/value table (server capabilities, the
 /// signed-in user, bridge profiles and their local override, achievement lists) and the queue of
-/// achievement unlocks waiting for the server, and achievement progress (<c>Lapis_AchievementProgress</c>,
-/// with what's still to send marked pending).
+/// achievement unlocks waiting for the server, achievement progress (<c>Lapis_AchievementProgress</c>,
+/// with what's still to send marked pending), and the servers the player has added (<c>Lapis_ServerProfiles</c>,
+/// through <see cref="Servers.ServerProfileStore"/>).
 /// </summary>
 public sealed class LapisStore
 {
@@ -283,6 +284,9 @@ public sealed class LapisStore
     private static DateTime ParseTime(string value)
         => DateTime.Parse(value, null, System.Globalization.DateTimeStyles.RoundtripKind);
 
+    /// <summary>An open connection with the schema in place, for Lapis stores that keep their own tables here.</summary>
+    internal SqliteConnection OpenConnection() => Open();
+
     private SqliteConnection Open()
     {
         var connection = new SqliteConnection(_connectionString);
@@ -325,6 +329,17 @@ public sealed class LapisStore
                     UpdatedAt TEXT NOT NULL,
                     Pending INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (UserId, GameId, ApiName));
+                CREATE TABLE IF NOT EXISTS Lapis_ServerProfiles (
+                    Id TEXT NOT NULL PRIMARY KEY,
+                    ServerKey TEXT NOT NULL,
+                    DisplayName TEXT NOT NULL,
+                    BaseUrl TEXT NOT NULL,
+                    UserName TEXT NULL,
+                    Token TEXT NULL,
+                    ProxyHeaders TEXT NULL,
+                    CreatedOn TEXT NOT NULL,
+                    LastConnectedOn TEXT NULL);
+                CREATE UNIQUE INDEX IF NOT EXISTS IX_Lapis_ServerProfiles_ServerKey ON Lapis_ServerProfiles (ServerKey);
                 """;
             command.ExecuteNonQuery();
 

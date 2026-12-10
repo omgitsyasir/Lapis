@@ -53,17 +53,7 @@ public sealed class LapisDeviceHeadersHandler(IServiceProvider services) : Deleg
         => uri is { IsAbsoluteUri: true } && server is { IsAbsoluteUri: true }
            && string.Equals(uri.GetLeftPart(UriPartial.Authority), server.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
 
-    private Uri? ServerAddress()
-    {
-        try
-        {
-            return services.GetService<ISettingsProvider>()?.CurrentValue.Authentication.ServerAddress;
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    private Uri? ServerAddress() => Servers.ServerProfileService.ActiveAddressOf(services);
 
     private static string Ascii(string value)
     {
