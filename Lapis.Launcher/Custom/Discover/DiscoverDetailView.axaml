@@ -1,92 +1,240 @@
-<!-- A game's store page on Discover: Steam's details, Install with Steam, and the player's external tools. -->
+<!-- A game's store page on Discover, laid out like Lapis's game page (GameDetailView): hero with the logo and the
+     action bar, the cover overlapping it on the right, then Overview on the left and the details rail on the right. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:discover="using:Lapis.Launcher.Custom.Discover"
+             xmlns:controls="using:Lapis.Launcher.Controls"
              x:Class="Lapis.Launcher.Custom.Discover.DiscoverDetailView"
              x:DataType="discover:DiscoverDetailViewModel">
 
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <UserControl.Styles>
+        <Style Selector="Grid.DetailRow">
+            <Setter Property="Margin" Value="0,7" />
+        </Style>
+        <Style Selector="TextBlock.DetailLabel">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeLabel}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.DetailValue">
+            <Setter Property="Grid.Column" Value="2" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeLabel}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.SectionTitle">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSection}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.Check">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.Check.Supported">
+            <Setter Property="Foreground" Value="#4CAF50" />
+        </Style>
+        <Style Selector="Border.Status">
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Background" Value="#33FFB300" />
+        </Style>
+        <Style Selector="Border.Status > TextBlock">
+            <Setter Property="Foreground" Value="#FFC107" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+        </Style>
+        <Style Selector="Border.Status.Ready">
+            <Setter Property="Background" Value="#334CAF50" />
+        </Style>
+        <Style Selector="Border.Status.Ready > TextBlock">
+            <Setter Property="Foreground" Value="#66BB6A" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer Classes="TitlebarOffset" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
-            <!-- Hero -->
-            <Panel Height="300" ClipToBounds="True">
-                <discover:SteamImage Url="{Binding HeroUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="1280" Stretch="UniformToFill" Opacity="0.55" />
-                <Border>
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                            <GradientStop Offset="0.4" Color="#00000000" />
-                            <GradientStop Offset="1" Color="{DynamicResource BackgroundBase}" />
-                        </LinearGradientBrush>
-                    </Border.Background>
+
+            <!-- ══ Hero: 544 = the 444px cover plus 100px of art above it, as on the game page ══ -->
+            <Panel Height="544">
+                <Border Margin="0,0,0,64" Background="{DynamicResource SurfaceCanvasBrush}" ClipToBounds="True">
+                    <Panel>
+                        <discover:SteamImage Url="{Binding HeroUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="1920"
+                                             Stretch="UniformToFill" FallbackStretch="UniformToFill" />
+                        <Border IsHitTestVisible="False">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                    <GradientStop Color="#99000000" Offset="0" />
+                                    <GradientStop Color="#0A000000" Offset="0.22" />
+                                    <GradientStop Color="#33000000" Offset="0.55" />
+                                    <GradientStop Color="#B3000000" Offset="0.84" />
+                                    <GradientStop Color="#FF000000" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                    </Panel>
                 </Border>
-                <Button Classes="Glass" Content="← Back" Padding="12,8" Margin="24,56,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
-                        Command="{Binding BackCommand}" />
+
+                <Grid Margin="32,0" ColumnDefinitions="*,24,296">
+
+                    <!-- Logo (the title when there's none), then the action bar -->
+                    <StackPanel Grid.Column="0" VerticalAlignment="Bottom" Margin="0,108,0,0">
+                        <discover:SteamImage x:Name="Logo" Url="{Binding LogoUrl}" DecodeWidth="560"
+                                             MaxWidth="440" MaxHeight="150" Stretch="Uniform"
+                                             HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,18"
+                                             IsVisible="{Binding Source, RelativeSource={RelativeSource Self}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <TextBlock x:Name="TitleText" Text="{Binding Name}" Classes="Display" Foreground="White" MaxWidth="640"
+                                   HorizontalAlignment="Left" TextWrapping="Wrap" Margin="0,0,0,14">
+                            <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                    <Binding ElementName="Logo" Path="Source" Converter="{x:Static ObjectConverters.IsNull}" />
+                                    <Binding ElementName="Logo" Path="(controls:AsyncImage.Failed)" />
+                                </MultiBinding>
+                            </TextBlock.IsVisible>
+                        </TextBlock>
+
+                        <!-- Action bar: Source (Steam or an external tool; the arrow picks which), View on Steam -->
+                        <StackPanel Orientation="Horizontal" Spacing="10" Height="46">
+                            <SplitButton x:Name="SourceButton" Classes="Primary Large Hero ActionInstall"
+                                         Command="{Binding GetCommand}" ToolTip.Tip="Where to get the game from">
+                                <TextBlock Text="{Binding SourceLabel}" FontWeight="SemiBold" />
+                            </SplitButton>
+                            <Button Classes="Glass Dark" Content="View on Steam" Padding="16,0" VerticalAlignment="Stretch"
+                                    VerticalContentAlignment="Center" Command="{Binding OpenStorePageCommand}" />
+                            <Border Classes="CountPill" VerticalAlignment="Center" IsVisible="{Binding InLibrary}">
+                                <TextBlock Text="IN MY LIBRARY" />
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Cover: 2:3, overlapping the hero and bottom-aligned with the action bar -->
+                    <Border Grid.Column="2" Height="444" CornerRadius="{DynamicResource RadiusLarge}"
+                            BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="1" Background="Black"
+                            BoxShadow="0 16 40 0 #B3000000" VerticalAlignment="Bottom">
+                        <Border CornerRadius="{DynamicResource RadiusLarge}" ClipToBounds="True">
+                            <Panel>
+                                <discover:SteamImage x:Name="CoverArt" Url="{Binding CoverUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="600"
+                                                     Stretch="UniformToFill" FallbackStretch="Uniform" />
+                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" TextAlignment="Center" FontWeight="SemiBold"
+                                           VerticalAlignment="Bottom" Margin="16,0,16,32" IsVisible="{Binding #CoverArt.UsingFallback}" />
+                            </Panel>
+                        </Border>
+                    </Border>
+                </Grid>
+
+                <IconButton Command="{Binding BackCommand}" Text="Discover" Classes="Glass Dark"
+                            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24,56,0,0" Padding="9,6,12,6"
+                            IconType="Regular" IconValue="CaretLeft" Size="14" ZIndex="2" />
             </Panel>
 
-            <Grid ColumnDefinitions="Auto,*" Margin="24,-140,24,24">
-                <Border Width="200" Height="300" VerticalAlignment="Top" ClipToBounds="True" Background="{DynamicResource SurfaceRaisedBrush}">
-                    <discover:SteamImage Url="{Binding CoverUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="200" Stretch="UniformToFill" />
-                </Border>
+            <!-- ══ Body: Overview on the left, the rail on the right ══ -->
+            <Grid Margin="32,22,32,32" ColumnDefinitions="*,24,296">
 
-                <StackPanel Grid.Column="1" Margin="24,0,0,0" Spacing="14">
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold" TextWrapping="Wrap" />
-                        <Border Classes="CountPill" VerticalAlignment="Center" IsVisible="{Binding InLibrary}">
-                            <TextBlock Text="IN MY LIBRARY" />
-                        </Border>
-                    </StackPanel>
-                    <TextBlock Text="{Binding Price}" Opacity="0.7" IsVisible="{Binding Price, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <StackPanel Grid.Column="0" Spacing="18">
+                    <Border BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="0,0,0,1">
+                        <TextBlock Text="Overview" FontWeight="SemiBold" Margin="0,0,0,10" />
+                    </Border>
 
-                    <WrapPanel>
-                        <Button Classes="Primary" Content="Install with Steam" Padding="16,8" Margin="0,0,8,8" Command="{Binding InstallWithSteamCommand}" />
-                        <ItemsControl ItemsSource="{Binding Tools}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="discover:DiscoverToolViewModel">
-                                    <Button Classes="Secondary" Content="{Binding Label}" Padding="16,8" Margin="0,0,8,8"
-                                            Command="{Binding RunCommand}" CommandParameter="{Binding Tool}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Button Classes="Secondary" Content="View on Steam" Padding="16,8" Margin="0,0,8,8" Command="{Binding OpenStorePageCommand}" />
-                    </WrapPanel>
-
-                    <TextBlock Text="{Binding StatusMessage}" Opacity="0.7" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding StatusMessage}" Opacity="0.75" TextWrapping="Wrap"
                                IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     <ProgressBar IsIndeterminate="True" Width="120" Height="3" HorizontalAlignment="Left" IsVisible="{Binding IsLoading}" />
 
-                    <TextBlock Text="{Binding ShortDescription}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeBody}" />
-
-                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasScreenshots}">
                         <ItemsControl ItemsSource="{Binding Screenshots}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="x:String">
-                                    <Border Width="320" Height="180" ClipToBounds="True" Background="{DynamicResource SurfaceRaisedBrush}">
-                                        <discover:SteamImage Url="{Binding}" DecodeWidth="320" Stretch="UniformToFill" />
+                                    <Border Width="320" Height="180" CornerRadius="{DynamicResource RadiusMedium}" ClipToBounds="True" Background="{DynamicResource SurfaceRaisedBrush}">
+                                        <discover:SteamImage Url="{Binding}" DecodeWidth="640" Stretch="UniformToFill" />
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
 
-                    <TextBlock Text="{Binding Facts}" Opacity="0.7" TextWrapping="Wrap" IsVisible="{Binding Facts, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{Binding ShortDescription}" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeBody}"
+                               IsVisible="{Binding ShortDescription, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-                    <StackPanel Spacing="6" IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                        <TextBlock Text="About" FontSize="{DynamicResource FontSizeSection}" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Opacity="0.85" />
+                    <StackPanel Spacing="8" IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="About" Classes="SectionTitle" />
+                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </StackPanel>
 
-                    <StackPanel Spacing="6" IsVisible="{Binding HasRequirements}">
-                        <TextBlock Text="System Requirements" FontSize="{DynamicResource FontSizeSection}" FontWeight="SemiBold" />
+                    <StackPanel Spacing="8" IsVisible="{Binding HasRequirements}">
+                        <TextBlock Text="System Requirements" Classes="SectionTitle" />
                         <Grid ColumnDefinitions="*,24,*">
-                            <TextBlock Text="{Binding MinimumRequirements}" TextWrapping="Wrap" Opacity="0.85" />
-                            <TextBlock Grid.Column="2" Text="{Binding RecommendedRequirements}" TextWrapping="Wrap" Opacity="0.85" />
+                            <TextBlock Text="{Binding MinimumRequirements}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Grid.Column="2" Text="{Binding RecommendedRequirements}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Grid>
                     </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Spacing="14">
+
+                    <!-- Lapis Overlay: what Lapis's runtime can do for this game, from its store page -->
+                    <Border x:Name="OverlayCard" Classes="Card" Padding="0" IsVisible="{Binding HasCompatibility}">
+                        <StackPanel>
+                            <Border Padding="16,13" BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="0,0,0,1">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Classes="Status" Classes.Ready="{Binding IsOverlayReady}">
+                                        <TextBlock Text="{Binding OverlayStatus}" />
+                                    </Border>
+                                    <TextBlock Text="LAPIS OVERLAY" Classes="Kicker" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <StackPanel Margin="16,8,16,12" Spacing="2">
+                                <ItemsControl ItemsSource="{Binding Features}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="discover:DiscoverFeatureRow">
+                                            <StackPanel Orientation="Horizontal" Margin="0,5">
+                                                <TextBlock Text="{Binding Mark}" Classes="Check" Classes.Supported="{Binding Supported}" />
+                                                <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeLabel}"
+                                                           Opacity="{Binding Supported, Converter={x:Static discover:DiscoverConverters.SupportedOpacity}}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding CompatibilityNotices}" Margin="0,6,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Text="{Binding}" Foreground="#FFC107" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" Margin="0,3" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="Card" Padding="0">
+                        <StackPanel>
+                            <Border Padding="16,13" BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="0,0,0,1">
+                                <TextBlock Text="DETAILS" Classes="Kicker" />
+                            </Border>
+                            <StackPanel Margin="16,6,16,12">
+                                <Grid Classes="DetailRow" ColumnDefinitions="96,12,*">
+                                    <TextBlock Classes="DetailLabel" Text="AppID" />
+                                    <SelectableTextBlock Grid.Column="2" Text="{Binding AppIdText}" FontSize="{DynamicResource FontSizeLabel}" />
+                                </Grid>
+                                <Grid Classes="DetailRow" ColumnDefinitions="96,12,*" IsVisible="{Binding Developers, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                    <TextBlock Classes="DetailLabel" Text="Developer" />
+                                    <TextBlock Classes="DetailValue" Text="{Binding Developers}" />
+                                </Grid>
+                                <Grid Classes="DetailRow" ColumnDefinitions="96,12,*" IsVisible="{Binding Publishers, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                    <TextBlock Classes="DetailLabel" Text="Publisher" />
+                                    <TextBlock Classes="DetailValue" Text="{Binding Publishers}" />
+                                </Grid>
+                                <Grid Classes="DetailRow" ColumnDefinitions="96,12,*" IsVisible="{Binding ReleaseDate, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                    <TextBlock Classes="DetailLabel" Text="Released" />
+                                    <TextBlock Classes="DetailValue" Text="{Binding ReleaseDate}" />
+                                </Grid>
+                                <Grid Classes="DetailRow" ColumnDefinitions="96,12,*" IsVisible="{Binding Genres, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                    <TextBlock Classes="DetailLabel" Text="Genres" />
+                                    <TextBlock Classes="DetailValue" Text="{Binding Genres}" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Grid>
         </StackPanel>

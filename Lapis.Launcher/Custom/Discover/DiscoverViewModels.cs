@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Lapis.Launcher.Custom;
 using Lapis.Launcher.Custom.Sources;
 using Lapis.Launcher.Records;
 using Lapis.Launcher.Services;
@@ -69,12 +70,6 @@ public sealed partial class DiscoverItemViewModel(DiscoverItem item, bool inLibr
     public int AppId => item.AppId;
 
     public string Name => item.Name;
-
-    public string? Price => item.Price;
-
-    public bool HasDiscount => item.DiscountPercent > 0;
-
-    public string DiscountText => $"-{item.DiscountPercent}%";
 
     public string CoverUrl => item.CoverUrl;
 
@@ -203,19 +198,31 @@ public sealed partial class DiscoverViewModel(IServiceProvider services, SteamSt
     }
 }
 
-/// <summary>An external tool's button on a store page.</summary>
-public sealed class DiscoverToolViewModel(ExternalTool tool, IAsyncRelayCommand<ExternalTool> run)
+/// <summary>Where the Source button gets a game from: Steam, or one of the player's external tools.</summary>
+public sealed record DiscoverSource(string Key, string Label, ExternalTool? Tool)
 {
-    public ExternalTool Tool => tool;
+    public const string SteamKey = "steam";
 
-    public string Label => tool.Name;
+    public static DiscoverSource Steam { get; } = new(SteamKey, "Steam", null);
 
-    public IAsyncRelayCommand<ExternalTool> RunCommand => run;
+    public static DiscoverSource For(ExternalTool tool) => new(tool.Id.ToString("N"), tool.Name, tool);
 }
 
-/// <summary>A game's store page: <c>appdetails</c>, whether it's in My Library, Install with Steam and the external tools.</summary>
+/// <summary>A line of the Lapis Overlay card: a feature, and whether the store page says the game has what it needs.</summary>
+public sealed record DiscoverFeatureRow(string Label, bool Supported)
+{
+    public string Mark => Supported ? "✓" : "–";
+}
+
+/// <summary>
+/// A game's store page, laid out like Lapis's own game page: <c>appdetails</c>, whether it's in My Library, the
+/// Source button (Steam's <c>steam://install</c> or an external tool; the last one picked is kept in lapis.db) and
+/// the Lapis Overlay card.
+/// </summary>
 public sealed partial class DiscoverDetailViewModel : ViewModelBase
 {
+    public const string SourceKey = "discover:source";
+
     private readonly IServiceProvider _services;
     private readonly SteamStore _store;
     private readonly DiscoverLibrary _library;
@@ -228,46 +235,85 @@ public sealed partial class DiscoverDetailViewModel : ViewModelBase
         _library = library;
         _logger = logger;
         Item = item;
-        Name = item.Name;
-        Price = item.Price;
-        HeroUrl = SteamArt.Hero(item.AppId);
+        _name = item.Name;
+
+        Sources.Add(DiscoverSource.Steam);
 
         foreach (var tool in services.GetService<ExternalToolStore>()?.Available() ?? [])
-            Tools.Add(new DiscoverToolViewModel(tool, RunToolCommand));
+            Sources.Add(DiscoverSource.For(tool));
+
+        var remembered = services.GetService<LapisStore>()?.Get(SourceKey);
+        _selectedSource = Sources.FirstOrDefault(s => s.Key == remembered) ?? Sources[0];
     }
 
     public DiscoverItem Item { get; }
 
     public int AppId => Item.AppId;
 
+    public string AppIdText => AppId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     public string CoverUrl => Item.CoverUrl;
 
     public string HeaderUrl => Item.HeaderUrl;
 
-    public string HeroUrl { get; }
+    public string HeroUrl => Item.HeroUrl;
+
+    public string LogoUrl => Item.LogoUrl;
 
     public ObservableCollection<string> Screenshots { get; } = new();
 
-    public ObservableCollection<DiscoverToolViewModel> Tools { get; } = new();
+    public ObservableCollection<DiscoverSource> Sources { get; } = new();
 
-    public bool HasTools => Tools.Count > 0;
+    public ObservableCollection<DiscoverFeatureRow> Features { get; } = new();
+
+    public ObservableCollection<string> CompatibilityNotices { get; } = new();
+
+    public bool HasManySources => Sources.Count > 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SourceLabel))]
+    private DiscoverSource _selectedSource;
+
+    public string SourceLabel => SelectedSource.Tool == null ? "Install with Steam" : $"Get with {SelectedSource.Label}";
 
     [ObservableProperty] private string _name;
-    [ObservableProperty] private string? _price;
     [ObservableProperty] private string _shortDescription = "";
     [ObservableProperty] private string _description = "";
     [ObservableProperty] private string? _minimumRequirements;
     [ObservableProperty] private string? _recommendedRequirements;
-    [ObservableProperty] private string? _facts;
+    [ObservableProperty] private string? _developers;
+    [ObservableProperty] private string? _publishers;
+    [ObservableProperty] private string? _releaseDate;
+    [ObservableProperty] private string? _genres;
     [ObservableProperty] private bool _inLibrary;
     [ObservableProperty] private bool _isLoading = true;
+    [ObservableProperty] private bool _hasCompatibility;
+    [ObservableProperty] private bool _isOverlayReady;
     [ObservableProperty] private string? _statusMessage;
 
     public bool HasRequirements => MinimumRequirements != null || RecommendedRequirements != null;
 
+    public bool HasScreenshots => Screenshots.Count > 0;
+
+    public string OverlayStatus => IsOverlayReady ? "OVERLAY READY" : "CHECK FIRST";
+
+    partial void OnIsOverlayReadyChanged(bool value) => OnPropertyChanged(nameof(OverlayStatus));
+
     partial void OnMinimumRequirementsChanged(string? value) => OnPropertyChanged(nameof(HasRequirements));
 
     partial void OnRecommendedRequirementsChanged(string? value) => OnPropertyChanged(nameof(HasRequirements));
+
+    partial void OnSelectedSourceChanged(DiscoverSource value)
+    {
+        try
+        {
+            _services.GetService<LapisStore>()?.Set(SourceKey, value.Key);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "[Discover] The chosen source couldn't be kept");
+        }
+    }
 
     public async Task LoadAsync()
     {
@@ -292,39 +338,62 @@ public sealed partial class DiscoverDetailViewModel : ViewModelBase
     internal void Apply(DiscoverAppDetails details)
     {
         Name = details.Name;
-        Price = details.Price ?? Price;
         ShortDescription = details.ShortDescription;
         Description = details.Description;
         MinimumRequirements = details.MinimumRequirements;
         RecommendedRequirements = details.RecommendedRequirements;
+        Developers = Join(details.Developers);
+        Publishers = Join(details.Publishers);
+        Genres = Join(details.Genres);
+        ReleaseDate = details.ReleaseDate;
 
         Screenshots.Clear();
 
         foreach (var shot in details.Screenshots.Take(12))
             Screenshots.Add(shot);
 
-        var facts = new List<string>();
+        OnPropertyChanged(nameof(HasScreenshots));
 
-        if (details.Developers.Count > 0)
-            facts.Add($"Developer: {string.Join(", ", details.Developers)}");
+        var compatibility = details.Compatibility;
 
-        if (details.Publishers.Count > 0)
-            facts.Add($"Publisher: {string.Join(", ", details.Publishers)}");
+        Features.Clear();
+        Features.Add(new DiscoverFeatureRow("Lapis Achievements", compatibility.Achievements));
+        Features.Add(new DiscoverFeatureRow("Lapis Multiplayer / Co-op", compatibility.Multiplayer));
+        Features.Add(new DiscoverFeatureRow("Controller Remapping", compatibility.Controller));
+        Features.Add(new DiscoverFeatureRow("Local Save Sync", compatibility.CloudSaves));
 
-        if (details.ReleaseDate is { } release)
-            facts.Add($"Released: {release}");
+        CompatibilityNotices.Clear();
 
-        if (details.Genres.Count > 0)
-            facts.Add($"Genres: {string.Join(", ", details.Genres)}");
+        foreach (var notice in compatibility.Notices)
+            CompatibilityNotices.Add(notice);
 
-        Facts = facts.Count > 0 ? string.Join("\n", facts) : null;
+        IsOverlayReady = compatibility.IsReady;
+        HasCompatibility = true;
+
+        static string? Join(IReadOnlyList<string> values) => values.Count > 0 ? string.Join(", ", values) : null;
     }
 
     [RelayCommand]
     private void Back() => _services.GetService<INavigationService>()?.GoBack();
 
-    /// <summary>Hands the game to the Steam client (<c>steam://install/{appId}</c>).</summary>
     [RelayCommand]
+    private void SelectSource(DiscoverSource? source)
+    {
+        if (source != null)
+            SelectedSource = source;
+    }
+
+    /// <summary>The Source button: Steam, or the chosen external tool.</summary>
+    [RelayCommand]
+    private void Get()
+    {
+        if (SelectedSource.Tool is { } tool)
+            RunTool(tool);
+        else
+            InstallWithSteam();
+    }
+
+    /// <summary>Hands the game to the Steam client (<c>steam://install/{appId}</c>).</summary>
     private void InstallWithSteam()
     {
         try
@@ -352,11 +421,13 @@ public sealed partial class DiscoverDetailViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
-    private Task RunTool(ExternalTool? tool)
+    private void RunTool(ExternalTool tool)
     {
-        if (tool == null || _services.GetService<ExternalToolRunner>() is not { } runner)
-            return Task.CompletedTask;
+        if (_services.GetService<ExternalToolRunner>() is not { } runner)
+        {
+            StatusMessage = $"{tool.Name} can't be run here.";
+            return;
+        }
 
         try
         {
@@ -368,7 +439,5 @@ public sealed partial class DiscoverDetailViewModel : ViewModelBase
         {
             StatusMessage = $"{tool.Name} couldn't start: {ex.Message}";
         }
-
-        return Task.CompletedTask;
     }
 }

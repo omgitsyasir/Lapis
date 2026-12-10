@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -81,25 +82,64 @@ public sealed class DiscoverViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task A_store_page_shows_details_and_the_players_tools()
+    public async Task A_store_page_offers_steam_and_the_players_tools_and_keeps_the_choice()
     {
         var store = new LapisStore(Path.Combine(_folder, "lapis.db"));
         var tools = new ExternalToolStore(store);
-        tools.Save(new ExternalTool { Name = "My Installer", Command = "installer" });
+        var tool = tools.Save(new ExternalTool { Name = "My Installer", Command = "installer" });
 
-        var services = new ServiceCollection().AddSingleton(tools).BuildServiceProvider();
+        var services = new ServiceCollection().AddSingleton(tools).AddSingleton(store).BuildServiceProvider();
         var steam = new SteamStore(new Factory(new Unavailable()));
-        var model = new DiscoverDetailViewModel(services, steam, new DiscoverLibrary(services), new DiscoverItem(620, "Portal 2", "$9.99", 0, null));
+        var model = new DiscoverDetailViewModel(services, steam, new DiscoverLibrary(services), new DiscoverItem(620, "Portal 2"));
 
-        var window = Show(new DiscoverDetailView { DataContext = model });
+        var view = new DiscoverDetailView { DataContext = model };
+        var window = Show(view);
         await model.LoadAsync();
 
         Assert.Equal("Steam didn't return this game's details.", model.StatusMessage);
-        Assert.Equal("My Installer", Assert.Single(model.Tools).Label);
+        Assert.Equal(["Steam", "My Installer"], model.Sources.Select(s => s.Label));
+        Assert.Equal("Install with Steam", model.SourceLabel);
 
-        model.Apply(new DiscoverAppDetails(620, "Portal 2", "Short", "Long", null, null, [], "Min", null, ["Valve"], [], ["Action"], "2011", "$9.99", false));
+        // The Source button runs the chosen source; its menu lists every source
+        var button = view.FindControl<SplitButton>("SourceButton")!;
+        Assert.Same(model.GetCommand, button.Command);
+        var menu = Assert.IsType<MenuFlyout>(button.Flyout);
+        Assert.Equal(2, menu.Items.Count);
+
+        var pick = menu.Items.OfType<MenuItem>().Last();
+        pick.Command!.Execute(pick.CommandParameter);
+        Assert.Equal("Get with My Installer", model.SourceLabel);
+        Assert.Equal(tool.Id.ToString("N"), store.Get(DiscoverDetailViewModel.SourceKey));
+
+        // The next page starts with it
+        var next = new DiscoverDetailViewModel(services, steam, new DiscoverLibrary(services), new DiscoverItem(440, "Other"));
+        Assert.Equal(tool.Id, next.SelectedSource.Tool?.Id);
+
+        // No logo loaded: the title stands in
+        Assert.True(view.FindControl<TextBlock>("TitleText")!.IsVisible);
+        Assert.False(view.FindControl<Border>("OverlayCard")!.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_overlay_card_shows_checks_and_the_drm_notice()
+    {
+        var services = new ServiceCollection().BuildServiceProvider();
+        var model = new DiscoverDetailViewModel(services, new SteamStore(new Factory(new Unavailable())), new DiscoverLibrary(services), new DiscoverItem(9, "Locked"));
+        var view = new DiscoverDetailView { DataContext = model };
+        var window = Show(view);
+
+        model.Apply(new DiscoverAppDetails(9, "Locked", "Short", "Long", null, [], "Min", null, ["Dev"], [], ["Action"], "2011",
+            [OverlayCompatibility.SteamAchievements, OverlayCompatibility.FullController], "Denuvo Anti-tamper", null));
+
+        Assert.True(view.FindControl<Border>("OverlayCard")!.IsVisible);
+        Assert.Equal([true, false, true, false], model.Features.Select(f => f.Supported));
+        Assert.Equal("Lapis Achievements", model.Features[0].Label);
+        Assert.False(model.IsOverlayReady);
+        Assert.Equal("CHECK FIRST", model.OverlayStatus);
+        Assert.Equal("Third-party DRM: Denuvo Anti-tamper", Assert.Single(model.CompatibilityNotices));
         Assert.True(model.HasRequirements);
-        Assert.Contains("Developer: Valve", model.Facts);
+        Assert.Equal("Dev", model.Developers);
         window.Close();
     }
 

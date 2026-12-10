@@ -1,31 +1,30 @@
-<!-- Discover: Steam's featured shelves and search. Artwork streams from Valve's CDN (memory only). -->
+<!-- Discover: Steam's game charts and games-only search. Artwork streams from Valve's CDN (memory only). -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:discover="using:Lapis.Launcher.Custom.Discover"
              x:Class="Lapis.Launcher.Custom.Discover.DiscoverView"
-             x:DataType="discover:DiscoverViewModel"
-             x:Name="Root">
+             x:DataType="discover:DiscoverViewModel">
 
     <UserControl.Resources>
+        <!-- A portrait card; when a game has no library art its header shows whole, with the title under it -->
         <DataTemplate x:Key="Tile" x:DataType="discover:DiscoverItemViewModel">
             <Button Classes="Glass" Padding="0" Margin="0,0,14,14" Width="150" VerticalAlignment="Top"
-                    Command="{Binding #Root.((discover:DiscoverViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
+                    Command="{Binding $parent[discover:DiscoverView].((discover:DiscoverViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
                     ToolTip.Tip="{Binding Name}">
                 <StackPanel Spacing="6">
-                    <Panel Width="150" Height="225" Background="{DynamicResource SurfaceRaisedBrush}" ClipToBounds="True">
-                        <discover:SteamImage Url="{Binding CoverUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="150" Stretch="UniformToFill" />
-                        <Border Classes="CountPill" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" IsVisible="{Binding InLibrary}">
-                            <TextBlock Text="IN LIBRARY" />
-                        </Border>
-                        <Border Background="#C04CAF50" CornerRadius="2" Padding="6,2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6"
-                                IsVisible="{Binding HasDiscount}">
-                            <TextBlock Text="{Binding DiscountText}" FontWeight="SemiBold" Foreground="White" />
-                        </Border>
-                    </Panel>
-                    <StackPanel Margin="4,0,4,6" Spacing="2">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding Price}" Opacity="0.6" FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding Price, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    </StackPanel>
+                    <Border Width="150" Height="225" CornerRadius="{DynamicResource RadiusMedium}" ClipToBounds="True" Background="{DynamicResource SurfaceRaisedBrush}">
+                        <Panel>
+                            <discover:SteamImage x:Name="Art" Url="{Binding CoverUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="300"
+                                                 Stretch="UniformToFill" FallbackStretch="Uniform" />
+                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" TextAlignment="Center" FontWeight="SemiBold"
+                                       VerticalAlignment="Bottom" Margin="10,0,10,18" MaxLines="3"
+                                       IsVisible="{Binding #Art.UsingFallback}" />
+                            <Border Classes="CountPill" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" IsVisible="{Binding InLibrary}">
+                                <TextBlock Text="IN LIBRARY" />
+                            </Border>
+                        </Panel>
+                    </Border>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Margin="4,0,4,8" />
                 </StackPanel>
             </Button>
         </DataTemplate>
@@ -35,40 +34,31 @@
         <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="24,56,24,12">
             <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
                 <TextBlock Text="Discover" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold" />
-                <TextBlock Text="FROM THE STEAM STORE" Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}" />
+                <TextBlock Text="GAMES ON STEAM" Classes="Kicker" />
             </StackPanel>
-            <TextBox Grid.Column="1" Text="{Binding SearchText}" Watermark="Search Steam…" MaxWidth="520" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" Text="{Binding SearchText}" Watermark="Search Steam games…" MaxWidth="520" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
             <Button Grid.Column="2" Classes="Secondary" Content="Refresh" Padding="12,6" Margin="12,0,0,0" VerticalAlignment="Center"
                     Command="{Binding RefreshCommand}" IsVisible="{Binding !IsSearching}" />
         </Grid>
 
         <Panel>
             <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="24,0,24,24" Spacing="20">
+                <StackPanel Margin="24,0,24,24" Spacing="24">
                     <TextBlock Text="{Binding Message}" Opacity="0.6" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
 
-                    <!-- Shelves -->
+                    <!-- Shelves: one row each, scrolled with the arrows -->
                     <ItemsControl ItemsSource="{Binding Shelves}" IsVisible="{Binding !IsSearching}">
                         <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><StackPanel Spacing="20" /></ItemsPanelTemplate>
+                            <ItemsPanelTemplate><StackPanel Spacing="24" /></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="discover:DiscoverShelfViewModel">
-                                <StackPanel Spacing="10">
-                                    <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeSection}" FontWeight="SemiBold" />
-                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                        <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource Tile}">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                        </ItemsControl>
-                                    </ScrollViewer>
-                                </StackPanel>
+                                <discover:DiscoverShelfRow />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <!-- Search results -->
+                    <!-- Search results wrap -->
                     <ItemsControl ItemsSource="{Binding Results}" ItemTemplate="{StaticResource Tile}" IsVisible="{Binding IsSearching}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
