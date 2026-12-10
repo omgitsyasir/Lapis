@@ -8,7 +8,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Lapis.Server" />
     <InternalsVisibleTo Include="Lapis.Server.Tests" />
-    <InternalsVisibleTo Include="Lapis.Server.UI.Tests" />
     <InternalsVisibleTo Include="Lapis.Launcher.Services" />
     <InternalsVisibleTo Include="Lapis.Launcher.Services.Tests" />
   </ItemGroup>

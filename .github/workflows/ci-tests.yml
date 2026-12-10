@@ -1,6 +1,7 @@
-# Lapis tests (Debug: the launcher's UI fixtures only exist in Debug builds), split by subsystem so a failure names what broke. Each suite runs only when its paths (or the
-# shared ones it builds on) changed; release.yml calls this with all: true to run everything. Require only the
-# "CI result" check in branch protection: skipped suites count as passed there.
+# Lapis tests, split by subsystem so a failure names what broke: SDK, Launcher, Packaging, Server. Each suite runs
+# only when its paths (or the shared ones it builds on) changed; release.yml calls this with all: true to run
+# everything. Tests run in Debug, as the launcher's UI fixtures only exist in Debug builds. Require only the
+# "ci-ok" check in branch protection: skipped suites count as passed there.
 name: CI Tests
 
 on:
@@ -110,10 +111,9 @@ jobs:
       - name: Launcher integration
         if: success() || failure()
         run: dotnet test Lapis.Launcher.IntegrationTests/Lapis.Launcher.IntegrationTests.csproj --logger "trx;LogFileName=integration.trx" --results-directory test-results
-      # Visual baseline tests are left out until Stage 1E removes them
       - name: Launcher app
         if: success() || failure()
-        run: dotnet test Lapis.Launcher.Tests/Lapis.Launcher.Tests.csproj --filter "FullyQualifiedName!~VisualTests" --logger "trx;LogFileName=launcher.trx" --results-directory test-results
+        run: dotnet test Lapis.Launcher.Tests/Lapis.Launcher.Tests.csproj --logger "trx;LogFileName=launcher.trx" --results-directory test-results
       - if: failure()
         run: python .github/scripts/trx-annotations.py test-results
       - if: failure()
@@ -156,35 +156,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: test-results-server, path: test-results, retention-days: 7 }
 
-  server-ui:
-    name: Server UI
-    needs: changes
-    if: needs.changes.outputs.server == 'true'
-    # Playwright 1.51 has no browsers or dependencies for Ubuntu 26.04 (ubuntu-latest)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with: { server-frontend: 'true' }
-      - run: dotnet build Lapis.Server.UI.Tests/Lapis.Server.UI.Tests.csproj
-      - name: Install Playwright Chromium
-        run: |
-          set -o pipefail
-          pwsh Lapis.Server.UI.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium 2>&1 | tee playwright.log || {
-            echo "::error title=Playwright install::$(tail -n 40 playwright.log | sed -e 's/%/%25/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')"
-            exit 1
-          }
-      # Visual baseline tests are left out until Stage 1E removes them
-      - run: dotnet test Lapis.Server.UI.Tests/Lapis.Server.UI.Tests.csproj --no-build --filter "FullyQualifiedName!~VisualTests" --logger "trx;LogFileName=server-ui.trx" --results-directory test-results
-      - if: failure()
-        run: python .github/scripts/trx-annotations.py test-results
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with: { name: test-results-server-ui, path: test-results, retention-days: 7 }
-
-  result:
-    name: CI result
-    needs: [changes, sdk, launcher, packaging, server, server-ui]
+  ci-ok:
+    name: ci-ok
+    needs: [changes, sdk, launcher, packaging, server]
     if: always()
     runs-on: ubuntu-latest
     steps:

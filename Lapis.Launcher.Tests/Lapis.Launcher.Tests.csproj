@@ -20,20 +20,11 @@
     </PackageReference>
     <PackageReference Include="Avalonia.Headless" />
     <PackageReference Include="Avalonia.Headless.XUnit" />
-    <PackageReference Include="SixLabors.ImageSharp" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Lapis.Launcher\Lapis.Launcher.csproj" />
-    <ProjectReference Include="..\Lapis.Testing.Visual\Lapis.Testing.Visual.csproj" />
   </ItemGroup>
 
-  <!-- Baselines are read from and refreshed in the source tree (see ScreenshotHelper) -->
-  <ItemGroup>
-    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
-      <_Parameter1>ProjectDirectory</_Parameter1>
-      <_Parameter2>$(MSBuildProjectDirectory)</_Parameter2>
-    </AssemblyAttribute>
-  </ItemGroup>
 
 </Project>

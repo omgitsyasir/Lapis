@@ -86,7 +86,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Lapis.Server.UI.Tests" />
   </ItemGroup>
 
   <ItemGroup>

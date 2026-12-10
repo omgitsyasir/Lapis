@@ -39,8 +39,6 @@
     <Project Path="Lapis.Server.Tests.SamplePlugin\Migrations.Sqlite\Lapis.Server.Tests.SamplePlugin.Migrations.Sqlite.csproj" />
     <Project Path="Lapis.Server.Tests.SamplePlugin\Migrations.MySql\Lapis.Server.Tests.SamplePlugin.Migrations.MySql.csproj" />
     <Project Path="Lapis.Server.Tests.SamplePlugin\Migrations.PostgreSql\Lapis.Server.Tests.SamplePlugin.Migrations.PostgreSql.csproj" />
-    <Project Path="Lapis.Server.UI.Tests\Lapis.Server.UI.Tests.csproj" />
-    <Project Path="Lapis.Testing.Visual\Lapis.Testing.Visual.csproj" />
   </Folder>
   <Folder Name="/Scripts/">
     <File Path="Scripts\Clean.ps1" />

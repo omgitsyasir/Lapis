@@ -4,13 +4,11 @@ A fixture is one screen of the launcher in one state, such as the library as a g
 or the packaging wizard's file step. It is built from canned data, so it renders the same way every time.
 Fixtures are compiled into Debug builds only.
 
-The same fixtures serve two purposes:
-
-- **Visual regression tests.** `FixtureVisualTests` in `Lapis.Launcher.Tests` renders every
-  fixture headlessly with the real theme. It compares each render against `Baselines/<fixture name>.png`.
-- **Previewing in the app.** Start a Debug build with `LANCOMMANDER_FIXTURE` set to a fixture's name to
-  open that fixture. Set it to anything else (`all`, say) to pick from a list. The preview uses no
-  settings, server or database, so it can run beside a normal launcher.
+Start a Debug build with `LANCOMMANDER_FIXTURE` set to a fixture's name to open that fixture. Set it to
+anything else (`all`, say) to pick from a list. The preview uses no settings, server or database, so it
+can run beside a normal launcher. Tests in `Lapis.Launcher.Tests` (`ShellRailTests`, `DownloadQueueViewModelTests`
+and others) build their views from the same fixtures. The screenshot baseline tests that used to compare
+every fixture were removed in Stage 1E.
 
 ## How a fixture is built
 
@@ -37,7 +35,7 @@ Where a view model keeps the needed state private, a Debug-only `*.Fixture.cs` p
 narrow seeding method, for example `ShellViewModel.InitializeForFixture` or
 `GamesCollectionViewModel.SeedFixture`.
 
-`FixtureHost` shows a fixture the same way for the tests and the preview. Before handing the window
+`FixtureHost` shows a fixture the same way for tests and the preview. Before handing the window
 back, it:
 
 - waits for asynchronously loaded images (`Helpers/PendingLoads`)
@@ -47,30 +45,9 @@ back, it:
 ## Adding a fixture
 
 1. Add a `ViewFixture` to the matching set in `Sets/`, or add a new set and list it in
-   `FixtureCatalog`. Name it `Area.State` (for example `Library.Grid`). The name is also the baseline's
-   file name.
+   `FixtureCatalog`. Name it `Area.State` (for example `Library.Grid`).
 2. Keep it deterministic:
    - Take ids, dates and paths from `FixtureGames`, `FixtureContext.Now` and literal strings, not from
      `Guid.NewGuid()` or `DateTime.Now`.
    - Write Windows paths out by hand; `Path.Combine` gives different separators on Linux.
-3. Create its baseline (below) and look at it before committing.
-
-`EveryViewAppearsInAFixture` fails when a view under `Lapis.Launcher.Views` appears in no fixture.
-A new view therefore needs a fixture, or an entry in that test's `UncoveredViews` explaining why not.
-
-## Baselines
-
-```
-# Compare against the committed baselines
-dotnet test Lapis.Launcher.Tests --filter "FullyQualifiedName~FixtureVisualTests"
-
-# Create or refresh baselines: every capture is written over its baseline
-UPDATE_VISUAL_BASELINES=1 dotnet test Lapis.Launcher.Tests --filter "FullyQualifiedName~FixtureVisualTests|FullyQualifiedName~ViewInteractionTests"
-```
-
-On a failure, the run writes the capture to `bin/Debug/net10.0/Screenshots/` and a diff to
-`bin/Debug/net10.0/Diffs/`.
-
-Text renders slightly differently on each OS, and CI runs on Linux. Baselines meant for CI should come
-from the **LANCommander Launcher Tests — Update Visual Baselines** workflow, which regenerates them all
-and commits the result.
+3. Open it in the preview and look at it before committing.

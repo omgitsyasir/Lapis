@@ -78,7 +78,6 @@
 
     <ItemGroup>
       <InternalsVisibleTo Include="Lapis.Server.Tests" />
-      <InternalsVisibleTo Include="Lapis.Server.UI.Tests" />
     </ItemGroup>
 
     <PropertyGroup Condition="$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))">

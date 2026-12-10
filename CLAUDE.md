@@ -4,7 +4,7 @@
 
 Branches: `main` is the Lapis release branch; `dev` (off `main`) is where work happens and is committed. The upstream commit Lapis forked from is tagged `lancommander-base-2.2.1` (the `upstream` remote is kept for hand cherry-picks). Commits are authored by Yasir Mumtaz Soomro and carry no `Co-Authored-By` trailers.
 
-Projects, `.csproj` files, assemblies and namespaces are `Lapis.*` (renamed from `LANCommander.*` in Stage 1D; solution `Lapis.slnx`). Upstream can no longer be merged: port an upstream fix by hand, diffing against `lancommander-base-2.2.1`.
+Projects, `.csproj` files, assemblies and namespaces are `Lapis.*` (renamed from `LANCommander.*` in Stage 1D; solution `Lapis.slnx`). Upstream can no longer be merged: port an upstream fix by hand, diffing against `lancommander-base-2.2.1`. Stage 1 (standalone platform: branches and versioning, dead code out, rename, Lapis CI/CD, a fast isolated test suite) is complete; see **Roadmap** at the end.
 
 Names that aren't ours keep `LANCommander.`, and must not be renamed: the `LANCommander.Interposer*` and `LANCommander.HQ.SDK` NuGet packages (and the Interposer's DLL/exe names), the launcher's local database `LANCommander.db` (existing installs' data), plugin package types `LANCommander.Plugin*`, official plugin ids `LANCommander.Plugins.*` (owned by `LANCommander` on nuget.org, `OfficialPlugins`), LCX package types `LANCommander.LCX*` and HQ ids `LANCommander.Redistributables.*`, the data-protection purpose `LANCommander.Webhooks.Secrets.v1` (renaming it orphans stored webhook secrets), release asset names `LANCommander.Launcher-*` / `LANCommander.Server-*` (the server's launcher updater and older launchers parse them) and `LANCommander.ico`.
 
@@ -18,13 +18,26 @@ dotnet build Lapis.Launcher/Lapis.Launcher.csproj
 dotnet build Lapis.Server/Lapis.Server.csproj
 ```
 
-.NET 10. The launcher is Avalonia with CommunityToolkit.Mvvm; the server is ASP.NET Core with Blazor UI (`Lapis.Server.UI`), EF Core (SQLite, MySQL, PostgreSQL providers) and Hangfire. NuGet vulnerability warnings are expected. A clean build links the Native AOT packaging worker, which needs `vswhere.exe` on `PATH` (`C:\Program Files (x86)\Microsoft Visual Studio\Installer`). Launcher tests: `Lapis.Launcher.Tests`, `Lapis.Launcher.Services.Tests`. Server tests: `Lapis.Server.Tests`, `Lapis.Server.UI.Tests`.
+.NET 10. The launcher is Avalonia with CommunityToolkit.Mvvm; the server is ASP.NET Core with Blazor UI (`Lapis.Server.UI`), EF Core (SQLite, MySQL, PostgreSQL providers) and Hangfire. NuGet vulnerability warnings are expected. A clean build links the Native AOT packaging worker, which needs `vswhere.exe` on `PATH` (`C:\Program Files (x86)\Microsoft Visual Studio\Installer`). Tests (xUnit; all green on Windows, run in Debug because the launcher's UI fixtures only exist in Debug builds):
 
-Many `FixtureVisualTests` baselines fail on Windows dev machines before any change (around 100); compare a run before and after your change rather than expecting green, and don't refresh baselines from a Windows machine.
+| Suite | Covers |
+|---|---|
+| `Lapis.SDK.Tests` | SDK: clients, save paths and environment variables, manifests, scripts, versioning |
+| `Lapis.Launcher.Tests` | Launcher view models and views (Avalonia headless, built from the Debug fixtures); Lapis launcher features in `Custom/` |
+| `Lapis.Launcher.Services.Tests` | Launcher services: library, install, saves, Interposer, plugins |
+| `Lapis.Launcher.IntegrationTests` | Launcher services against an in-process server |
+| `Lapis.Packaging.Tests`, `Lapis.Packaging.Worker.Tests` | Packaging wizard and its worker (Windows APIs) |
+| `Lapis.Server.Tests` | Server services, endpoints and data; Lapis server features in `Custom/` (`Lapis.Server.Tests.SamplePlugin` is its plugin fixture) |
 
-## Code organisation (carried over from the fork; revisited in Stage 1E)
+```powershell
+dotnet test Lapis.slnx
+```
 
-These rules existed to keep upstream merges clean, which the rename ended. Keep following them until Stage 1E rewrites this file, so the layout stays consistent. They apply to both halves; "upstream file" means a file that came from LANCommander.
+The save path and environment variable tests (SDK, launcher) expect Windows paths, so they fail on Linux; CI runs those suites on Windows. On a machine whose Documents folder is redirected (OneDrive), the six `%MyDocuments%` cases in `Lapis.SDK.Tests` (`StringExtensions`) fail; that's the machine, not the change. Screenshot baseline tests (`Lapis.Testing.Visual`, `FixtureVisualTests`, `ViewInteractionTests`) and the server UI's bUnit/Playwright suite (`Lapis.Server.UI.Tests`) were removed in Stage 1E; don't bring baseline images back.
+
+## Code organisation (carried over from the fork)
+
+These rules existed to keep upstream merges clean, which the rename ended. Keep following them until a later stage folds `Custom/` into the projects, so the layout stays consistent. They apply to both halves; "upstream file" means a file that came from LANCommander.
 
 1. **New code goes in a `Custom/` folder** of the project it extends, namespace `<Project>.Custom` (e.g. `Lapis.Launcher/Custom/`, `Lapis.Server/Custom/`). SDK-style projects pick up `.cs`, `.axaml` and `.razor` there without edits; assets need an item, added in the project's `Custom/*.props` (see the launcher's `Custom/Lapis.props`).
 2. **Prefer, in order:** a plugin extension interface, DI registration or replacement (including `ConfigureHttpClientDefaults`, decorators, `PostConfigure`), `IViewRegistry` / server UI extension points, and only then an edit to an upstream file.
@@ -53,7 +66,7 @@ Releases: run `pwsh -ExecutionPolicy Bypass -File Scripts/release.ps1` (`-DryRun
 
 Four workflows, sharing three composite actions in `.github/actions/` (`setup`: .NET 10 with a NuGet cache and, with `server-frontend: true`, Node, `npm ci` in both server projects and the generated PowerShell completions; `build-launcher`: self-contained single-file publish for `win-x64` (Windows runner: the build publishes the x86 Native AOT packaging worker itself) or `linux-x64` (Linux runner, bundles libvlc through `build/prune-vlc.sh copy` and `verify`), checks the Interposer and worker files, writes `out/{archive-name}.zip|.tar.gz` and optionally a zip under an upstream asset name; `build-server`: linux-x64 publish staged as a Docker context with `Lapis.Server/Dockerfile`):
 
-- `ci-tests.yml` (push to `dev`/`main`, pull requests, by hand, and `workflow_call` with `all`): `dorny/paths-filter` picks suites, each its own job so a failure names the subsystem: **SDK** (`Lapis.SDK.Tests`), **Launcher** (services, integration and app tests), **Packaging** (packaging and worker tests; also on launcher changes), **Server** (`Lapis.Server.Tests`) and **Server UI** (`Lapis.Server.UI.Tests` with Playwright Chromium, pinned to `ubuntu-24.04`: Playwright 1.51 has nothing for 26.04). SDK, Launcher and Packaging run on Windows, as their tests expect Windows paths; tests run in Debug (the launcher fixtures are Debug-only), and failed tests are posted as annotations (`.github/scripts/trx-annotations.py`). Shared paths (SDK, contracts, plugin management, `Directory.*.props`, `Lapis.Version.props`, the slnx, this workflow, the setup action) run everything. Visual baseline tests are filtered out (`FullyQualifiedName!~VisualTests`) until Stage 1E removes them. Require only the **CI result** check in branch protection; it passes when every suite passed or was skipped.
+- `ci-tests.yml` (push to `dev`/`main`, pull requests, by hand, and `workflow_call` with `all`): `dorny/paths-filter` picks suites, each its own job so a failure names the subsystem: **SDK** (`Lapis.SDK.Tests`), **Launcher** (services, integration and app tests), **Packaging** (packaging and worker tests; also on launcher changes) and **Server** (`Lapis.Server.Tests`, Linux). SDK, Launcher and Packaging run on Windows, as their tests expect Windows paths (the SDK job sets the long `TEMP`, since the runner's is an 8.3 short path); tests run in Debug (the launcher fixtures are Debug-only), and failed tests are posted as annotations (`.github/scripts/trx-annotations.py`). Shared paths (SDK, contracts, plugin management, `Directory.*.props`, `Lapis.Version.props`, the slnx, this workflow, the setup action) run everything. Require only the **ci-ok** check in branch protection; it passes when every suite passed or was skipped.
 - `dev-launcher.yml` (launcher, packaging, contracts, SDK or build changes pushed to `dev`, or by hand): builds both launchers and replaces the rolling `dev-latest` pre-release (deleted and recreated at the commit, so its tag moves), assets `Lapis-{win,linux}-x64-v{LapisVersion}-dev.{milestone}-{sha}`. The updaters never offer it (not a version tag, and a pre-release). No server image.
 - `dev-server.yml` (server, contracts, completion generator or SDK changes pushed to `dev`, or by hand): pushes `ghcr.io/omgitsyasir/lapis-server:dev` and `:dev-{sha}`. No launchers.
 - `release.yml` (`lapis-v*` tags on `main`, or by hand **on the tag**; refuses a branch ref or a tag off `main`): `Scripts/lapis-versions.sh` (run it locally with `TAG=lapis-vX.Y.Z bash Scripts/lapis-versions.sh`; requires `LapisVersion` to match the tag; base version from `Directory.Build.props`), then every test suite (`ci-tests.yml`, `all: true`), both launchers, the image (`:v{LapisVersion}`, `+latest` for non-prereleases, linux/amd64) and the GitHub Release with `Scripts/release-notes.sh` notes (downloads table, docker pull line, commits since the previous `lapis-v*` tag grouped by the area their files touch; try it with `TAG=... VERSION=... BASE=... bash Scripts/release-notes.sh`). Assets: `Lapis-win-x64-v{LapisVersion}.zip`, `Lapis-linux-x64-v{LapisVersion}.tar.gz` and the launcher zips under the upstream names `LANCommander.Launcher-{Windows,Linux}-x64-v{base}.zip`. Keep those: the server's `UpdateService` only lists assets containing `LANCommander.Launcher` and parses that pattern, so without them launchers stop self-updating. Locally: `pwsh Scripts/build-lapis.ps1` (`-SkipDocker`, `-SkipLauncher`) writes the same to `artifacts/lapis/`.
@@ -153,7 +166,9 @@ Rules:
 | `Lapis.Launcher.Plugins` | UI extension interfaces and `ViewRegistry` |
 | `Lapis.Launcher.Settings` | `Settings.cs` and its sections (`PluginSettings.cs`, `FilterSettings.cs`, `DatabaseSettings.cs`, ...) |
 | `Lapis.Launcher.Data` | Local EF Core database (`LANCommander.db` under the data folder) |
-| `Lapis.SDK` | Server clients, game process execution, plugin loader and events, `AppPaths` |
+| `Lapis.Launcher.Models` | Shared launcher models (install queue items, discovered servers, import progress, options) |
+| `Lapis.Packaging` (+ `.Abstractions`, `.Worker`, `.Worker.Core`) | The packaging wizard and its Native AOT worker (x86, published by the launcher build on Windows) |
+| `Lapis.Custom.WinePipeRelay` | `lapis-pipe-relay.exe` (net48), the named-pipe relay run inside Wine prefixes |
 
 Startup and DI: `Lapis.Launcher/Program.cs`, `Lapis.Launcher/App.axaml.cs` (`ConfigureServices`, `CreateViewRegistry`), `Lapis.Launcher.Services/Extensions/ServiceCollectionExtensions.cs`.
 
@@ -167,6 +182,21 @@ Startup and DI: `Lapis.Launcher/Program.cs`, `Lapis.Launcher/App.axaml.cs` (`Con
 | `Lapis.Server.Data` (+ `.SQLite`, `.MySQL`, `.PostgreSQL`) | EF Core model and per-provider migrations |
 | `Lapis.Server.Plugins` | Server plugin extension interfaces (import sources, metadata providers, media grabbers, page embeds, settings) |
 | `Lapis.Server.Settings` | Server settings |
+| `Lapis.Server.ImportExport` | Game import/export (importers, exporters, legacy packages) |
+| `Lapis.Server.UI.Fixtures` | Debug-only server UI fixtures (`/_fixtures`), referenced by the server in Debug |
+| `Lapis.CompletionGenerator` | Generates the PowerShell completions the server UI's script editor uses (run by the Server.UI build) |
+
+### Shared
+
+| Project | Role |
+|---|---|
+| `Lapis.SDK` | Server clients, game process execution, plugin loader and events, `AppPaths`; used by both halves |
+| `Lapis.SDK.SourceGenerators` | Cmdlet registration generator for the SDK |
+| `Lapis.Custom.Contracts` | Launcher <-> server Lapis contracts: routes, DTOs, Bridge Profile types, `LapisVersionInfo` |
+| `Lapis.PluginManagement` | Plugin install/update shared by launcher and server |
+| `Lapis.SamplePlugin` | Example plugin |
+
+Repository: `Lapis.Version.props`, `Directory.Build.props`, `Directory.Packages.props` (central package versions), `build/` (VLC plugin allowlist), `Scripts/` (release, local build, release notes), `.github/` (CI/CD).
 
 Startup: `Lapis.Server/Program.cs` calls the `Startup/` extensions in order (`AddSettings`, ..., `AddLANCommanderServices`, `AddDatabase`, then `Build` and the `Use*` calls).
 
@@ -237,4 +267,11 @@ Events (`Lapis.SDK/Plugins/Events/`): game installing, installed, install failed
 
 ## UI fixtures
 
-Debug builds have view fixtures used for visual regression tests; see `Lapis.Launcher/Fixtures/README.md` before changing screens. `FixtureContext` mirrors `App.ConfigureServices` by hand and does not call `AddCustomClient`, so `Custom/` views must cope with their services being absent (`App.Services?.GetService<T>()` returning null).
+Debug builds have view fixtures (previewed with `LANCOMMANDER_FIXTURE`, and used by `Lapis.Launcher.Tests` to build views); see `Lapis.Launcher/Fixtures/README.md` before changing screens. `FixtureContext` mirrors `App.ConfigureServices` by hand and does not call `AddCustomClient`, so `Custom/` views must cope with their services being absent (`App.Services?.GetService<T>()` returning null).
+
+## Roadmap
+
+- **Stage 1: standalone platform (done).** 1A branches (`main`, `dev`, base tag) and milestone-stamped versions; 1B Lapis CI/CD (`ci-tests`, `dev-launcher`, `dev-server`, `release`); 1C dead projects removed, ServiceDefaults folded into the server; 1D `LANCommander.*` renamed to `Lapis.*`; 1E fast, isolated test suites with no screenshot baselines, CI green.
+- **Stage 2 (next): game records and content hashing.** Starting point: a launcher `GameRecord` stencil (the launcher's own record of a game, beside upstream's models) and a deterministic `BLAKE3` `TreeHash` engine (a reproducible hash of a game's file tree). Open it by setting `LapisMilestone` to `stage2` (and `LapisVersion` to the release it ships as).
+- **Stage 4: server UI and domain simplified**, replacing the upstream Radzen admin UI (why its bUnit/Playwright suite wasn't carried forward).
+- Stages 3, 5 and 6: not defined here yet; add them as they're planned.

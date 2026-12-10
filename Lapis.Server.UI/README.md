@@ -41,12 +41,9 @@ AntDesign's and Razor rejects ambiguous tags.
   `Text`: inside `@if { }` blocks Razor reads `<text>` as its own markup tag (hence `Typography`).
 - Keep Radzen types out of public signatures; consumers can't compile against them.
 
-Every control needs:
-
-1. bUnit tests in `Lapis.Server.UI.Tests/Controls`.
-2. At least one fixture in `Lapis.Server.UI.Fixtures/Components/Sets` listing it in `Covers`
-   (`FixtureCatalogTests` fails otherwise). Fixtures render at `/_fixtures` in Debug builds.
-3. A visual baseline, generated on Linux CI by the *Server UI Tests — Update Visual Baselines* workflow.
+Give every control a fixture in `Lapis.Server.UI.Fixtures/Components/Sets` listing it in `Covers`, so it
+can be looked at under `/_fixtures` in Debug builds. (The bUnit, Playwright and visual baseline suite,
+`Lapis.Server.UI.Tests`, was removed in Stage 1E; the server UI is rebuilt in Stage 4.)
 
 ## Services
 
