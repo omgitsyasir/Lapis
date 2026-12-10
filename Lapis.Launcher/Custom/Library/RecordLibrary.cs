@@ -57,7 +57,7 @@ public static class RecordLibrary
         if (await RecordOnlyAsync(services, id) is not { } record)
             return null;
 
-        return new SdkGame
+        var game = new SdkGame
         {
             Id = record.Id,
             Title = record.Title,
@@ -65,7 +65,18 @@ public static class RecordLibrary
             Singleplayer = true,
             ReleasedOn = DateTime.MinValue,
         };
+
+        Projections.AddOrUpdate(game, record.Id);
+        return game;
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SdkGame, object> Projections = new();
+
+    /// <summary>
+    /// Whether <paramref name="game"/> is a record-only game's page model (from <see cref="DetailsAsync"/>), which
+    /// no server holds: the game page asks no server about it (hooked where it loads tools).
+    /// </summary>
+    public static bool IsRecordOnly(SdkGame? game) => game != null && Projections.TryGetValue(game, out _);
 
     /// <summary>
     /// For a record-only game, tells the action bar it's in the library and whether it's installed (and where),

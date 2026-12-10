@@ -662,7 +662,7 @@ public partial class GameDetailViewModel : ViewModelBase
 
             var tools = game.Tools;
 
-            if (tools == null || !tools.Any())
+            if ((tools == null || !tools.Any()) && !Custom.Library.RecordLibrary.IsRecordOnly(game)) // CUSTOM: no server holds a record-only game
             {
                 tools = await gameClient.GetToolsAsync(game.Id);
             }

@@ -93,6 +93,8 @@ public sealed class ZeroGateUiTests : IDisposable
 
         var details = await RecordLibrary.DetailsAsync(_services, local.Id);
         Assert.Equal("Mine", details!.Title);
+        Assert.True(RecordLibrary.IsRecordOnly(details));
+        Assert.False(RecordLibrary.IsRecordOnly(new Lapis.SDK.Models.Game { Id = local.Id }));
         Assert.Null(await RecordLibrary.DetailsAsync(_services, server.Id));
         Assert.Null(await RecordLibrary.DetailsAsync(_services, Guid.NewGuid()));
 
