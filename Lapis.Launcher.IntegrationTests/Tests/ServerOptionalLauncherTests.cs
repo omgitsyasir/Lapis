@@ -139,6 +139,48 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         toOther.ShouldAllBe(r => !r.Headers.ContainsKey("X-Pangolin-Access-Token") && !r.Headers.ContainsKey("X-Other-Token"));
     }
 
+    /// <summary>
+    /// With the real database registrations (no in-memory swap), LANCommander.db's context gets its own options,
+    /// not records.db's, and every service Lapis registers resolves.
+    /// </summary>
+    [Fact]
+    public void Every_Lapis_service_resolves_and_LANCommander_db_keeps_its_own_options()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHttpClient();
+        services.AddOptions<Settings.Settings>().Configure(_ => { });
+        services.AddSingleton<IServerConfigurationRefresher, NoopRefresher>();
+        services.AddLANCommanderClient<Settings.Settings>();
+        services.AddLANCommanderLauncher();
+
+        var before = services.ToHashSet();
+        services.AddCustomClient();
+        var lapis = services.Where(d => !before.Contains(d) && !d.ServiceType.ContainsGenericParameters).ToList();
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var database = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
+        database.Database.GetConnectionString().ShouldNotBeNull().ShouldContain("LANCommander.db");
+
+        var failures = new List<string>();
+
+        foreach (var descriptor in lapis)
+        {
+            try
+            {
+                scope.ServiceProvider.GetServices(descriptor.ServiceType).ShouldNotBeNull();
+            }
+            catch (Exception ex)
+            {
+                failures.Add($"{descriptor.ServiceType.Name} ({descriptor.ImplementationType?.Name ?? "factory"}): {ex.GetBaseException().Message}");
+            }
+        }
+
+        failures.ShouldBeEmpty();
+    }
+
     /// <summary>The launcher's registrations as <c>App.ConfigureServices</c> makes them, with an in-memory LANCommander.db.</summary>
     private static ServiceProvider BuildLauncher(Action<IServiceCollection> configure)
     {

@@ -14,7 +14,7 @@ namespace Lapis.Launcher.Custom.Saves.Sync;
 /// server itself (<see cref="SaveSyncTarget.SdkSyncsServer"/>: upstream's play flow downloads before and uploads
 /// after), so a save is never sent twice.
 /// </summary>
-public sealed class LapisServerSync(SaveClient saves, ConnectionClient connection) : ISaveSyncProvider
+public sealed class LapisServerSync(SaveClient saves, IConnectionClient connection) : ISaveSyncProvider
 {
     public const string ProviderKey = "lapis-server";
 
