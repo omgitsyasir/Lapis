@@ -9,7 +9,7 @@ namespace LANCommander.Server
             var versionProvider = context.RequestServices.GetService<IVersionProvider>();
             var headers = context.Response.Headers;
 
-            headers.Append("X-API-Version", versionProvider?.GetCurrentVersion().ToString());
+            headers.Append("X-API-Version", LANCommander.Custom.Contracts.LapisVersionInfo.ApiVersion); // CUSTOM: API compatibility version, apart from the assembly version (Lapis.Version.props)
 
             await next(context);
         }

@@ -1,17 +1,27 @@
 <!--
-  Lapis's own version, separate from the LANCommander base version in Directory.Build.props.
+  Lapis's own version, separate from the assembly version in Directory.Build.props.
 
-  The assemblies keep the base version (Version, AssemblyVersion, InformationalVersion): launchers and
-  servers compare it in X-API-Version to decide whether they can talk, and the updater matches release
-  file names against it. Lapis's version rides alongside as assembly metadata, read at runtime by
-  LANCommander.Custom.Contracts.LapisVersionInfo. Bump LapisVersion here for each Lapis release.
+  LapisVersion is the release this line of work ships as: plain SemVer, the version of the lapis-v{LapisVersion}
+  tag. Release builds (a lapis-v* tag in GitHub Actions, or -p:LapisRelease=true) stamp exactly that. Every other
+  build (dev, local, PR) stamps {LapisVersion}-dev.{LapisMilestone}+{short commit}, e.g. 0.2.0-dev.stage1+6219656e,
+  so a build says which milestone and commit it came from without bumping the release version. Bump LapisVersion
+  when a milestone opens; change LapisMilestone when the work in progress moves on.
+
+  LapisApiVersion is the API compatibility version: the X-API-Version header both halves send and compare (the
+  SDK refuses a server whose major version differs). It's kept apart from the assembly version so the assemblies
+  can move to Lapis's own SemVer later without cutting off existing launchers. Only bump it, deliberately, when
+  the API breaks.
 
   Imported by LANCommander.Custom.Contracts and by each host's Custom/Lapis.props.
 -->
 <Project>
   <PropertyGroup>
-    <LapisVersion>0.1.5</LapisVersion>
+    <LapisVersion>0.2.0</LapisVersion>
+    <LapisMilestone>stage1</LapisMilestone>
+    <LapisApiVersion>2.2.1</LapisApiVersion>
     <LapisRepositoryUrl>https://github.com/omgitsyasir/Lapis</LapisRepositoryUrl>
+
+    <LapisRelease Condition="'$(LapisRelease)' == '' and $([System.String]::Copy('$(GITHUB_REF)').StartsWith('refs/tags/lapis-v'))">true</LapisRelease>
 
     <PackageProjectUrl>$(LapisRepositoryUrl)</PackageProjectUrl>
     <RepositoryUrl>$(LapisRepositoryUrl)</RepositoryUrl>
@@ -19,7 +29,37 @@
 
   <ItemGroup>
     <AssemblyMetadata Include="LapisVersion" Value="$(LapisVersion)" />
+    <AssemblyMetadata Include="LapisMilestone" Value="$(LapisMilestone)" />
+    <AssemblyMetadata Include="ApiVersion" Value="$(LapisApiVersion)" />
     <AssemblyMetadata Include="LANCommanderVersion" Value="$(Version)" />
     <AssemblyMetadata Include="LapisRepositoryUrl" Value="$(LapisRepositoryUrl)" />
   </ItemGroup>
+
+  <!-- Non-release builds: LapisVersion becomes {LapisVersion}-dev.{LapisMilestone}+{commit}. Runs before the
+       assembly attributes are collected, so the generated AssemblyInfo (and its input cache) sees the stamp. -->
+  <Target Name="LapisStampDevVersion" BeforeTargets="GetAssemblyAttributes" Condition="'$(LapisRelease)' != 'true'">
+    <PropertyGroup>
+      <_LapisCommit>$(GITHUB_SHA)</_LapisCommit>
+    </PropertyGroup>
+
+    <Exec Condition="'$(_LapisCommit)' == ''" Command="git rev-parse --short=8 HEAD" WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_LapisGitOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="_LapisGitExitCode" />
+    </Exec>
+
+    <PropertyGroup>
+      <_LapisCommit Condition="'$(_LapisCommit)' == '' and '$(_LapisGitExitCode)' == '0'">$(_LapisGitOutput.Trim())</_LapisCommit>
+      <_LapisCommit Condition="$(_LapisCommit.Length) &gt; 8">$(_LapisCommit.Substring(0, 8))</_LapisCommit>
+      <_LapisCommit Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(_LapisCommit)', '^[0-9A-Za-z]+$'))">local</_LapisCommit>
+      <_LapisPrerelease>dev</_LapisPrerelease>
+      <_LapisPrerelease Condition="'$(LapisMilestone)' != ''">dev.$(LapisMilestone)</_LapisPrerelease>
+      <LapisBuildVersion>$(LapisVersion)-$(_LapisPrerelease)+$(_LapisCommit)</LapisBuildVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <AssemblyMetadata Remove="LapisVersion" />
+      <AssemblyMetadata Include="LapisVersion" Value="$(LapisBuildVersion)" />
+    </ItemGroup>
+  </Target>
 </Project>

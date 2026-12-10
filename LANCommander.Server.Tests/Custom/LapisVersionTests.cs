@@ -23,6 +23,31 @@ public class LapisVersionTests
         LapisVersionInfo.Display.ShouldBe($"Lapis v{LapisVersionInfo.Version} (based on LANCommander v{LapisVersionInfo.LANCommanderVersion})");
     }
 
+    [Fact]
+    public void BuildsAreStampedAsReleaseOrMilestoneAndCommit()
+    {
+        var version = SemVersion.Parse(LapisVersionInfo.Version, SemVersionStyles.Strict);
+
+        if (LapisVersionInfo.IsDevBuild)
+        {
+            // Anything but a lapis-v* tag build: {LapisVersion}-dev.{milestone}+{commit}
+            version.Prerelease.ShouldBe(LapisVersionInfo.Milestone == "" ? "dev" : $"dev.{LapisVersionInfo.Milestone}");
+            version.Metadata.ShouldNotBeNullOrEmpty();
+        }
+        else
+        {
+            version.IsRelease.ShouldBeTrue();
+            version.Metadata.ShouldBeEmpty();
+        }
+    }
+
+    [Fact]
+    public void TheApiVersionIsStampedApartFromTheAssemblyVersion()
+    {
+        SemVersion.TryParse(LapisVersionInfo.ApiVersion, SemVersionStyles.Strict, out var api).ShouldBeTrue();
+        api!.IsRelease.ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData("2.2.1", "2.2.2")]
     [InlineData("2.3.0-rc.1", "2.3.0")]

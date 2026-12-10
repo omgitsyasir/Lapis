@@ -131,7 +131,7 @@ public class ConnectionClient(
             }
 
             var serverRaw = values.FirstOrDefault();
-            var clientVersion = VersionHelper.GetCurrentVersion();
+            var clientVersion = VersionHelper.GetApiVersion();
 
             if (!SemVersion.TryParse(serverRaw, SemVersionStyles.Any, out var serverVersion))
             {

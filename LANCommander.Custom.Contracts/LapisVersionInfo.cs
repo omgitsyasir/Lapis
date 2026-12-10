@@ -32,13 +32,28 @@ public static class LapisVersionInfo
         .GroupBy(a => a.Key)
         .ToDictionary(g => g.Key, g => g.Last().Value);
 
-    /// <summary>Lapis's own version, e.g. <c>0.1.0</c>.</summary>
+    /// <summary>
+    /// Lapis's own version: <c>0.2.0</c> for a release build, <c>0.2.0-dev.stage1+6219656e</c> (milestone and
+    /// commit) for any other build. See <c>Lapis.Version.props</c>.
+    /// </summary>
     public static string Version { get; } = Read("LapisVersion") ?? "0.0.0";
+
+    /// <summary>The milestone in progress when this build was made, e.g. <c>stage1</c>; empty if none.</summary>
+    public static string Milestone { get; } = Read("LapisMilestone") ?? string.Empty;
+
+    /// <summary>True for builds that aren't a tagged release (their <see cref="Version"/> has a prerelease part).</summary>
+    public static bool IsDevBuild { get; } = Version.Contains("-dev", StringComparison.Ordinal);
 
     /// <summary>The LANCommander version this build is based on, e.g. <c>2.2.1</c>.</summary>
     public static string LANCommanderVersion { get; } = Read("LANCommanderVersion")
         ?? typeof(LapisVersionInfo).Assembly.GetName().Version?.ToString(3)
         ?? "0.0.0";
+
+    /// <summary>
+    /// The API compatibility version sent as <c>X-API-Version</c>, e.g. <c>2.2.1</c>. Kept apart from the
+    /// assembly version; see <c>LapisApiVersion</c> in <c>Lapis.Version.props</c>.
+    /// </summary>
+    public static string ApiVersion { get; } = Read("ApiVersion") ?? LANCommanderVersion;
 
     /// <summary><c>Lapis v0.1.0</c>.</summary>
     public static string ShortDisplay { get; } = $"{ProductName} v{Version}";

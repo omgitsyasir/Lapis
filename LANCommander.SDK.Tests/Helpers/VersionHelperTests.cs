@@ -61,11 +61,37 @@ public class VersionHelperTests
         Assert.NotNull(version);
     }
 
+    [Fact]
+    public void ResolveApiVersion_PrefersStampedMetadataOverTheBuildVersion()
+    {
+        var version = VersionHelper.ResolveApiVersion(null, StubAssembly("0.2.0-dev.stage1+abc1234", apiVersion: "2.2.1"));
+
+        Assert.Equal("2.2.1", version.ToString());
+    }
+
+    [Fact]
+    public void ResolveApiVersion_EnvironmentOverride_Wins()
+    {
+        var version = VersionHelper.ResolveApiVersion("3.0.0", StubAssembly("0.2.0", apiVersion: "2.2.1"));
+
+        Assert.Equal("3.0.0", version.ToString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("garbage")]
+    public void ResolveApiVersion_WithoutUsableMetadata_FallsBackToTheBuildVersion(string? apiVersion)
+    {
+        var version = VersionHelper.ResolveApiVersion(null, StubAssembly("2.1.11+f750e41", apiVersion));
+
+        Assert.Equal("2.1.11", version.ToString());
+    }
+
     /// <summary>
     /// Builds an in-memory assembly carrying only an <see cref="AssemblyInformationalVersionAttribute"/>,
     /// standing in for the entry assembly that <see cref="VersionHelper.GetCurrentVersion"/> reads.
     /// </summary>
-    private static Assembly StubAssembly(string informationalVersion)
+    private static Assembly StubAssembly(string informationalVersion, string? apiVersion = null)
     {
         var assembly = AssemblyBuilder.DefineDynamicAssembly(
             new AssemblyName($"VersionHelperTests_{Guid.NewGuid():N}"),
@@ -74,6 +100,11 @@ public class VersionHelperTests
         assembly.SetCustomAttribute(new CustomAttributeBuilder(
             typeof(AssemblyInformationalVersionAttribute).GetConstructor([typeof(string)])!,
             [informationalVersion]));
+
+        if (apiVersion != null)
+            assembly.SetCustomAttribute(new CustomAttributeBuilder(
+                typeof(AssemblyMetadataAttribute).GetConstructor([typeof(string), typeof(string)])!,
+                [VersionHelper.ApiVersionMetadataKey, apiVersion]));
 
         return assembly;
     }

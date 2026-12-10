@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Reflection;
 using Semver;
 
@@ -30,9 +31,8 @@ public static class VersionHelper
     private static SemVersion? _currentVersion;
 
     /// <summary>
-    /// Gets the version this client identifies as. It is sent to the server on every request via the
-    /// <c>X-API-Version</c> header and is the value compared against the server's own version to
-    /// decide API compatibility.
+    /// Gets the version this build identifies as (updater, plugin host checks, manifests). API
+    /// compatibility uses <see cref="GetApiVersion"/> instead.
     /// </summary>
     /// <remarks>
     /// Resolution order: the <see cref="VersionEnvironmentVariable"/> override, then the entry
@@ -43,6 +43,52 @@ public static class VersionHelper
         return _currentVersion ??= Resolve(
             Environment.GetEnvironmentVariable(VersionEnvironmentVariable),
             Assembly.GetEntryAssembly());
+    }
+
+    /// <summary>
+    /// Assembly metadata key (<see cref="AssemblyMetadataAttribute"/>) on the entry assembly holding the API
+    /// compatibility version, stamped from <c>LapisApiVersion</c> in <c>Lapis.Version.props</c>.
+    /// </summary>
+    public const string ApiVersionMetadataKey = "ApiVersion";
+
+    private static SemVersion? _apiVersion;
+
+    /// <summary>
+    /// Gets the API compatibility version: the value sent as <c>X-API-Version</c> and compared against the
+    /// server's. Kept apart from <see cref="GetCurrentVersion"/> (the build's own version, used by the updater,
+    /// plugin host checks and manifests) so the assembly version can change without breaking compatibility.
+    /// </summary>
+    /// <remarks>
+    /// Resolution order: the <see cref="VersionEnvironmentVariable"/> override, then the entry assembly's
+    /// <see cref="ApiVersionMetadataKey"/> metadata, then <see cref="GetCurrentVersion"/>.
+    /// </remarks>
+    public static SemVersion GetApiVersion()
+    {
+        return _apiVersion ??= ResolveApiVersion(
+            Environment.GetEnvironmentVariable(VersionEnvironmentVariable),
+            Assembly.GetEntryAssembly());
+    }
+
+    /// <summary>
+    /// Resolves the API compatibility version: an explicit override, then the entry assembly's
+    /// <see cref="ApiVersionMetadataKey"/> metadata, then <see cref="Resolve"/>.
+    /// </summary>
+    public static SemVersion ResolveApiVersion(string? overrideValue, Assembly? entryAssembly)
+    {
+        if (!string.IsNullOrWhiteSpace(overrideValue)
+            && SemVersion.TryParse(overrideValue.Trim(), SemVersionStyles.Any, out var overridden))
+            return overridden.WithoutMetadata();
+
+        var apiVersion = entryAssembly
+            ?.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .LastOrDefault(a => a.Key == ApiVersionMetadataKey)
+            ?.Value;
+
+        if (!string.IsNullOrWhiteSpace(apiVersion)
+            && SemVersion.TryParse(apiVersion.Trim(), SemVersionStyles.Any, out var stamped))
+            return stamped.WithoutMetadata();
+
+        return Resolve(null, entryAssembly);
     }
 
     /// <summary>

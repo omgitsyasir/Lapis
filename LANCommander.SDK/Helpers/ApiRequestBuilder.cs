@@ -93,7 +93,7 @@ public class ApiRequestBuilder(
             return;
         }
 
-        var clientVersion = VersionHelper.GetCurrentVersion();
+        var clientVersion = VersionHelper.GetApiVersion();
 
         _lastCheckedServerRaw = serverRaw;
         _lastMismatch = serverVersion.Major != clientVersion.Major
@@ -132,7 +132,7 @@ public class ApiRequestBuilder(
 
     public ApiRequestBuilder UseVersioning()
     {
-        _request.Headers.Add("X-API-Version", VersionHelper.GetCurrentVersion().ToString());
+        _request.Headers.Add("X-API-Version", VersionHelper.GetApiVersion().ToString());
         
         // _request.Interceptors = new List<Interceptor>() { new VersionInterceptor() };
 
