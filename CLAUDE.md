@@ -118,9 +118,11 @@ Rules:
   - `SourceBindings` are unique `(Provider, Scope, ExternalKey)`; a Lapis server's game is `lapis-server`, server key, lowercase game GUID.
   - `GameLayers`: one `Base` (the install folder, with `TreeHash`) and `Overlay` layers for Stage 3.
   - `GameSavePaths` / `GameConfigPaths` are replaced per `Source` and are a merged view: save sync still follows the install manifest.
-  - JSON columns `MultiplayerProfile`, `ProgressionState` and `LegacyImportProfile` each carry a `SchemaVersion`.
+  - JSON columns `MultiplayerProfile`, `ProgressionState`, `LegacyImportProfile` and `SaveSyncPolicy` (save sync provider keys in order, or disabled) each carry a `SchemaVersion`.
+  - `LocalPlaySessions` (not loaded with the record): sessions the launcher ran itself. `GameRecordStore.EndLocalPlaySessionAsync` adds an ended one to `ProgressionState`; adoption recomputes the same sum (upstream sessions plus ended local ones).
 - **Storage conventions.** Guids only through EF (no raw SQL on these tables: the casing bug `UppercaseGameExternalIdKeys` fixed). Dates are UTC both ways, enums stored by name. New children are added with their key unset; a preset Guid on an entity added to a tracked parent's collection becomes an UPDATE.
 - **Migrating.** `GameRecordStore.MigrateAsync` makes a SQLite online backup (`Backups/records-pre-{migration}-{time}.db`) before pending migrations, and doesn't migrate if the backup fails. Add migrations with `dotnet ef migrations add <Name> --project Lapis.Launcher.Records --startup-project Lapis.Launcher.Records`.
+- **Library providers** (`Providers/ILibraryProvider.cs`): every source of games reconciles into `records.db`, and the library reads records, never a provider. All of them (adoption included) use `RecordReconciler`'s rules: `ResolveAsync` (binding, then store identity, then a free `local:` id), `TouchBinding`, `ApplyBaseLayer`, `ReplaceSource`, `SaveAsync`.
 - **Adoption** (`LegacyGameAdopter`) is idempotent: it finds each game again by its binding and only reads `LANCommander.db`.
   - **Which games:** main games, plus own-folder games shown in the library, taken in ordinal title order then id.
   - **Canonical id:** Steam, else GOG, else a free `local:` slug. A store id already held by a record with a game from the same server gives the new game a `local:` id; the same id from another server links to that record. A `local:` record moves to its store id once known.

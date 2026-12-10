@@ -42,6 +42,9 @@ public class GameRecord
     /// <summary>JSON column: what the record was adopted from, if it came from <c>LANCommander.db</c>.</summary>
     public LegacyImportProfile? LegacyImportProfile { get; set; }
 
+    /// <summary>JSON column: how the game's saves sync; null for the launcher's default.</summary>
+    public SaveSyncPolicy? SaveSyncPolicy { get; set; }
+
     public virtual ICollection<GameIdentityAlias> Aliases { get; set; } = new List<GameIdentityAlias>();
     public virtual ICollection<SourceBinding> SourceBindings { get; set; } = new List<SourceBinding>();
     public virtual ICollection<GameLayer> Layers { get; set; } = new List<GameLayer>();
@@ -200,3 +203,26 @@ public class GameSavePath : GamePathEntry;
 /// <summary>Where a game keeps its config. Display only, never synced.</summary>
 [Table("GameConfigPaths")]
 public class GameConfigPath : GamePathEntry;
+
+/// <summary>
+/// A play session the launcher ran itself, for a game no server records sessions for (a local game, or one from
+/// a server that isn't the active one). Not loaded with the record; ending one adds it to the record's
+/// <see cref="GameRecord.ProgressionState"/>.
+/// </summary>
+[Table("LocalPlaySessions")]
+public class LocalPlaySession
+{
+    [Key]
+    public Guid Id { get; set; }
+
+    public Guid GameRecordId { get; set; }
+
+    public DateTime StartedOn { get; set; }
+
+    /// <summary>Null while running, or when the launcher stopped before the game did (never counted).</summary>
+    public DateTime? EndedOn { get; set; }
+
+    /// <summary>The Lapis device id of the machine it ran on.</summary>
+    [MaxLength(64)]
+    public string? DeviceId { get; set; }
+}

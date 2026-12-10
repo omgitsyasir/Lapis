@@ -60,7 +60,7 @@ public class LegacyAdoptionTests : IAsyncLifetime
         return game;
     }
 
-    private Task<LegacyAdoptionResult> AdoptAsync(string server = Server) => _fixture.Adopter.AdoptAsync(_legacy, server);
+    private Task<LibrarySyncResult> AdoptAsync(string server = Server) => _fixture.Adopter.AdoptAsync(_legacy, server);
 
     private async Task<List<GameRecord>> RecordsAsync() => await _fixture.Store.ListAsync();
 
@@ -87,7 +87,7 @@ public class LegacyAdoptionTests : IAsyncLifetime
 
         var result = await AdoptAsync("HTTP://Server.LAN:1337/");
 
-        result.ShouldBe(new LegacyAdoptionResult(Seen: 5, Created: 5, Linked: 0, Updated: 0, Unchanged: 0, Failed: 0));
+        result.ShouldBe(new LibrarySyncResult(Seen: 5, Created: 5, Linked: 0, Updated: 0, Unchanged: 0, Failed: 0));
         (await RecordForAsync(steam))!.CanonicalId.ShouldBe("steam:220");
         (await RecordForAsync(gog))!.CanonicalId.ShouldBe("gog:1207658924");
         (await RecordForAsync(both))!.CanonicalId.ShouldBe("steam:400");
@@ -120,7 +120,7 @@ public class LegacyAdoptionTests : IAsyncLifetime
 
         var again = await AdoptAsync();
 
-        again.ShouldBe(new LegacyAdoptionResult(Seen: 3, Created: 0, Linked: 0, Updated: 0, Unchanged: 3, Failed: 0));
+        again.ShouldBe(new LibrarySyncResult(Seen: 3, Created: 0, Linked: 0, Updated: 0, Unchanged: 3, Failed: 0));
 
         var after = await RecordsAsync();
         after.Select(r => (r.Id, r.CanonicalId, r.UpdatedOn)).ShouldBe(before.Select(r => (r.Id, r.CanonicalId, r.UpdatedOn)));
@@ -229,7 +229,7 @@ public class LegacyAdoptionTests : IAsyncLifetime
         await AdoptAsync();
 
         // Another server's copy of the same game: the same record, a second binding
-        (await AdoptAsync("http://other-server")).ShouldBe(new LegacyAdoptionResult(Seen: 1, Created: 0, Linked: 1, Updated: 0, Unchanged: 0, Failed: 0));
+        (await AdoptAsync("http://other-server")).ShouldBe(new LibrarySyncResult(Seen: 1, Created: 0, Linked: 1, Updated: 0, Unchanged: 0, Failed: 0));
 
         var record = (await RecordForAsync(first))!;
         record.SourceBindings.Select(b => b.Scope).OrderBy(s => s).ShouldBe(["http://other-server", Server]);
@@ -296,6 +296,35 @@ public class LegacyAdoptionTests : IAsyncLifetime
         await AdoptAsync();
 
         (await RecordsAsync()).Single().CanonicalId.ShouldBe("steam:220");
+    }
+
+    [Fact]
+    public async Task Ended_local_play_sessions_count_beside_upstream_ones_and_only_once()
+    {
+        var game = await AddGameAsync("Quake III Arena");
+        AddSessions(game, (new DateTime(2026, 3, 1, 10, 0, 0), new DateTime(2026, 3, 1, 11, 0, 0)));
+        await _legacy.SaveChangesAsync();
+        await AdoptAsync();
+
+        var recordId = (await RecordForAsync(game))!.Id;
+        var start = new DateTime(2026, 3, 2, 20, 0, 0, DateTimeKind.Utc);
+        var session = (await _fixture.Store.StartLocalPlaySessionAsync(recordId, "device-1", start))!.Value;
+        await _fixture.Store.EndLocalPlaySessionAsync(session, start.AddMinutes(30));
+        await _fixture.Store.StartLocalPlaySessionAsync(recordId, "device-1", start.AddDays(1)); // never ended: not counted
+
+        var expected = new ProgressionState
+        {
+            FirstPlayedOn = new DateTime(2026, 3, 1, 10, 0, 0, DateTimeKind.Utc),
+            LastPlayedOn = start.AddMinutes(30),
+            PlaytimeSeconds = 90 * 60,
+            SessionCount = 2,
+        };
+
+        (await RecordForAsync(game))!.ProgressionState.ShouldBe(expected);
+
+        // Adoption recomputes the same sum, so nothing changes
+        (await AdoptAsync()).Unchanged.ShouldBe(1);
+        (await RecordForAsync(game))!.ProgressionState.ShouldBe(expected);
     }
 
     private void AddSessions(LegacyGame game, params (DateTime Start, DateTime? End)[] sessions)

@@ -28,6 +28,7 @@ public class LapisRecordsContext : DbContext
     public DbSet<GameLayer> GameLayers => Set<GameLayer>();
     public DbSet<GameSavePath> GameSavePaths => Set<GameSavePath>();
     public DbSet<GameConfigPath> GameConfigPaths => Set<GameConfigPath>();
+    public DbSet<LocalPlaySession> LocalPlaySessions => Set<LocalPlaySession>();
 
     /// <summary>The default file, in the Lapis data folder.</summary>
     public static string DefaultPath => AppPaths.GetConfigPath(FileName);
@@ -53,6 +54,7 @@ public class LapisRecordsContext : DbContext
             record.Property(r => r.MultiplayerProfile).HasConversion(Json<MultiplayerProfile>(), JsonComparer<MultiplayerProfile>());
             record.Property(r => r.ProgressionState).HasConversion(Json<ProgressionState>(), JsonComparer<ProgressionState>());
             record.Property(r => r.LegacyImportProfile).HasConversion(Json<LegacyImportProfile>(), JsonComparer<LegacyImportProfile>());
+            record.Property(r => r.SaveSyncPolicy).HasConversion(Json<SaveSyncPolicy>(), JsonComparer<SaveSyncPolicy>());
 
             record.HasMany(r => r.Aliases).WithOne(a => a.GameRecord).HasForeignKey(a => a.GameRecordId).OnDelete(DeleteBehavior.Cascade);
             record.HasMany(r => r.SourceBindings).WithOne(b => b.GameRecord).HasForeignKey(b => b.GameRecordId).OnDelete(DeleteBehavior.Cascade);
@@ -78,6 +80,12 @@ public class LapisRecordsContext : DbContext
         builder.Entity<GameSavePath>().HasIndex(p => new { p.GameRecordId, p.Source });
         builder.Entity<GameConfigPath>().Property(p => p.Type).HasConversion<string>().HasMaxLength(16);
         builder.Entity<GameConfigPath>().HasIndex(p => new { p.GameRecordId, p.Source });
+
+        builder.Entity<LocalPlaySession>(session =>
+        {
+            session.HasOne<GameRecord>().WithMany().HasForeignKey(s => s.GameRecordId).OnDelete(DeleteBehavior.Cascade);
+            session.HasIndex(s => new { s.GameRecordId, s.StartedOn });
+        });
 
         // SQLite keeps no DateTimeKind: everything is written as UTC and read back as UTC
         var utc = new ValueConverter<DateTime, DateTime>(v => v.Kind == DateTimeKind.Utc ? v : v.ToUniversalTime(), v => DateTime.SpecifyKind(v, DateTimeKind.Utc));

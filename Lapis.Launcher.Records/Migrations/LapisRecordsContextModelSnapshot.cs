@@ -169,6 +169,9 @@ namespace Lapis.Launcher.Records.Migrations
                     b.Property<string>("ProgressionState")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SaveSyncPolicy")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("SchemaVersion")
                         .HasColumnType("INTEGER");
 
@@ -236,6 +239,32 @@ namespace Lapis.Launcher.Records.Migrations
                     b.HasIndex("GameRecordId", "Source");
 
                     b.ToTable("GameSavePaths");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.LocalPlaySession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EndedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("GameRecordId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("StartedOn")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameRecordId", "StartedOn");
+
+                    b.ToTable("LocalPlaySessions");
                 });
 
             modelBuilder.Entity("Lapis.Launcher.Records.Models.SourceBinding", b =>
@@ -324,6 +353,15 @@ namespace Lapis.Launcher.Records.Migrations
                         .IsRequired();
 
                     b.Navigation("GameRecord");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.LocalPlaySession", b =>
+                {
+                    b.HasOne("Lapis.Launcher.Records.Models.GameRecord", null)
+                        .WithMany()
+                        .HasForeignKey("GameRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Lapis.Launcher.Records.Models.SourceBinding", b =>

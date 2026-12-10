@@ -10,18 +10,11 @@ using LegacyPlaySession = Lapis.Launcher.Data.Models.PlaySession;
 
 namespace Lapis.Launcher.Records;
 
-/// <param name="Seen">Games read from <c>LANCommander.db</c>.</param>
-/// <param name="Created">New records.</param>
-/// <param name="Linked">Games bound to a record that already existed (the same canonical id from another source).</param>
-/// <param name="Updated">Records changed by a game already bound to them.</param>
-/// <param name="Unchanged">Games whose records needed nothing.</param>
-/// <param name="Failed">Games that couldn't be adopted (logged; the others still are).</param>
-public sealed record LegacyAdoptionResult(int Seen, int Created, int Linked, int Updated, int Unchanged, int Failed);
-
 /// <summary>
 /// Brings the upstream <c>LANCommander.db</c>'s games into <c>records.db</c>, idempotently: each game is found
 /// again by its <see cref="SourceBinding"/> (<see cref="SourceProviders.LapisServer"/>, the server's key, the
 /// game's id), never by title. Runs at startup and after installs; reads <c>LANCommander.db</c>, never writes it.
+/// Identity, binding and base layer rules are <see cref="RecordReconciler"/>'s, shared with every library provider.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
@@ -39,9 +32,6 @@ public sealed record LegacyAdoptionResult(int Seen, int Created, int Linked, int
 /// </remarks>
 public sealed class LegacyGameAdopter(IDbContextFactory<LapisRecordsContext> contexts, ILogger<LegacyGameAdopter>? logger = null)
 {
-    /// <summary>How stale a binding's <see cref="SourceBinding.LastSeenOn"/> may get before a run refreshes it.</summary>
-    internal static readonly TimeSpan LastSeenRefresh = TimeSpan.FromHours(24);
-
     private readonly ILogger _logger = logger ?? (ILogger)NullLogger.Instance;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -50,7 +40,7 @@ public sealed class LegacyGameAdopter(IDbContextFactory<LapisRecordsContext> con
         => serverAddress == null ? "" : serverAddress.GetLeftPart(UriPartial.Authority).ToLowerInvariant();
 
     /// <summary>Adopts every eligible game; one run at a time.</summary>
-    public async Task<LegacyAdoptionResult> AdoptAsync(DatabaseContext legacy, string serverKey, CancellationToken cancellationToken = default)
+    public async Task<LibrarySyncResult> AdoptAsync(DatabaseContext legacy, string serverKey, CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken);
 
@@ -64,7 +54,7 @@ public sealed class LegacyGameAdopter(IDbContextFactory<LapisRecordsContext> con
         }
     }
 
-    private async Task<LegacyAdoptionResult> AdoptCoreAsync(DatabaseContext legacy, string serverKey, CancellationToken cancellationToken)
+    private async Task<LibrarySyncResult> AdoptCoreAsync(DatabaseContext legacy, string serverKey, CancellationToken cancellationToken)
     {
         var games = await legacy.Set<LegacyGame>()
             .AsNoTracking()
@@ -83,7 +73,7 @@ public sealed class LegacyGameAdopter(IDbContextFactory<LapisRecordsContext> con
                 .Select(s => new { GameId = s.GameId!.Value, Start = s.Start!.Value, s.End })
                 .ToListAsync(cancellationToken))
             .GroupBy(s => s.GameId)
-            .ToDictionary(g => g.Key, g => BuildProgression(g.Select(s => (s.Start, s.End))));
+            .ToDictionary(g => g.Key, g => g.Select(s => (s.Start, s.End)).ToList());
 
         int created = 0, linked = 0, updated = 0, unchanged = 0, failed = 0;
 
@@ -95,9 +85,9 @@ public sealed class LegacyGameAdopter(IDbContextFactory<LapisRecordsContext> con
             {
                 switch (await AdoptOneAsync(game, serverKey, sessions.GetValueOrDefault(game.Id), cancellationToken))
                 {
-                    case Outcome.Created: created++; break;
-                    case Outcome.Linked: linked++; break;
-                    case Outcome.Updated: updated++; break;
+                    case RecordOutcome.Created: created++; break;
+                    case RecordOutcome.Linked: linked++; break;
+                    case RecordOutcome.Updated: updated++; break;
                     default: unchanged++; break;
                 }
             }
@@ -108,109 +98,47 @@ public sealed class LegacyGameAdopter(IDbContextFactory<LapisRecordsContext> con
             }
         }
 
-        var result = new LegacyAdoptionResult(games.Count, created, linked, updated, unchanged, failed);
+        var result = new LibrarySyncResult(games.Count, created, linked, updated, unchanged, failed);
 
         _logger.LogInformation("[Records] Adopted LANCommander.db games for {Server}: {Result}", serverKey, result);
 
         return result;
     }
 
-    private enum Outcome { Unchanged, Updated, Created, Linked }
-
-    private async Task<Outcome> AdoptOneAsync(LegacyGame game, string serverKey, ProgressionState? progression, CancellationToken cancellationToken)
+    private async Task<RecordOutcome> AdoptOneAsync(LegacyGame game, string serverKey, List<(DateTime Start, DateTime? End)>? legacySessions, CancellationToken cancellationToken)
     {
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
 
         var now = DateTime.UtcNow;
-        var externalKey = game.Id.ToString("D");
-        var outcome = Outcome.Unchanged;
-        var desired = DeriveIdentity(game)?.ToString();
-
-        var binding = await context.SourceBindings.FirstOrDefaultAsync(
-            b => b.Provider == SourceProviders.LapisServer && b.Scope == serverKey && b.ExternalKey == externalKey, cancellationToken);
-
-        var record = binding == null ? null : await LoadAsync(context, binding.GameRecordId, cancellationToken);
-
-        if (record == null)
-        {
-            if (desired != null && await FindHolderAsync(context, desired, cancellationToken) is { } holder)
-            {
-                var sameSource = await context.SourceBindings.AnyAsync(
-                    b => b.GameRecordId == holder && b.Provider == SourceProviders.LapisServer && b.Scope == serverKey, cancellationToken);
-
-                if (sameSource)
-                {
-                    _logger.LogInformation("[Records] {Title} ({GameId}) has {CanonicalId}, which another game from this server already has; it gets a local id",
-                        game.Title, game.Id, desired);
-                    desired = null;
-                }
-                else
-                {
-                    record = await LoadAsync(context, holder, cancellationToken);
-                    outcome = Outcome.Linked;
-                }
-            }
-
-            if (record == null)
-            {
-                record = new GameRecord
-                {
-                    CanonicalId = desired ?? await UniqueLocalIdAsync(context, game.Title, cancellationToken),
-                    Title = game.Title ?? "",
-                    SortTitle = game.SortTitle,
-                    CreatedOn = now,
-                    UpdatedOn = now,
-                };
-
-                context.GameRecords.Add(record);
-                outcome = Outcome.Created;
-            }
-
-            binding = new SourceBinding
-            {
-                Provider = SourceProviders.LapisServer,
-                Scope = serverKey,
-                ExternalKey = externalKey,
-                Title = game.Title,
-                FirstSeenOn = now,
-                LastSeenOn = now,
-            };
-
-            record.SourceBindings.Add(binding);
-        }
-        else if (desired != null
-                 && desired != record.CanonicalId
-                 && record.CanonicalId.StartsWith(GameIdentity.Local + ":", StringComparison.Ordinal)
-                 && await FindHolderAsync(context, desired, cancellationToken) == null)
-        {
-            _logger.LogInformation("[Records] {OldId} is now {NewId}", record.CanonicalId, desired);
-            record.Aliases.Add(new GameIdentityAlias { CanonicalId = record.CanonicalId, RecordedOn = now });
-            record.CanonicalId = desired;
-        }
-
+        var key = new BindingKey(SourceProviders.LapisServer, serverKey, game.Id.ToString("D"));
+        var resolved = await RecordReconciler.ResolveAsync(context, key, game.Title, game.SortTitle, DeriveIdentity(game), now, _logger, cancellationToken);
+        var record = resolved.Record;
         var previous = record.LegacyImportProfile;
 
-        Apply(record, binding!, game, progression, now);
-        ApplyBaseLayer(context, record, game, previous, now);
+        // Play time is upstream's sessions plus the ones Lapis ran itself, the same sum ending a local session adds to
+        var localSessions = resolved.Outcome == RecordOutcome.Created
+            ? []
+            : await context.LocalPlaySessions
+                .Where(s => s.GameRecordId == record.Id && s.EndedOn != null)
+                .Select(s => new { s.StartedOn, s.EndedOn })
+                .ToListAsync(cancellationToken);
+
+        var progression = BuildProgression((legacySessions ?? []).Concat(localSessions.Select(s => (s.StartedOn, s.EndedOn))));
+
+        Apply(record, resolved.Binding, game, progression, now);
+        RecordReconciler.ApplyBaseLayer(context, record,
+            game.Installed && !string.IsNullOrWhiteSpace(game.InstallDirectory) ? game.InstallDirectory : null,
+            game.InstalledVersion, previous?.InstallDirectory, now);
         await ApplyManifestSavePathsAsync(context, record, game, cancellationToken);
 
-        if (!context.ChangeTracker.HasChanges())
-            return Outcome.Unchanged;
-
-        record.UpdatedOn = now;
-        await context.SaveChangesAsync(cancellationToken);
-
-        return outcome == Outcome.Unchanged ? Outcome.Updated : outcome;
+        return await RecordReconciler.SaveAsync(context, resolved, now, cancellationToken);
     }
 
     private static void Apply(GameRecord record, SourceBinding binding, LegacyGame game, ProgressionState? progression, DateTime now)
     {
         SetIfChanged(record.Title, game.Title ?? "", v => record.Title = v);
         SetIfChanged(record.SortTitle, game.SortTitle, v => record.SortTitle = v);
-        SetIfChanged(binding.Title, game.Title, v => binding.Title = v);
-
-        if (now - binding.LastSeenOn > LastSeenRefresh)
-            binding.LastSeenOn = now;
+        RecordReconciler.TouchBinding(binding, game.Title, now);
 
         var multiplayer = new MultiplayerProfile
         {
@@ -240,48 +168,6 @@ public sealed class LegacyGameAdopter(IDbContextFactory<LapisRecordsContext> con
             InstalledVersionId = game.InstalledVersionId,
             InstalledOn = game.InstalledOn is { } on ? DateTime.SpecifyKind(on, on.Kind == DateTimeKind.Unspecified ? DateTimeKind.Utc : on.Kind).ToUniversalTime() : null,
         }, v => record.LegacyImportProfile = v);
-    }
-
-    private static void ApplyBaseLayer(LapisRecordsContext context, GameRecord record, LegacyGame game, LegacyImportProfile? previous, DateTime now)
-    {
-        var baseLayer = record.BaseLayer;
-
-        if (game.Installed && !string.IsNullOrWhiteSpace(game.InstallDirectory))
-        {
-            if (baseLayer == null)
-            {
-                record.Layers.Add(new GameLayer
-                {
-                    Kind = GameLayerKind.Base,
-                    Name = "base",
-                    Order = 0,
-                    RootPath = game.InstallDirectory,
-                    Version = game.InstalledVersion,
-                    CreatedOn = now,
-                    UpdatedOn = now,
-                });
-
-                return;
-            }
-
-            if (!string.Equals(baseLayer.RootPath, game.InstallDirectory, StringComparison.Ordinal)
-                || !string.Equals(baseLayer.Version, game.InstalledVersion, StringComparison.Ordinal))
-            {
-                // Other files, or other versions of them: the old tree hash no longer says anything
-                baseLayer.RootPath = game.InstallDirectory;
-                baseLayer.Version = game.InstalledVersion;
-                baseLayer.TreeHash = null;
-                baseLayer.HashedOn = null;
-                baseLayer.UpdatedOn = now;
-            }
-        }
-        else if (baseLayer != null
-                 && previous?.InstallDirectory is { } adoptedFrom
-                 && string.Equals(baseLayer.RootPath, adoptedFrom, StringComparison.Ordinal))
-        {
-            context.GameLayers.Remove(baseLayer);
-            record.Layers.Remove(baseLayer);
-        }
     }
 
     private async Task ApplyManifestSavePathsAsync(LapisRecordsContext context, GameRecord record, LegacyGame game, CancellationToken cancellationToken)
@@ -317,26 +203,7 @@ public sealed class LegacyGameAdopter(IDbContextFactory<LapisRecordsContext> con
             return;
         }
 
-        ReplaceSource(context, record.SavePaths, desired, PathSources.Manifest);
-    }
-
-    /// <summary>Makes <paramref name="source"/>'s entries in <paramref name="current"/> exactly <paramref name="desired"/>.</summary>
-    internal static void ReplaceSource<T>(LapisRecordsContext context, ICollection<T> current, IReadOnlyCollection<T> desired, string source) where T : GamePathEntry
-    {
-        static string Key(GamePathEntry p) => string.Join('\u001f', p.Type, p.Path, p.WorkingDirectory, p.IsRegex, p.Platforms, p.Description);
-
-        var existing = current.Where(p => p.Source == source).ToList();
-        var wanted = desired.Select(Key).ToHashSet(StringComparer.Ordinal);
-        var have = existing.Select(Key).ToHashSet(StringComparer.Ordinal);
-
-        foreach (var stale in existing.Where(p => !wanted.Contains(Key(p))))
-        {
-            context.Remove(stale);
-            current.Remove(stale);
-        }
-
-        foreach (var entry in desired.Where(p => have.Add(Key(p))))
-            current.Add(entry);
+        RecordReconciler.ReplaceSource(context, record.SavePaths, desired, PathSources.Manifest);
     }
 
     private static GameIdentity? DeriveIdentity(LegacyGame game)
@@ -381,28 +248,5 @@ public sealed class LegacyGameAdopter(IDbContextFactory<LapisRecordsContext> con
             _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
         };
 
-    private static Task<GameRecord> LoadAsync(LapisRecordsContext context, Guid id, CancellationToken cancellationToken)
-        => GameRecordStore.WithChildren(context.GameRecords).AsSplitQuery().FirstAsync(r => r.Id == id, cancellationToken);
-
-    /// <summary>The record that has <paramref name="canonicalId"/>, now or as an alias.</summary>
-    private static async Task<Guid?> FindHolderAsync(LapisRecordsContext context, string canonicalId, CancellationToken cancellationToken)
-        => await context.GameRecords.Where(r => r.CanonicalId == canonicalId).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(cancellationToken)
-           ?? await context.GameIdentityAliases.Where(a => a.CanonicalId == canonicalId).Select(a => (Guid?)a.GameRecordId).FirstOrDefaultAsync(cancellationToken);
-
-    private static async Task<string> UniqueLocalIdAsync(LapisRecordsContext context, string? title, CancellationToken cancellationToken)
-    {
-        var baseId = GameIdentity.ForLocal(title ?? "").ToString();
-        var candidate = baseId;
-
-        for (var n = 2; await FindHolderAsync(context, candidate, cancellationToken) != null; n++)
-            candidate = $"{baseId}-{n}";
-
-        return candidate;
-    }
-
-    private static void SetIfChanged<T>(T current, T value, Action<T> set)
-    {
-        if (!EqualityComparer<T>.Default.Equals(current, value))
-            set(value);
-    }
+    private static void SetIfChanged<T>(T current, T value, Action<T> set) => RecordReconciler.SetIfChanged(current, value, set);
 }

@@ -137,6 +137,98 @@ public sealed class GameRecordStore(IDbContextFactory<LapisRecordsContext> conte
         return true;
     }
 
+    /// <summary>Starts a play session the launcher runs itself. Returns its id, or null when there's no such record.</summary>
+    public async Task<Guid?> StartLocalPlaySessionAsync(Guid recordId, string? deviceId, DateTime? startedOn = null, CancellationToken cancellationToken = default)
+    {
+        await using var context = await contexts.CreateDbContextAsync(cancellationToken);
+
+        if (!await context.GameRecords.AnyAsync(r => r.Id == recordId, cancellationToken))
+            return null;
+
+        var session = new LocalPlaySession
+        {
+            GameRecordId = recordId,
+            StartedOn = startedOn ?? DateTime.UtcNow,
+            DeviceId = string.IsNullOrWhiteSpace(deviceId) ? null : deviceId,
+        };
+
+        context.LocalPlaySessions.Add(session);
+        await context.SaveChangesAsync(cancellationToken);
+
+        return session.Id;
+    }
+
+    /// <summary>
+    /// Ends a local play session (once: false when it's already ended or unknown) and adds it to its record's
+    /// <see cref="GameRecord.ProgressionState"/>, the same sum adoption makes of ended sessions.
+    /// </summary>
+    public async Task<bool> EndLocalPlaySessionAsync(Guid sessionId, DateTime? endedOn = null, CancellationToken cancellationToken = default)
+    {
+        await using var context = await contexts.CreateDbContextAsync(cancellationToken);
+
+        var session = await context.LocalPlaySessions.FirstOrDefaultAsync(s => s.Id == sessionId, cancellationToken);
+
+        if (session == null || session.EndedOn != null)
+            return false;
+
+        var end = endedOn ?? DateTime.UtcNow;
+
+        if (end < session.StartedOn)
+            end = session.StartedOn;
+
+        session.EndedOn = end;
+
+        if (await context.GameRecords.FirstOrDefaultAsync(r => r.Id == session.GameRecordId, cancellationToken) is { } record)
+        {
+            var progression = record.ProgressionState ?? new ProgressionState();
+
+            record.ProgressionState = progression with
+            {
+                FirstPlayedOn = progression.FirstPlayedOn is { } first && first < session.StartedOn ? first : session.StartedOn,
+                LastPlayedOn = progression.LastPlayedOn is { } last && last > end ? last : end,
+                PlaytimeSeconds = progression.PlaytimeSeconds + (long)(end - session.StartedOn).TotalSeconds,
+                SessionCount = progression.SessionCount + 1,
+            };
+            record.UpdatedOn = DateTime.UtcNow;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    /// <summary>A record's local play sessions, newest first.</summary>
+    public async Task<List<LocalPlaySession>> ListLocalPlaySessionsAsync(Guid recordId, CancellationToken cancellationToken = default)
+    {
+        await using var context = await contexts.CreateDbContextAsync(cancellationToken);
+
+        return await context.LocalPlaySessions
+            .AsNoTracking()
+            .Where(s => s.GameRecordId == recordId)
+            .OrderByDescending(s => s.StartedOn)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Sets how a record's saves sync (null for the default). False when there's no such record.</summary>
+    public async Task<bool> SetSaveSyncPolicyAsync(Guid recordId, SaveSyncPolicy? policy, CancellationToken cancellationToken = default)
+    {
+        await using var context = await contexts.CreateDbContextAsync(cancellationToken);
+
+        var record = await context.GameRecords.FirstOrDefaultAsync(r => r.Id == recordId, cancellationToken);
+
+        if (record == null)
+            return false;
+
+        record.SaveSyncPolicy = policy;
+
+        if (context.ChangeTracker.HasChanges())
+        {
+            record.UpdatedOn = DateTime.UtcNow;
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return true;
+    }
+
     internal static IQueryable<GameRecord> WithChildren(IQueryable<GameRecord> records)
         => records
             .Include(r => r.Aliases)
