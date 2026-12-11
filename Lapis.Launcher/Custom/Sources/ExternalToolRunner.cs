@@ -63,6 +63,11 @@ public sealed partial class ExternalToolRun : ObservableObject
     [NotifyPropertyChangedFor(nameof(StatusText))]
     private int? _exitCode;
 
+    /// <summary>Whether the run's install folder was added to My Library as this game (set when it succeeds).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    private bool _addedToLibrary;
+
     public bool IsRunning => Status == ExternalToolRunStatus.Running;
 
     public bool HasProgress => Progress != null;
@@ -71,7 +76,8 @@ public sealed partial class ExternalToolRun : ObservableObject
     {
         ExternalToolRunStatus.Running when Progress is { } p => $"RUNNING · {p.ToString("0", CultureInfo.InvariantCulture)}%",
         ExternalToolRunStatus.Running => "RUNNING",
-        ExternalToolRunStatus.Succeeded => "DONE · ADDED TO LIBRARY SCAN",
+        ExternalToolRunStatus.Succeeded when AddedToLibrary => "DONE · IN MY LIBRARY",
+        ExternalToolRunStatus.Succeeded => "DONE · NOTHING IN THE GAME'S FOLDER",
         ExternalToolRunStatus.Stopped => "STOPPED",
         _ => ExitCode is { } code ? $"FAILED · EXIT {code}" : "FAILED",
     };
@@ -250,13 +256,21 @@ public sealed partial class ExternalToolRunner(
 
         logger?.LogInformation("[Sources] {Tool} for {Title} ended: {Status} ({Code})", run.Tool.Name, run.Context.Title, status, code);
 
+        // A finished run's folder is this game from now on (its Steam id and title, even with no manifest in it);
+        // a failed run's is only scanned, so a half-written folder never shows as a game of its own
+        var added = status == ExternalToolRunStatus.Succeeded && RegisterAcquisition(run.Context);
+
         Dispatch(() =>
         {
             run.ExitCode = code;
+            run.AddedToLibrary = added;
             run.Status = status;
 
             if (status == ExternalToolRunStatus.Succeeded)
                 run.Progress = 100;
+
+            if (status == ExternalToolRunStatus.Succeeded && !added)
+                run.Append($"The tool finished, but {run.Context.InstallDir} is empty. Check where the tool writes the game (its arguments or working folder).");
         });
 
         // Whatever the tool left, the library looks at it: a failed run may still have installed something
@@ -264,6 +278,27 @@ public sealed partial class ExternalToolRunner(
         library?.Request(LibrarySyncReason.Install);
 
         Finished?.Invoke(run);
+    }
+
+    /// <summary>
+    /// Adds the run's install folder to the library as its game (<see cref="LocalLibrarySettings.Acquired"/>) when the
+    /// tool left something there. False when the folder is missing or empty, or couldn't be recorded.
+    /// </summary>
+    internal bool RegisterAcquisition(ExternalToolContext context)
+    {
+        try
+        {
+            if (!Directory.Exists(context.InstallDir) || !Directory.EnumerateFileSystemEntries(context.InstallDir).Any())
+                return false;
+
+            librarySettings.Acquired(context.InstallDir, Discover.DiscoverLibrary.CanonicalId(context.AppId), context.Title);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "[Sources] {Folder} couldn't be added to the library", context.InstallDir);
+            return false;
+        }
     }
 
     /// <summary>Makes <paramref name="root"/> a folder the library scans, unless it already is.</summary>

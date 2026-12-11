@@ -94,15 +94,16 @@
 
                         <!-- Action bar: Source (Steam or an external tool; the arrow picks which), View on Steam -->
                         <StackPanel Orientation="Horizontal" Spacing="10" Height="46">
-                            <SplitButton x:Name="SourceButton" Classes="Primary Large Hero ActionInstall"
+                            <Button Classes="Primary Large Hero ActionInstall" IsVisible="{Binding InLibrary}"
+                                    Command="{Binding OpenInLibraryCommand}" ToolTip.Tip="Its page in My Library">
+                                <TextBlock Text="Open in My Library" FontWeight="SemiBold" />
+                            </Button>
+                            <SplitButton x:Name="SourceButton" Classes="Primary Large Hero ActionInstall" IsVisible="{Binding !InLibrary}"
                                          Command="{Binding GetCommand}" ToolTip.Tip="Where to get the game from">
                                 <TextBlock Text="{Binding SourceLabel}" FontWeight="SemiBold" />
                             </SplitButton>
                             <Button Classes="Glass Dark" Content="View on Steam" Padding="16,0" VerticalAlignment="Stretch"
                                     VerticalContentAlignment="Center" Command="{Binding OpenStorePageCommand}" />
-                            <Border Classes="CountPill" VerticalAlignment="Center" IsVisible="{Binding InLibrary}">
-                                <TextBlock Text="IN MY LIBRARY" />
-                            </Border>
                         </StackPanel>
                     </StackPanel>
 

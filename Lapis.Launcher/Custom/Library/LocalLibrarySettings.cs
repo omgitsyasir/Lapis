@@ -52,6 +52,22 @@ public sealed class LocalLibrarySettings(LapisStore store, ILogger<LocalLibraryS
     /// <summary>Stops a folder showing as a game or a candidate.</summary>
     public void Ignore(string folder) => Update(s => s with { IgnoredFolders = With(s.IgnoredFolders, folder), IncludedFolders = Without(s.IncludedFolders, folder) });
 
+    /// <summary>
+    /// Records a folder a source put a game into (an external tool from Discover): it's a game (confirmed, not
+    /// ignored) with <paramref name="canonicalId"/> and <paramref name="title"/>, whatever the folder holds.
+    /// </summary>
+    public void Acquired(string folder, string canonicalId, string title)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+
+        Update(s => s with
+        {
+            IncludedFolders = With(s.IncludedFolders, full),
+            IgnoredFolders = Without(s.IgnoredFolders, full),
+            Acquisitions = s.Acquisitions.Where(a => !LocalFolderScanner.SameFolder(a.Folder, full)).Append(new LocalFolderAcquisition(full, canonicalId, title)).ToList(),
+        });
+    }
+
     public void Unignore(string folder) => Update(s => s with { IgnoredFolders = Without(s.IgnoredFolders, folder) });
 
     /// <summary>Sets (or, empty, clears) the folder new games are installed into. It's scanned like the others.</summary>
@@ -101,4 +117,14 @@ public sealed record LocalLibraryState
 
     /// <summary>The folder new games are installed into (Discover, external tools); null for the default.</summary>
     public string? DefaultInstallDirectory { get; init; }
+
+    /// <summary>Folders a source put a game into, with the identity and title the source knew it by.</summary>
+    public IReadOnlyList<LocalFolderAcquisition> Acquisitions { get; init; } = [];
+
+    /// <summary>What a source said about <paramref name="folder"/>, if it put a game there.</summary>
+    public LocalFolderAcquisition? AcquisitionOf(string folder)
+        => Acquisitions.LastOrDefault(a => LocalFolderScanner.SameFolder(a.Folder, folder));
 }
+
+/// <summary>A folder a source (an external tool run from Discover) put a game into: its canonical id and title.</summary>
+public sealed record LocalFolderAcquisition(string Folder, string CanonicalId, string Title);

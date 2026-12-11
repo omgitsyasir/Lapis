@@ -176,6 +176,20 @@ public sealed class LibrarySyncCoordinator(
 
         services.GetService<TreeHashQueue>()?.Kick();
 
+        // Covers, heroes and logos for record-only Steam games, saved so they show without a CDN
+        if (services.GetService<RecordArtwork>() is { } artwork && services.GetService<GameRecordStore>() is { } records)
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await artwork.BackfillAsync(await records.ListAsync(_stopping.Token), _stopping.Token);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogDebug(ex, "[Library] Artwork backfill stopped");
+                }
+            });
+
         return total;
     }
 

@@ -125,6 +125,12 @@ public static class CustomServices
         // (Settings → Sources), run from a Discover game's page with their output in Downloads
         services.AddSingleton<Discover.SteamStore>();
         services.AddSingleton<Discover.DiscoverLibrary>();
+        // Artwork for games no server holds, saved beside upstream's media so the library and game page work offline
+        services.AddSingleton(sp => new RecordArtwork(
+            sp.GetRequiredService<System.Net.Http.IHttpClientFactory>(),
+            () => Lapis.SDK.AppPaths.ResolveStorageLocationPath(sp.GetRequiredService<ISettingsProvider>().CurrentValue.Media.StoragePath),
+            sp.GetService<Discover.SteamStore>(),
+            sp.GetService<ILogger<RecordArtwork>>()));
         services.AddSingleton<Discover.DiscoverViewModel>();
         services.AddSingleton<Sources.ExternalToolStore>();
         services.AddSingleton<Sources.ExternalToolRunner>();

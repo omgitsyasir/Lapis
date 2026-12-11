@@ -38,10 +38,13 @@ public static class RecordLibrary
         try
         {
             var known = shown.ToHashSet();
+            var artwork = services.GetService<RecordArtwork>();
 
             return (await store.ListAsync())
                 .Where(r => IsRecordOnly(r) && !known.Contains(r.Id))
-                .Select(r => new GameItemViewModel(ToDataGame(r), inLibrary: true, showInLibraryBadge: false))
+                .Select(r => artwork?.Find(r, SDK.Enums.MediaType.Cover) is { } cover
+                    ? new GameItemViewModel(ToDataGame(r), cover, "image/jpeg", inLibrary: true, showInLibraryBadge: false)
+                    : new GameItemViewModel(ToDataGame(r), inLibrary: true, showInLibraryBadge: false))
                 .ToList();
         }
         catch (Exception ex)
@@ -64,6 +67,7 @@ public static class RecordLibrary
             SortTitle = record.SortTitle,
             Singleplayer = true,
             ReleasedOn = DateTime.MinValue,
+            Media = services.GetService<RecordArtwork>()?.MediaFor(record) ?? [],
         };
 
         Projections.AddOrUpdate(game, record.Id);
@@ -88,6 +92,48 @@ public static class RecordLibrary
             return;
 
         apply(IsInstalled(record), record.BaseLayer?.RootPath);
+    }
+
+    /// <summary>
+    /// The id the game page opens a record by: its own id when no server holds it, else its game on
+    /// <paramref name="activeServerKey"/>'s server (any server's when that one has none). Null when it has neither.
+    /// </summary>
+    public static Guid? LibraryGameId(GameRecord record, string? activeServerKey)
+    {
+        if (IsRecordOnly(record))
+            return record.Id;
+
+        var servers = record.SourceBindings.Where(b => b.Provider == SourceProviders.LapisServer).ToList();
+        var binding = servers.FirstOrDefault(b => string.Equals(b.Scope, activeServerKey, StringComparison.Ordinal)) ?? servers.FirstOrDefault();
+
+        return binding != null && Guid.TryParse(binding.ExternalKey, out var id) ? id : null;
+    }
+
+    /// <summary>
+    /// Opens the library's game page for the record holding <paramref name="canonicalId"/> (or an alias of it), so a
+    /// game already in the library opens there from anywhere (Discover). False when no record holds it, or it
+    /// can't be opened (no shell, the fixtures).
+    /// </summary>
+    public static async Task<bool> OpenAsync(IServiceProvider services, string canonicalId)
+    {
+        if (services.GetService<GameRecordStore>() is not { } store
+            || services.GetService<ViewModels.MainWindowViewModel>() is not { } main)
+            return false;
+
+        try
+        {
+            if (await store.FindByCanonicalIdAsync(canonicalId) is not { } record
+                || LibraryGameId(record, services.GetService<LapisServerProvider>()?.Scope) is not { } gameId)
+                return false;
+
+            await main.ShellViewModel.NavigateToGameByIdAsync(gameId);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            services.GetService<ILogger<GameRecordStore>>()?.LogWarning(ex, "[Library] {CanonicalId} couldn't be opened from the library", canonicalId);
+            return false;
+        }
     }
 
     /// <summary>
@@ -117,6 +163,22 @@ public static class RecordLibrary
         };
 
         coordinator.Synced += handler;
+
+        // New artwork too, so covers fetched after the list was shown appear
+        if (services.GetService<RecordArtwork>() is { } artwork)
+        {
+            Action? artworkHandler = null;
+
+            artworkHandler = () =>
+            {
+                if (weak.TryGetTarget(out var target))
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = target.LoadGamesAsync());
+                else
+                    artwork.Changed -= artworkHandler;
+            };
+
+            artwork.Changed += artworkHandler;
+        }
     }
 
     private static async Task<GameRecord?> RecordOnlyAsync(IServiceProvider services, Guid id)

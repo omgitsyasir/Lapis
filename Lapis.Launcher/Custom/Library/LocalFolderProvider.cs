@@ -145,7 +145,7 @@ public sealed class LocalFolderProvider(
 
         findings = findings.Where(f => !Ignored(f.Folder)).ToList();
 
-        var games = findings.Where(f => f.Kind != LocalFolderKind.Plain || Included(f.Folder)).ToList();
+        var games = findings.Where(f => f.Kind != LocalFolderKind.Plain || Included(f.Folder)).Select(f => WithAcquisition(f, state)).ToList();
         var candidates = findings.Where(f => f.Kind == LocalFolderKind.Plain && !Included(f.Folder)).ToList();
 
         var result = LibrarySyncResult.Empty;
@@ -223,6 +223,22 @@ public sealed class LocalFolderProvider(
         RecordReconciler.ReplaceSource(context, record.ConfigPaths, game.ConfigPaths.Select(Copy<GameConfigPath>).ToList(), PathSources.LapisPacker);
 
         return LibrarySyncResult.For(await RecordReconciler.SaveAsync(context, resolved, now, cancellationToken));
+    }
+
+    /// <summary>
+    /// A folder a source put a game into takes the identity that source knew it by when the folder doesn't say
+    /// its own (no <c>lapis_manifest.json</c> AppID), and that source's title over one guessed from a plain folder.
+    /// </summary>
+    internal static LocalFolderFinding WithAcquisition(LocalFolderFinding finding, LocalLibraryState state)
+    {
+        if (state.AcquisitionOf(finding.Folder) is not { } acquired)
+            return finding;
+
+        var identity = finding.StoreIdentity
+                       ?? (GameIdentity.TryParse(acquired.CanonicalId, out var parsed) && parsed.Namespace != GameIdentity.Local ? parsed : (GameIdentity?)null);
+        var title = finding.Kind == LocalFolderKind.Plain && !string.IsNullOrWhiteSpace(acquired.Title) ? acquired.Title : finding.Title;
+
+        return finding with { StoreIdentity = identity, Title = title };
     }
 
     /// <summary>The record whose base layer is at this folder and that some other source put there, if any.</summary>

@@ -759,7 +759,7 @@ public partial class ShellViewModel : ViewModelBase
 
             var gameService = scope.ServiceProvider.GetRequiredService<GameService>();
 
-            var game = await gameService.GetDetailsAsync(gameId, IsOfflineMode);
+            var game = await Custom.Library.RecordLibrary.DetailsAsync(_serviceProvider, gameId) ?? await gameService.GetDetailsAsync(gameId, IsOfflineMode); // CUSTOM: record-only games
 
             if (game != null)
                 OnGameSelected(this, game);

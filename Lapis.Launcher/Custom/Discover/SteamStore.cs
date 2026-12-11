@@ -140,6 +140,10 @@ public sealed partial class SteamStore(IHttpClientFactory http, ILogger<SteamSto
     public async Task<DiscoverAppDetails?> DetailsAsync(int appId, CancellationToken cancellationToken = default)
         => await GetAsync($"{Store}appdetails?appids={appId}&cc={CountryCode}&l={Language}", cancellationToken) is { } json ? ParseAppDetails(json, appId) : null;
 
+    /// <summary>The games among <paramref name="appIds"/> with their artwork paths (hardware, DLC and software dropped).</summary>
+    public Task<IReadOnlyDictionary<int, DiscoverItem>> ItemsAsync(IEnumerable<int> appIds, CancellationToken cancellationToken = default)
+        => GamesAsync(appIds, cancellationToken);
+
     /// <summary>The games among <paramref name="appIds"/>, from <c>GetItems</c> in batches.</summary>
     private async Task<IReadOnlyDictionary<int, DiscoverItem>> GamesAsync(IEnumerable<int> appIds, CancellationToken cancellationToken)
     {

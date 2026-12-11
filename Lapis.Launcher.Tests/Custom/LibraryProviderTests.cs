@@ -93,6 +93,68 @@ public sealed class LibraryProviderTests : IDisposable
         """;
 
     [Fact]
+    public async Task A_folder_a_source_put_a_game_into_is_that_game_without_a_manifest()
+    {
+        // Data files only: no programs, so the scan alone wouldn't even offer it as a candidate
+        var folder = GameFolder("Portal 2", ("portal2/pak01_dir.vpk", "x"));
+        _local.Acquired(folder, "steam:620", "Portal 2");
+
+        await _provider.SyncAsync(LibrarySyncReason.Install);
+
+        var record = await _store.FindByCanonicalIdAsync("steam:620");
+        Assert.NotNull(record);
+        Assert.Equal("Portal 2", record!.Title);
+        Assert.True(LocalFolderScanner.SameFolder(folder, record.BaseLayer!.RootPath));
+        Assert.Empty(_provider.Candidates);
+    }
+
+    [Fact]
+    public async Task A_sources_title_beats_one_guessed_from_a_plain_folder()
+    {
+        var folder = GameFolder("2a9f0c1d", ("bin/win64/Game-Win64-Shipping.exe", ""));
+        _local.Acquired(folder, "steam:1145360", "Hades");
+
+        await _provider.SyncAsync(LibrarySyncReason.Install);
+
+        var record = await _store.FindByCanonicalIdAsync("steam:1145360");
+        Assert.Equal("Hades", record!.Title);
+    }
+
+    [Fact]
+    public void What_a_folder_says_about_itself_beats_what_a_source_said()
+    {
+        var folder = GameFolder("Described", ("lapis_manifest.json", PackerManifest));
+        _local.Acquired(folder, "steam:1", "Something Else");
+
+        var finding = LocalFolderProvider.WithAcquisition(LocalFolderScanner.Inspect(folder)!, _local.Current);
+
+        Assert.Equal("steam:4000", finding.StoreIdentity!.ToString());
+        Assert.Equal("Garry's Mod", finding.Title);
+
+        // A local id from a source isn't a store identity: the folder keeps its own
+        var plain = GameFolder("Plain", ("Plain.exe", ""));
+        _local.Acquired(plain, "local:plain", "Plain Game");
+        Assert.Null(LocalFolderProvider.WithAcquisition(LocalFolderScanner.Inspect(plain)!, _local.Current).StoreIdentity);
+    }
+
+    [Fact]
+    public void A_record_opens_as_its_own_game_or_its_game_on_the_active_server()
+    {
+        var local = new GameRecord { Id = Guid.NewGuid(), CanonicalId = "steam:620" };
+        local.SourceBindings.Add(new SourceBinding { Provider = SourceProviders.Local, Scope = "device", ExternalKey = "c:/games/portal 2" });
+        Assert.Equal(local.Id, RecordLibrary.LibraryGameId(local, "server-a"));
+
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var served = new GameRecord { Id = Guid.NewGuid(), CanonicalId = "steam:620" };
+        served.SourceBindings.Add(new SourceBinding { Provider = SourceProviders.LapisServer, Scope = "server-a", ExternalKey = first.ToString() });
+        served.SourceBindings.Add(new SourceBinding { Provider = SourceProviders.LapisServer, Scope = "server-b", ExternalKey = second.ToString() });
+
+        Assert.Equal(second, RecordLibrary.LibraryGameId(served, "server-b"));
+        Assert.Equal(first, RecordLibrary.LibraryGameId(served, "server-c"));
+    }
+
+    [Fact]
     public void FoldersAreRecognisedStrongestFirst()
     {
         var packed = GameFolder("Packed", (".lapispacker/lapis.json", """{ "servers": { "http://s": { "gameId": "6f9619ff-8b86-d011-b42d-00cf4fc964ff" } } }"""), ("game.exe", ""));

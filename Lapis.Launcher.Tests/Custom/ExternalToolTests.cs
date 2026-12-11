@@ -139,6 +139,39 @@ public sealed class ExternalToolTests : IDisposable
         Assert.Contains(run.Log, l => l.Contains("fetching 620"));
         Assert.Equal(exitCode == 0 ? 100 : 40, run.Progress);
         Assert.Contains(settings.Current.ExtraRoots, r => LocalFolderScanner.SameFolder(r, root));
+
+        // The tool wrote nothing into the game's folder: not a game, and the run says where it looked
+        Assert.False(run.AddedToLibrary);
+        Assert.Empty(settings.Current.Acquisitions);
+
+        if (exitCode == 0)
+        {
+            Assert.Equal("DONE · NOTHING IN THE GAME'S FOLDER", run.StatusText);
+            Assert.Contains(run.Log, l => l.Contains("is empty"));
+        }
+    }
+
+    [Fact]
+    public void A_finished_runs_folder_becomes_its_steam_game_when_the_tool_left_something_there()
+    {
+        var settings = new LocalLibrarySettings(_store);
+        var runner = new ExternalToolRunner(settings);
+        var context = new ExternalToolContext(620, "Portal 2", Path.Combine(_folder, "Installs"));
+
+        Directory.CreateDirectory(context.InstallDir);
+        Assert.False(runner.RegisterAcquisition(context));
+
+        File.WriteAllText(Path.Combine(context.InstallDir, "portal2.exe"), "");
+        Assert.True(runner.RegisterAcquisition(context));
+
+        var acquired = settings.Current.AcquisitionOf(context.InstallDir)!;
+        Assert.Equal("steam:620", acquired.CanonicalId);
+        Assert.Equal("Portal 2", acquired.Title);
+        Assert.Contains(settings.Current.IncludedFolders, f => LocalFolderScanner.SameFolder(f, context.InstallDir));
+
+        // Again (a re-download): one entry, not two
+        Assert.True(runner.RegisterAcquisition(context));
+        Assert.Single(settings.Current.Acquisitions);
     }
 
     [Fact]

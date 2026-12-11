@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Lapis.Launcher.Custom;
+using Lapis.Launcher.Custom.Library;
 using Lapis.Launcher.Custom.Sources;
 using Lapis.Launcher.Records;
 using Lapis.Launcher.Services;
@@ -30,9 +31,11 @@ public sealed class DiscoverLibrary(IServiceProvider services)
 
         try
         {
+            // A record that moved from its Steam id still owns it (records.db keeps the old id as an alias)
             foreach (var record in await store.ListAsync())
-                if (SteamAppId(record.CanonicalId) is { } id)
-                    ids.Add(id);
+                foreach (var canonicalId in record.Aliases.Select(a => a.CanonicalId).Prepend(record.CanonicalId))
+                    if (SteamAppId(canonicalId) is { } id)
+                        ids.Add(id);
         }
         catch
         {
@@ -49,13 +52,16 @@ public sealed class DiscoverLibrary(IServiceProvider services)
 
         try
         {
-            return await store.FindByCanonicalIdAsync($"steam:{appId}") != null;
+            return await store.FindByCanonicalIdAsync(CanonicalId(appId)) != null;
         }
         catch
         {
             return false;
         }
     }
+
+    /// <summary>The canonical id of a Steam game.</summary>
+    public static string CanonicalId(int appId) => GameIdentity.ForSteam(appId.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToString();
 
     public static int? SteamAppId(string? canonicalId)
         => canonicalId != null && canonicalId.StartsWith("steam:", StringComparison.OrdinalIgnoreCase)
@@ -187,10 +193,17 @@ public sealed partial class DiscoverViewModel(IServiceProvider services, SteamSt
         }
     }
 
+    /// <summary>
+    /// Opens a game: the library's own page when it's in the library (any record holding <c>steam:{appId}</c>),
+    /// else its store page.
+    /// </summary>
     [RelayCommand]
-    private void Open(DiscoverItemViewModel? item)
+    private async Task Open(DiscoverItemViewModel? item)
     {
         if (item == null || services.GetService<INavigationService>() is not { } navigation)
+            return;
+
+        if (await RecordLibrary.OpenAsync(services, DiscoverLibrary.CanonicalId(item.AppId)))
             return;
 
         var detail = ActivatorUtilities.CreateInstance<DiscoverDetailViewModel>(services, item.Item);
@@ -376,6 +389,14 @@ public sealed partial class DiscoverDetailViewModel : ViewModelBase
     [RelayCommand]
     private void Back() => _services.GetService<INavigationService>()?.GoBack();
 
+    /// <summary>The game's page in My Library (shown in place of Source once it's there).</summary>
+    [RelayCommand]
+    private async Task OpenInLibrary()
+    {
+        if (!await RecordLibrary.OpenAsync(_services, DiscoverLibrary.CanonicalId(AppId)))
+            StatusMessage = "This game isn't in My Library yet.";
+    }
+
     [RelayCommand]
     private void SelectSource(DiscoverSource? source)
     {
@@ -433,6 +454,10 @@ public sealed partial class DiscoverDetailViewModel : ViewModelBase
         {
             var installDirectories = _services.GetService<ISettingsProvider>()?.CurrentValue.Games?.InstallDirectories;
             var run = runner.Start(tool, runner.ContextFor(AppId, Name, installDirectories));
+
+            // Its artwork is saved now, so the game shows with it in My Library however long the tool takes
+            if (_services.GetService<RecordArtwork>() is { } artwork)
+                _ = artwork.CacheSteamAsync(AppId, Item);
             StatusMessage = $"{tool.Name} is running; follow it in Downloads. The game shows in My Library once it's in {run.Context.InstallDir}.";
         }
         catch (Exception ex)

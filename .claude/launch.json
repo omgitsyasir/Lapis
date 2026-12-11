@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "lapis-server",
+      "runtimeExecutable": "pwsh",
+      "runtimeArgs": ["-NoProfile", "-Command", "$env:LANCOMMANDER_DATA_DIR = 'C:/Users/soomr/AppData/Local/Temp/claude/s/918514781639/scratchpad/lapis-server-data'; dotnet run --no-build --project Lapis.Server/Lapis.Server.csproj --launch-profile LANCommander"],
+      "port": 1337
+    }
+  ]
+}
