@@ -55,7 +55,7 @@ public sealed class ServerProfileService(
     }
 
     /// <summary>The active server's key (see <see cref="ServerProfile.ServerKey"/>); empty for none.</summary>
-    public string ActiveServerKey => Lapis.Launcher.Records.LegacyGameAdopter.ServerKey(ActiveAddress);
+    public string ActiveServerKey => Lapis.Launcher.Records.ServerCatalogWriter.ServerKey(ActiveAddress);
 
     /// <summary>
     /// <see cref="ActiveAddress"/> from <paramref name="services"/>, or the settings' server where profiles aren't

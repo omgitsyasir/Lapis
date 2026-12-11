@@ -1,9 +1,8 @@
-﻿using Lapis.Launcher.Data;
-using Lapis.Launcher.Data.Models;
+﻿using Lapis.Launcher.Legacy;
 using Lapis.Launcher.Models;
+using Lapis.Launcher.Services.Catalog;
 using Lapis.SDK;
 using Lapis.SDK.Extensions;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -11,8 +10,13 @@ using Lapis.SDK.Services;
 
 namespace Lapis.Launcher.Services
 {
-    public class LibraryService : BaseDatabaseService<Library>
+    /// <summary>
+    /// The library: the games <see cref="LauncherGameStore.IsLibraryGame"/> keeps (the player's library on the active
+    /// server, installed games, and games from this computer's folders and stores), read from <c>records.db</c>.
+    /// </summary>
+    public class LibraryService : BaseService
     {
+        private readonly LauncherGameStore Store;
         private readonly AuthenticationService AuthenticationService;
         private readonly InstallService InstallService;
         private readonly GameService GameService;
@@ -37,13 +41,14 @@ namespace Lapis.Launcher.Services
         public LibraryFilter Filter { get; set; } = new LibraryFilter();
 
         public LibraryService(
-            DatabaseContext databaseContext,
+            LauncherGameStore store,
             ILogger<LibraryService> logger,
             AuthenticationService authenticationService,
             InstallService installService,
             GameService gameService,
-            LibraryClient libraryClient) : base(databaseContext, logger)
+            LibraryClient libraryClient) : base(logger)
         {
+            Store = store;
             AuthenticationService = authenticationService;
             InstallService = installService;
             GameService = gameService;
@@ -68,12 +73,6 @@ namespace Lapis.Launcher.Services
         {
             using (var op = Logger.BeginOperation("Refreshing library items"))
             {
-                if (forcePersistent)
-                {
-                    // clearing pending changes in tracker to force load data from database
-                    Context.ChangeTracker.Clear();
-                }
-
                 Items = new ObservableCollection<ListItem>(await GetItemsAsync());
 
                 await LibraryChanged();
@@ -92,52 +91,6 @@ namespace Lapis.Launcher.Services
             return Items.Where(i => i.DataItem is T).DistinctBy(i => i.Key);
         }
 
-        public async Task<Library> GetByUserAsync(Guid userId)
-        {
-            using (var op = Logger.BeginDebugOperation("Getting library by user"))
-            {
-                op.Enrich("UserId", userId);
-                
-                var user = await Context
-                    .Users
-                    .Include(u => u.Library)
-                    .ThenInclude(l => l.Games)
-                    .FirstOrDefaultAsync(u => u.Id == userId);
-
-                try
-                {
-                    if (user == null)
-                    {
-                        user = new User
-                        {
-                            Id = userId,
-                        };
-                
-                        user = Context.Users.Add(user).Entity;
-                    
-                        await Context.SaveChangesAsync();
-                    }
-
-                    if (user.Library == null)
-                    {
-                        user.Library = new Library();
-                
-                        user = Context.Users.Update(user).Entity;
-                
-                        await Context.SaveChangesAsync();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Logger.LogError(ex, "Failed to get user library");
-                }
-                
-                op.Complete();
-                
-                return user.Library;
-            }
-        }
-
         private static bool IsInstalled(ListItem item)
         {
             return item != null && (item.State == ListItemState.Installed || item.State == ListItemState.UpdateAvailable);
@@ -152,9 +105,9 @@ namespace Lapis.Launcher.Services
         {
             using (var op = Logger.BeginDebugOperation("Checking if library item is installed"))
             {
-                var items = await GetItemsAsync();
+                var game = await Store.GetAsync(itemId, withDependents: false);
 
-                var installed = items.Any(i => IsInstalled(i));
+                var installed = game?.Installed ?? false;
 
                 op.Complete();
                 
@@ -169,20 +122,13 @@ namespace Lapis.Launcher.Services
 
         public async Task<bool> IsInLibraryAsync(Guid gameId)
         {
-            var userId = AuthenticationService.GetUserId();
-            return await Context.Games
-                .AnyAsync(g => g.Id == gameId && g.Libraries.Any(l => l.UserId == userId));
+            var game = await Store.GetAsync(gameId, withDependents: false);
+
+            return game != null && LauncherGameStore.IsLibraryGame(game);
         }
 
-        public async Task<HashSet<Guid>> GetLibraryGameIdsAsync()
-        {
-            var userId = AuthenticationService.GetUserId();
-            var ids = await Context.Games
-                .Where(g => g.Libraries.Any(l => l.UserId == userId))
-                .Select(g => g.Id)
-                .ToListAsync();
-            return ids.ToHashSet();
-        }
+        /// <summary>The ids of the games in the player's library on the active server.</summary>
+        public Task<HashSet<Guid>> GetLibraryGameIdsAsync() => Store.GetLibraryIdsAsync();
 
         public async Task<IEnumerable<ListItem>> GetItemsAsync()
         {
@@ -190,21 +136,7 @@ namespace Lapis.Launcher.Services
 
             using (var op = Logger.BeginDebugOperation("Loading library items from local database"))
             {
-                var games = await Context
-                    .Games
-                    .AsSplitQuery()
-                    .Where(g => g.Libraries.Any(l => l.UserId == AuthenticationService.GetUserId()))
-                    .Include(g => g.Media)
-                    .Include(g => g.Platforms)
-                    .Include(g => g.Collections)
-                    .Include(g => g.Genres)
-                    .Include(g => g.Engine)
-                    .Include(g => g.Publishers)
-                    .Include(g => g.Developers)
-                    .Include(g => g.Tags)
-                    .Include(g => g.MultiplayerModes)
-                    .Include(g => g.DependentGames)
-                    .ToListAsync();
+                var games = await Store.ListLibraryAsync();
 
                 Filter.Populate(games);
 
@@ -245,21 +177,11 @@ namespace Lapis.Launcher.Services
             {
                 op.Enrich("Key", key);
                 
-                var game = await Context.Games
-                    .AsSplitQuery()
-                    .Include(g => g.Collections)
-                    .Include(g => g.Developers)
-                    .Include(g => g.Genres)
-                    .Include(g => g.Publishers)
-                    .Include(g => g.Tags)
-                    .Include(g => g.PlaySessions)
-                    .Include(g => g.Engine)
-                    .Include(g => g.Platforms)
-                    .Include(g => g.Media)
-                    .Include(g => g.MultiplayerModes)
-                    .Include(g => g.DependentGames)
-                    .FirstOrDefaultAsync(g => g.Id == key);
-                
+                var game = await Store.GetAsync(key);
+
+                if (game != null)
+                    game.PlaySessions = await Store.ListSessionsAsync(key);
+
                 op.Complete();
 
                 return new ListItem(game);
@@ -273,13 +195,10 @@ namespace Lapis.Launcher.Services
                 op.Enrich("Id", game.Id);
                 op.Enrich("Title", game.Title);
                 
-                var library = await GetByUserAsync(AuthenticationService.GetUserId());
-
-                if (library.Games.Where(g => g != null).All(g => g.Id != game.Id))
+                if (game.FromServer && !game.InLibrary)
                 {
-                    library.Games.Add(game);
-
-                    await UpdateAsync(library);
+                    await Store.SetInLibraryAsync([game.Id], true);
+                    game.InLibrary = true;
                 }
 
                 if (Items.All(i => i.Key != game.Id))
@@ -302,7 +221,8 @@ namespace Lapis.Launcher.Services
                 
                 var localGame = await GameService.GetAsync(id);
 
-                await AddToLibraryAsync(localGame);
+                if (localGame != null)
+                    await AddToLibraryAsync(localGame);
 
                 await LibraryClient.AddToLibrary(id);
                 
@@ -322,24 +242,9 @@ namespace Lapis.Launcher.Services
                 op.Enrich("Id", id);
                 op.Enrich("AddonId", addonIds);
                 
-                var localGame = await GameService.GetAsync(id);
-                var library = await GetByUserAsync(AuthenticationService.GetUserId());
-
-                // update library items
-
                 addonIds ??= [];
-                foreach (var addonId in addonIds)
-                {
-                    var localAddon = await GameService.GetAsync(addonId);
-                    if (localAddon != null)
-                    {
-                        library.Games.Remove(localAddon);
-                    }
-                }
 
-                library.Games.Remove(localGame);
-            
-                await UpdateAsync(library);
+                await Store.SetInLibraryAsync(addonIds.Append(id), false);
 
                 await LibraryClient.RemoveFromLibrary(id, addonIds);
 

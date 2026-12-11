@@ -1,3 +1,4 @@
+using Lapis.Launcher.Core.Saves;
 using System;
 using System.Linq;
 using Lapis.Custom.Contracts.Bridges;
@@ -61,7 +62,19 @@ public static class CustomServices
         services.AddSingleton<IGameManageSectionExtension>(sp => sp.GetRequiredService<CloudSavesManageSection>());
 
         // Lapis server features: capability negotiation, and the local store that caches what they return
-        services.AddSingleton<LapisStore>(sp => new LapisStore(sp.GetService<ILogger<LapisStore>>()));
+        // records.db is the launcher's only database (AddLANCommanderLauncher registers it); the key/value store
+        // lives in its Lapis_* tables, which its migrations create
+        if (services.All(d => d.ServiceType != typeof(GameRecordStore)))
+            services.AddLapisRecords();
+
+        services.AddSingleton<LapisStore>(sp =>
+        {
+            var records = sp.GetRequiredService<GameRecordStore>();
+            return new LapisStore(records.DatabasePath, records.EnsureMigrated, sp.GetService<ILogger<LapisStore>>());
+        });
+
+        // The active server for records.db's server catalog: the active server profile
+        services.Replace(ServiceDescriptor.Singleton<Lapis.Launcher.Services.Catalog.IServerKeySource>(sp => new ProfileServerKeySource(sp)));
 
         // Server profiles: the servers the player has added (lapis.db, secrets protected), the active one mirrored
         // into the settings the SDK reads, and each server's proxy headers on every request to it (the SDK's own
@@ -78,10 +91,9 @@ public static class CustomServices
         services.AddSingleton<LapisUserContext>();
         services.AddSingleton<LapisClientStartup>();
 
-        // Game records (records.db, apart from LANCommander.db), kept up to date by the library providers in order
-        // (the active server's games adopted from LANCommander.db, then this computer's folders), and BLAKE3 tree
-        // hashes of install folders computed in the background
-        services.AddLapisRecords();
+        // Game records (records.db), kept up to date by the library sync and the library providers in order (the
+        // retired LANCommander.db imported once for the active server, then this computer's folders), and BLAKE3
+        // tree hashes of install folders computed in the background
         services.AddSingleton<TreeHashService>();
         services.AddSingleton<LocalLibrarySettings>();
         services.AddSingleton<LapisServerProvider>();
@@ -92,6 +104,11 @@ public static class CustomServices
         services.AddSingleton<TreeHashQueue>();
         services.AddSingleton<LocalGameRunner>();
         services.AddSingleton<Boot.LapisBoot>();
+        // What's reachable, for every game's capabilities (server-only actions hide when no server serves it)
+        services.Replace(ServiceDescriptor.Singleton<Lapis.Launcher.Core.Catalog.ICapabilityContextSource>(sp => new Boot.LapisCapabilityContext(
+            sp.GetRequiredService<Lapis.Launcher.Services.Catalog.IServerKeySource>(),
+            sp.GetService<Boot.LapisBoot>(),
+            sp.GetService<LocalSaveFolderSettings>())));
 
         // Save sync beyond the SDK's server sync: providers a game's SaveSyncPolicy names (a save folder, the
         // server for games the SDK doesn't sync), restored before launch and backed up after exit
@@ -130,7 +147,9 @@ public static class CustomServices
             sp.GetRequiredService<System.Net.Http.IHttpClientFactory>(),
             () => Lapis.SDK.AppPaths.ResolveStorageLocationPath(sp.GetRequiredService<ISettingsProvider>().CurrentValue.Media.StoragePath),
             sp.GetService<Discover.SteamStore>(),
-            sp.GetService<ILogger<RecordArtwork>>()));
+            sp.GetService<ILogger<RecordArtwork>>(),
+            sp.GetService<Lapis.Launcher.Core.Catalog.ICatalogService>(),
+            sp.GetService<Lapis.Launcher.Core.Catalog.IGameMetadataStore>()));
         services.AddSingleton<Discover.DiscoverViewModel>();
         services.AddSingleton<Sources.ExternalToolStore>();
         services.AddSingleton<Sources.ExternalToolRunHistory>();

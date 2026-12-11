@@ -1,6 +1,6 @@
-﻿using Lapis.Launcher.Data;
-using Lapis.Launcher.Data.Models;
+﻿using Lapis.Launcher.Legacy;
 using Lapis.Launcher.Models;
+using Lapis.Launcher.Services.Catalog;
 using Lapis.Launcher.Services.Extensions;
 using Lapis.SDK;
 using Lapis.SDK.Enums;
@@ -8,7 +8,6 @@ using Lapis.SDK.Extensions;
 using Lapis.SDK.Helpers;
 using Lapis.SDK.Plugins;
 using Lapis.SDK.Plugins.Events;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using System.Diagnostics;
@@ -16,8 +15,12 @@ using Lapis.SDK.Services;
 
 namespace Lapis.Launcher.Services
 {
+    /// <summary>
+    /// The launcher's games (installs, options, uninstall and play), kept in <c>records.db</c> through
+    /// <see cref="LauncherGameStore"/>. Games are DTOs: change one and save it with <see cref="UpdateAsync"/>.
+    /// </summary>
     public class GameService(
-        DatabaseContext dbContext,
+        LauncherGameStore store,
         ILogger<GameService> logger,
         AuthenticationService authenticationService,
         PlaySessionService playSessionService,
@@ -27,148 +30,40 @@ namespace Lapis.Launcher.Services
         ToolClient toolClient,
         IConnectionClient connectionClient,
         IPluginEventBus pluginEventBus,
-        IServiceProvider serviceProvider) : BaseDatabaseService<Game>(dbContext, logger)
+        IServiceProvider serviceProvider) : BaseService(logger)
     {
         public Dictionary<Guid, Process> RunningProcesses = new Dictionary<Guid, Process>();
 
-        /// <summary>
-        /// Loads a game's addons into <see cref="Game.DependentGames"/> so their install state can be changed and saved
-        /// with it. <see cref="BaseDatabaseService{T}.GetAsync(Guid)"/> doesn't include them.
-        /// </summary>
+        /// <summary>A game by id (the active server's game id, else a record id), with its addons.</summary>
+        public Task<Game?> GetAsync(Guid id) => store.GetAsync(id);
+
+        /// <summary>Every game that <paramref name="predicate"/> keeps.</summary>
+        public Task<List<Game>> ListAsync(Func<Game, bool>? predicate = null) => store.ListAsync(predicate);
+
+        /// <summary>Saves the game's install and the player's choices for it, and its loaded addons'.</summary>
+        public async Task<Game> UpdateAsync(Game game)
+        {
+            await store.SaveInstallAsync(game);
+
+            return game;
+        }
+
+        /// <summary>The game as stored now; null if it's gone.</summary>
+        public Task<Game?> ReloadAsync(Game game) => store.GetAsync(game.Id);
+
+        /// <summary>Fills <see cref="Game.DependentGames"/> (its addons) when they weren't loaded.</summary>
         public async Task LoadDependentGamesAsync(Game game)
         {
-            var dependentGames = Context.Entry(game).Collection(g => g.DependentGames);
+            if (game.DependentGames is { Count: > 0 } || !game.FromServer)
+                return;
 
-            if (!dependentGames.IsLoaded)
-                await dependentGames.LoadAsync();
+            var loaded = await store.GetAsync(game.Id);
+
+            game.DependentGames = loaded?.DependentGames ?? [];
         }
 
-        public async Task<Dictionary<Guid, DateTime>> GetImportedOnMapAsync(IEnumerable<Guid> ids)
-        {
-            var idSet = ids.ToHashSet();
-
-            return await Context.Set<Game>()
-                .Where(g => idSet.Contains(g.Id))
-                .Select(g => new { g.Id, g.ImportedOn })
-                .ToDictionaryAsync(g => g.Id, g => g.ImportedOn);
-        }
-
-        /// <summary>
-        /// Games installed on a known version whose offered (latest) version id was never stored, typically
-        /// imported by an older launcher. Without it the update check falls back to comparing version labels,
-        /// which can differ for the same version. An installed version id shows the server has versions, so a
-        /// re-import will fill it in rather than finding nothing again on every sync.
-        /// </summary>
-        public async Task<HashSet<Guid>> GetIdsMissingLatestVersionIdAsync(IEnumerable<Guid> ids)
-        {
-            var idSet = ids.ToHashSet();
-
-            return (await Context.Set<Game>()
-                .Where(g => idSet.Contains(g.Id) && g.InstalledVersionId != null && g.LatestVersionId == null)
-                .Select(g => g.Id)
-                .ToListAsync())
-                .ToHashSet();
-        }
-
-        /// <summary>
-        /// Whether a stored multiplayer mode is the manifest's mode. Modes carry no id, and a game can
-        /// have several of one type (two LAN modes with different player counts), so every field counts.
-        /// </summary>
-        private static bool IsSameMode(MultiplayerMode stored, SDK.Models.Manifest.MultiplayerMode mode)
-            => stored.Type == mode.Type
-               && stored.NetworkProtocol == mode.NetworkProtocol
-               && (stored.Description ?? String.Empty) == (mode.Description ?? String.Empty)
-               && stored.MinPlayers == mode.MinPlayers
-               && stored.MaxPlayers == mode.MaxPlayers
-               && stored.Spectators == mode.Spectators;
-
-        /// <summary>
-        /// Pairs each manifest mode with a stored one, each stored mode used at most once. Returns
-        /// the manifest modes with no stored counterpart and the stored modes the manifest no longer has.
-        /// </summary>
-        private static (List<SDK.Models.Manifest.MultiplayerMode> Added, List<MultiplayerMode> Removed) DiffModes(
-            IEnumerable<MultiplayerMode> stored,
-            IEnumerable<SDK.Models.Manifest.MultiplayerMode>? modes)
-        {
-            var removed = stored.ToList();
-            var added = new List<SDK.Models.Manifest.MultiplayerMode>();
-
-            foreach (var mode in modes ?? [])
-            {
-                var match = removed.FirstOrDefault(s => IsSameMode(s, mode));
-
-                if (match != null)
-                    removed.Remove(match);
-                else
-                    added.Add(mode);
-            }
-
-            return (added, removed);
-        }
-
-        /// <summary>Whether the game's stored multiplayer modes differ from the manifest's.</summary>
-        public async Task<bool> MultiplayerModesDifferAsync(Guid gameId, IEnumerable<SDK.Models.Manifest.MultiplayerMode>? modes)
-        {
-            var stored = await Context.Set<MultiplayerMode>().Where(m => m.GameId == gameId).ToListAsync();
-            var (added, removed) = DiffModes(stored, modes);
-
-            return added.Count > 0 || removed.Count > 0;
-        }
-
-        /// <summary>
-        /// Makes the game's multiplayer modes match the manifest: adds new ones, removes ones the
-        /// server no longer has, and leaves unchanged ones alone. An edited mode is replaced.
-        /// </summary>
-        public async Task SyncMultiplayerModesAsync(Guid gameId, IEnumerable<SDK.Models.Manifest.MultiplayerMode>? modes)
-        {
-            var stored = await Context.Set<MultiplayerMode>().Where(m => m.GameId == gameId).ToListAsync();
-            var (added, removed) = DiffModes(stored, modes);
-
-            Context.Set<MultiplayerMode>().RemoveRange(removed);
-
-            foreach (var mode in added)
-                Context.Set<MultiplayerMode>().Add(new MultiplayerMode
-                {
-                    GameId = gameId,
-                    Type = mode.Type,
-                    NetworkProtocol = mode.NetworkProtocol,
-                    Description = mode.Description,
-                    MinPlayers = mode.MinPlayers,
-                    MaxPlayers = mode.MaxPlayers,
-                    Spectators = mode.Spectators,
-                    CreatedOn = mode.CreatedOn,
-                    UpdatedOn = mode.UpdatedOn,
-                    ImportedOn = DateTime.UtcNow,
-                });
-
-            // Launchers before this imported modes without a game, all sharing a few rows; nothing
-            // can show those, so clear them out as games are synced
-            Context.Set<MultiplayerMode>().RemoveRange(
-                await Context.Set<MultiplayerMode>().Where(m => m.GameId == null).ToListAsync());
-
-            await Context.SaveChangesAsync();
-        }
-
-        /// <summary>
-        /// Loads a game from the local database along with everything the detail view renders.
-        /// </summary>
-        public async Task<Game?> GetWithDetailsAsync(Guid id)
-        {
-            return await Context.Games
-                .AsSplitQuery()
-                .Include(g => g.Media)
-                .Include(g => g.Platforms)
-                .Include(g => g.Collections)
-                .Include(g => g.Genres)
-                .Include(g => g.Engine)
-                .Include(g => g.Publishers)
-                .Include(g => g.Developers)
-                .Include(g => g.Tags)
-                .Include(g => g.Tools)
-                .Include(g => g.MultiplayerModes)
-                .Include(g => g.DependentGames)
-                .FirstOrDefaultAsync(g => g.Id == id);
-        }
+        /// <summary>Loads a game along with everything the detail view renders.</summary>
+        public Task<Game?> GetWithDetailsAsync(Guid id) => store.GetAsync(id);
 
         public async Task<SDK.Models.Game?> GetDetailsAsync(Guid id, bool offline)
         {
@@ -231,7 +126,12 @@ namespace Lapis.Launcher.Services
 
                             await gameClient.UninstallAsync(game.InstallDirectory, baseGame?.Id ?? game.BaseGameId.Value);
 
-                            ClearGameState(baseGame!, skipAddons: true);
+                            if (baseGame != null)
+                            {
+                                ClearGameState(baseGame, skipAddons: true);
+                                baseGame.DependentGames = [];
+                                await UpdateAsync(baseGame);
+                            }
                         }
                     }
 
@@ -424,11 +324,7 @@ namespace Lapis.Launcher.Services
 
                 // Start from what's stored now rather than this instance, which may predate an edit the player
                 // saved from the launcher while the game was running
-                var storedOptions = await Context.Set<Game>()
-                    .AsNoTracking()
-                    .Where(g => g.Id == game.Id)
-                    .Select(g => g.Options)
-                    .FirstOrDefaultAsync();
+                var storedOptions = await store.GetOptionsAsync(game.Id);
 
                 var options = ParseOptions(storedOptions ?? game.Options);
 

@@ -280,7 +280,7 @@ public partial class DownloadQueueViewModel : ViewModelBase
         TimeRemaining = progress.TimeRemaining,
     };
 
-    private Task OnInstallComplete(Data.Models.Game game)
+    private Task OnInstallComplete(Legacy.Game game)
     {
         _logger.LogInformation("Install complete for game {GameTitle}", game.Title);
 
@@ -296,7 +296,7 @@ public partial class DownloadQueueViewModel : ViewModelBase
         return Task.CompletedTask;
     }
 
-    private Task OnToolInstallComplete(Data.Models.Game game)
+    private Task OnToolInstallComplete(Legacy.Game game)
     {
         _logger.LogInformation("Tool install complete for game {GameTitle}", game.Title);
 
@@ -309,7 +309,7 @@ public partial class DownloadQueueViewModel : ViewModelBase
         return Task.CompletedTask;
     }
 
-    private async Task OnInstallQueueComplete(Data.Models.Game game)
+    private async Task OnInstallQueueComplete(Legacy.Game game)
     {
         _logger.LogInformation("Install batch complete for game {GameTitle}", game.Title);
 
@@ -321,12 +321,12 @@ public partial class DownloadQueueViewModel : ViewModelBase
             using var scope = _serviceProvider.CreateScope();
             var mediaService = scope.ServiceProvider.GetRequiredService<MediaService>();
 
-            var icon = await mediaService.FirstOrDefaultAsync(m => m.GameId == game.Id && m.Type == MediaType.Icon);
+            var icon = await mediaService.GetForGameAsync(game.Id, MediaType.Icon);
 
             if (icon != null && mediaService.FileExists(icon))
                 iconPath = mediaService.GetImagePath(icon);
 
-            var grid = await mediaService.FirstOrDefaultAsync(m => m.GameId == game.Id && m.Type == MediaType.Grid);
+            var grid = await mediaService.GetForGameAsync(game.Id, MediaType.Grid);
 
             if (grid != null && mediaService.FileExists(grid))
                 gridPath = mediaService.GetImagePath(grid);
@@ -339,7 +339,7 @@ public partial class DownloadQueueViewModel : ViewModelBase
         _notificationService.NotifyInstallComplete(game.Title ?? "Game", iconPath, gridPath, game.Id);
     }
 
-    private Task OnInstallFail(Data.Models.Game game)
+    private Task OnInstallFail(Legacy.Game game)
     {
         _logger.LogError("Install failed for game {GameTitle}", game.Title);
 

@@ -1,4 +1,4 @@
-﻿using Lapis.Launcher.Data.Models;
+﻿using Lapis.Launcher.Legacy;
 
 namespace Lapis.Launcher.Models
 {

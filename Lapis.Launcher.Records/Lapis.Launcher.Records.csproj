@@ -1,12 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Lapis's own record of each game (GameRecord), in its own SQLite file (records.db in the Lapis data
-    folder) with its own EF Core migrations, apart from the upstream LANCommander.db, which stays a copy of
-    the server's data. See README.md.
+    records.db: the launcher's only database (game records, metadata, artwork, install state, play sessions,
+    the server catalog cache, key/value state, transfer jobs), with its own EF Core migrations. Imports the
+    retired LANCommander.db and lapis.db once. See README.md.
   -->
 
   <ItemGroup>
+    <!-- Pins for EF's design-time tools (they pull in older Roslyn packages that otherwise conflict) -->
+    <PackageReference Include="Microsoft.CodeAnalysis" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.Common" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
@@ -22,8 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Read only, by LegacyGameAdopter: Lapis never adds tables or migrations to LANCommander.db -->
-    <ProjectReference Include="..\Lapis.Launcher.Data\Lapis.Launcher.Data.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Core\Lapis.Launcher.Core.csproj" />
     <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />
   </ItemGroup>
 

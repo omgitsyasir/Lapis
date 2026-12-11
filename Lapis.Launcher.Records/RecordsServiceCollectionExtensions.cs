@@ -1,4 +1,7 @@
 using System.Linq;
+using Lapis.Launcher.Core.Acquisition;
+using Lapis.Launcher.Core.Catalog;
+using Lapis.Launcher.Records.Import;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -8,12 +11,13 @@ public static class RecordsServiceCollectionExtensions
 {
     /// <summary>
     /// Registers <see cref="LapisRecordsContext"/> (a factory, on <c>records.db</c> in the Lapis data folder, or
-    /// <paramref name="path"/>), <see cref="GameRecordStore"/> and <see cref="LegacyGameAdopter"/>.
+    /// <paramref name="path"/>), <see cref="GameRecordStore"/>, the catalog (<see cref="ICatalogService"/>,
+    /// <see cref="IGameMetadataStore"/>), transfer jobs (<see cref="ITransferJobStore"/>) and the one-time
+    /// <see cref="LegacyDatabaseImporter"/>.
     /// </summary>
     /// <remarks>
-    /// EF's registration also offers these options as the non-generic <see cref="DbContextOptions"/>, which the
-    /// launcher's <c>DatabaseContext</c> (LANCommander.db) takes; that registration is put back as it was, so
-    /// LANCommander.db never gets records.db's options.
+    /// EF's registration also offers these options as the non-generic <see cref="DbContextOptions"/>; that
+    /// registration is put back as it was, so no other context picks up records.db's options by accident.
     /// </remarks>
     public static IServiceCollection AddLapisRecords(this IServiceCollection services, string? path = null)
     {
@@ -28,7 +32,12 @@ public static class RecordsServiceCollectionExtensions
         foreach (var kept in untyped.Where(d => !services.Contains(d)))
             services.Add(kept);
         services.AddSingleton<GameRecordStore>();
-        services.AddSingleton<LegacyGameAdopter>();
+        services.AddSingleton<LegacyDatabaseImporter>();
+        services.AddSingleton<RecordCatalogService>();
+        services.AddSingleton<ICatalogService>(sp => sp.GetRequiredService<RecordCatalogService>());
+        services.AddSingleton<IGameMetadataStore>(sp => sp.GetRequiredService<RecordCatalogService>());
+        services.AddSingleton<TransferJobStore>();
+        services.AddSingleton<ITransferJobStore>(sp => sp.GetRequiredService<TransferJobStore>());
 
         return services;
     }

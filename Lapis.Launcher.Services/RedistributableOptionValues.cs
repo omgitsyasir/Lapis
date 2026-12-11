@@ -4,7 +4,7 @@ namespace Lapis.Launcher.Services;
 
 /// <summary>
 /// The player's redistributable option values as the launcher stores them in
-/// <see cref="Data.Models.Game.RedistributableOptions"/>: redistributable id → dotted option key → value.
+/// <see cref="Legacy.Game.RedistributableOptions"/>: redistributable id → dotted option key → value.
 /// A null value takes the key out of the config, where the option is armed by its key's presence alone.
 /// </summary>
 public static class RedistributableOptionValues

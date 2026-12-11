@@ -17,6 +17,109 @@ namespace Lapis.Launcher.Records.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "9.0.19");
 
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.AchievementProgressEntry", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApiName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CurrentProgress")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("MaxProgress")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("Pending")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("UserId", "GameId", "ApiName");
+
+                    b.ToTable("Lapis_AchievementProgress");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.GameArtwork", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Crc32")
+                        .HasMaxLength(8)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("GameRecordId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LocalPath")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MediaType")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MimeType")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RemoteUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ServerMediaId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameRecordId", "Kind");
+
+                    b.HasIndex("GameRecordId", "ServerMediaId")
+                        .IsUnique()
+                        .HasFilter("\"ServerMediaId\" IS NOT NULL");
+
+                    b.ToTable("GameArtwork");
+                });
+
             modelBuilder.Entity("Lapis.Launcher.Records.Models.GameConfigPath", b =>
                 {
                     b.Property<Guid>("Id")
@@ -90,6 +193,55 @@ namespace Lapis.Launcher.Records.Migrations
                     b.ToTable("GameIdentityAliases");
                 });
 
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.GameInstallation", b =>
+                {
+                    b.Property<Guid>("GameRecordId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("AutoUpdate")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ExecutablePath")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InstallDirectory")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("InstalledOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InstalledVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("InstalledVersionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Options")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RedistributableOptions")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StateDetail")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GameRecordId");
+
+                    b.ToTable("GameInstallations");
+                });
+
             modelBuilder.Entity("Lapis.Launcher.Records.Models.GameLayer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -146,6 +298,58 @@ namespace Lapis.Launcher.Records.Migrations
                     b.ToTable("GameLayers");
                 });
 
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.GameMetadataEntry", b =>
+                {
+                    b.Property<Guid>("GameRecordId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Engine")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("FetchedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Protection")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReleasedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ShortDescription")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StoreUrl")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Taxonomy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Website")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GameRecordId");
+
+                    b.ToTable("GameMetadata");
+                });
+
             modelBuilder.Entity("Lapis.Launcher.Records.Models.GameRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -159,6 +363,9 @@ namespace Lapis.Launcher.Records.Migrations
 
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Hidden")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("LegacyImportProfile")
                         .HasColumnType("TEXT");
@@ -241,6 +448,63 @@ namespace Lapis.Launcher.Records.Migrations
                     b.ToTable("GameSavePaths");
                 });
 
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.GameToolInstall", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InstallDirectory")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Installed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("InstalledOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InstalledVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ServerGameId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ServerKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ToolId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServerKey", "ServerGameId", "ToolId")
+                        .IsUnique();
+
+                    b.ToTable("GameToolInstalls");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.KeyValueEntry", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedOn")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("Lapis_KeyValues");
+                });
+
             modelBuilder.Entity("Lapis.Launcher.Records.Models.LocalPlaySession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -257,14 +521,209 @@ namespace Lapis.Launcher.Records.Migrations
                     b.Property<Guid>("GameRecordId")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("ServerSessionId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("StartedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("UserId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ServerSessionId")
+                        .IsUnique()
+                        .HasFilter("\"ServerSessionId\" IS NOT NULL");
+
                     b.HasIndex("GameRecordId", "StartedOn");
 
                     b.ToTable("LocalPlaySessions");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.PendingUnlockEntry", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApiName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UnlockedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("UserId", "GameId", "ApiName");
+
+                    b.ToTable("Lapis_PendingUnlocks");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.ServerCatalogEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("BaseGameId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExternalIds")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("GameRecordId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ImportedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("InLibrary")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("InstallTo")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LatestVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("LatestVersionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OptionSchema")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Redistributables")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ServerCreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ServerGameId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ServerKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ServerUpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ShowInLibrary")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameRecordId");
+
+                    b.HasIndex("ServerKey", "ServerGameId")
+                        .IsUnique();
+
+                    b.ToTable("ServerCatalogEntries");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.ServerProfileEntry", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedOn")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastConnectedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProxyHeaders")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ServerKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Token")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserName")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServerKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Lapis_ServerProfiles_ServerKey");
+
+                    b.ToTable("Lapis_ServerProfiles");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.ServerTool", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GameIds")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ImportedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LatestVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ServerCreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ServerKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ServerUpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ToolId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServerKey", "ToolId")
+                        .IsUnique();
+
+                    b.ToTable("ServerTools");
                 });
 
             modelBuilder.Entity("Lapis.Launcher.Records.Models.SourceBinding", b =>
@@ -311,6 +770,110 @@ namespace Lapis.Launcher.Records.Migrations
                     b.ToTable("SourceBindings");
                 });
 
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.TransferJobEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("BytesDone")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("BytesPerSecond")
+                        .HasColumnType("REAL");
+
+                    b.Property<long?>("BytesTotal")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CatalogKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Destination")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DriverKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DriverState")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EndedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("GameRecordId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LogTail")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("Progress")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceLabel")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("StartedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Steps")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedOn");
+
+                    b.HasIndex("GameRecordId");
+
+                    b.ToTable("TransferJobs");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.GameArtwork", b =>
+                {
+                    b.HasOne("Lapis.Launcher.Records.Models.GameRecord", "GameRecord")
+                        .WithMany("Artwork")
+                        .HasForeignKey("GameRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GameRecord");
+                });
+
             modelBuilder.Entity("Lapis.Launcher.Records.Models.GameConfigPath", b =>
                 {
                     b.HasOne("Lapis.Launcher.Records.Models.GameRecord", "GameRecord")
@@ -333,11 +896,33 @@ namespace Lapis.Launcher.Records.Migrations
                     b.Navigation("GameRecord");
                 });
 
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.GameInstallation", b =>
+                {
+                    b.HasOne("Lapis.Launcher.Records.Models.GameRecord", "GameRecord")
+                        .WithOne("Installation")
+                        .HasForeignKey("Lapis.Launcher.Records.Models.GameInstallation", "GameRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GameRecord");
+                });
+
             modelBuilder.Entity("Lapis.Launcher.Records.Models.GameLayer", b =>
                 {
                     b.HasOne("Lapis.Launcher.Records.Models.GameRecord", "GameRecord")
                         .WithMany("Layers")
                         .HasForeignKey("GameRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GameRecord");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.GameMetadataEntry", b =>
+                {
+                    b.HasOne("Lapis.Launcher.Records.Models.GameRecord", "GameRecord")
+                        .WithOne("Metadata")
+                        .HasForeignKey("Lapis.Launcher.Records.Models.GameMetadataEntry", "GameRecordId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -364,6 +949,17 @@ namespace Lapis.Launcher.Records.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.ServerCatalogEntry", b =>
+                {
+                    b.HasOne("Lapis.Launcher.Records.Models.GameRecord", "GameRecord")
+                        .WithMany("ServerEntries")
+                        .HasForeignKey("GameRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GameRecord");
+                });
+
             modelBuilder.Entity("Lapis.Launcher.Records.Models.SourceBinding", b =>
                 {
                     b.HasOne("Lapis.Launcher.Records.Models.GameRecord", "GameRecord")
@@ -379,11 +975,19 @@ namespace Lapis.Launcher.Records.Migrations
                 {
                     b.Navigation("Aliases");
 
+                    b.Navigation("Artwork");
+
                     b.Navigation("ConfigPaths");
+
+                    b.Navigation("Installation");
 
                     b.Navigation("Layers");
 
+                    b.Navigation("Metadata");
+
                     b.Navigation("SavePaths");
+
+                    b.Navigation("ServerEntries");
 
                     b.Navigation("SourceBindings");
                 });

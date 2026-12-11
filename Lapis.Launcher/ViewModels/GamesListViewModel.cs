@@ -141,7 +141,7 @@ public partial class GamesListViewModel : GamesCollectionViewModel
         var gameService  = scope.ServiceProvider.GetRequiredService<GameService>();
         var mediaService = scope.ServiceProvider.GetRequiredService<MediaService>();
 
-        var localGames = await gameService.GetAsync();
+        var localGames = await gameService.ListAsync();
 
         foreach (var game in localGames ?? [])
         {

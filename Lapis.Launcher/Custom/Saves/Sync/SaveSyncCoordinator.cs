@@ -1,3 +1,4 @@
+using Lapis.Launcher.Core.Saves;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -91,9 +92,11 @@ public sealed class SaveSyncCoordinator(
     }
 
     /// <summary>The providers a record syncs with, in order: its policy's, else the default for its kind.</summary>
-    public IReadOnlyList<string> PolicyFor(GameRecord record, bool serverGame)
+    public IReadOnlyList<string> PolicyFor(GameRecord record, bool serverGame) => PolicyFor(record.SaveSyncPolicy, serverGame);
+
+    public IReadOnlyList<string> PolicyFor(SaveSyncPolicy? recordPolicy, bool serverGame)
     {
-        if (record.SaveSyncPolicy is { } policy)
+        if (recordPolicy is { } policy)
             return policy.Disabled ? [] : policy.Providers.ToList();
 
         return serverGame ? [] : [LocalFolderSync.ProviderKey];
@@ -137,7 +140,7 @@ public sealed class SaveSyncCoordinator(
                     (latest, holder) = (snapshot, provider);
             }
 
-            var last = LastSync(target.Record.Id);
+            var last = LastSync(target.RecordId);
 
             if (latest == null || holder == null || (last != null && latest.SavedOn <= last.SavedOn))
                 return Done(target, SaveSyncOutcome.UpToDate);
@@ -149,7 +152,7 @@ public sealed class SaveSyncCoordinator(
 
             if (localChanged && local!.NewestFile is { } newest && newest > latest.SavedOn)
             {
-                _logger.LogInformation("[Sync] {Title}: the save here ({Local:u}) is newer than {Provider}'s ({Remote:u}); keeping it", target.Record.Title, newest, holder.DisplayName, latest.SavedOn);
+                _logger.LogInformation("[Sync] {Title}: the save here ({Local:u}) is newer than {Provider}'s ({Remote:u}); keeping it", target.Title, newest, holder.DisplayName, latest.SavedOn);
                 return Done(target, SaveSyncOutcome.KeptLocal);
             }
 
@@ -158,7 +161,7 @@ public sealed class SaveSyncCoordinator(
             if (!await CallAsync(holder, async ct => await holder.DownloadAsync(target, latest, downloaded, ct), cancellationToken)
                 || SaveArchiveService.Describe(downloaded) is not { } remote)
             {
-                _logger.LogWarning("[Sync] {Title}: {Provider}'s newest save couldn't be fetched", target.Record.Title, holder.DisplayName);
+                _logger.LogWarning("[Sync] {Title}: {Provider}'s newest save couldn't be fetched", target.Title, holder.DisplayName);
                 return Done(target, SaveSyncOutcome.Failed);
             }
 
@@ -176,13 +179,13 @@ public sealed class SaveSyncCoordinator(
                 Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
                 File.Copy(local!.Path, kept);
                 conflict = true;
-                _logger.LogWarning("[Sync] {Title}: the save here changed since its last sync and {Provider} has a newer one; the one here is kept at {Path}", target.Record.Title, holder.DisplayName, kept);
+                _logger.LogWarning("[Sync] {Title}: the save here changed since its last sync and {Provider} has a newer one; the one here is kept at {Path}", target.Title, holder.DisplayName, kept);
             }
 
             await archives.RestoreAsync(target, downloaded);
             Remember(target, remote.Fingerprint, latest);
 
-            _logger.LogInformation("[Sync] {Title}: restored {Provider}'s save from {SavedOn:u}", target.Record.Title, holder.DisplayName, latest.SavedOn);
+            _logger.LogInformation("[Sync] {Title}: restored {Provider}'s save from {SavedOn:u}", target.Title, holder.DisplayName, latest.SavedOn);
 
             return Done(target, conflict ? SaveSyncOutcome.RestoredWithConflict : SaveSyncOutcome.Restored);
         }
@@ -210,7 +213,7 @@ public sealed class SaveSyncCoordinator(
             using var work = new WorkFolder();
 
             var local = await archives.PackAsync(target, work.File("save.zip"));
-            var last = LastSync(target.Record.Id);
+            var last = LastSync(target.RecordId);
 
             if (local == null || local.Fingerprint == last?.Fingerprint)
                 return Done(target, SaveSyncOutcome.UpToDate);
@@ -230,7 +233,7 @@ public sealed class SaveSyncCoordinator(
                 return Done(target, SaveSyncOutcome.Failed);
 
             Remember(target, local.Fingerprint, stored);
-            _logger.LogInformation("[Sync] {Title}: save backed up ({Files} files)", target.Record.Title, local.FileCount);
+            _logger.LogInformation("[Sync] {Title}: save backed up ({Files} files)", target.Title, local.FileCount);
 
             return Done(target, SaveSyncOutcome.BackedUp);
         }
@@ -248,7 +251,7 @@ public sealed class SaveSyncCoordinator(
     public async Task<SaveSyncTarget?> ResolveAsync(Guid gameId, CancellationToken cancellationToken = default)
     {
         var serverKey = services.GetService<ServerProfileService>()?.ActiveServerKey
-                        ?? LegacyGameAdopter.ServerKey(ServerProfileService.ActiveAddressOf(services));
+                        ?? ServerCatalogWriter.ServerKey(ServerProfileService.ActiveAddressOf(services));
 
         var record = await records.GetAsync(gameId, cancellationToken);
         var serverGame = false;
@@ -281,12 +284,12 @@ public sealed class SaveSyncCoordinator(
             : record.SourceBindings.FirstOrDefault(b => b.Provider == SourceProviders.LapisServer && b.Scope == serverKey) is { } binding
               && Guid.TryParse(binding.ExternalKey, out var bound) ? bound : null;
 
-        return new SaveSyncTarget(record, gameId, folder, manifest, serverGameId, SdkSyncsServer: serverGame);
+        return SaveTargetManifest.Create(record, gameId, folder, manifest, serverGameId, serverGame);
     }
 
     private List<ISaveSyncProvider> Available(SaveSyncTarget target)
     {
-        var wanted = PolicyFor(target.Record, target.SdkSyncsServer);
+        var wanted = PolicyFor(target.Policy, target.SdkSyncsServer);
 
         return wanted
             .Select(key => Providers.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)))
@@ -325,13 +328,13 @@ public sealed class SaveSyncCoordinator(
     }
 
     private void Remember(SaveSyncTarget target, string fingerprint, SaveSnapshot snapshot)
-        => store.Set(StateKey(target.Record.Id), JsonSerializer.Serialize(new SaveSyncState(fingerprint, snapshot.Provider, snapshot.Id, snapshot.SavedOn, DateTime.UtcNow), Json));
+        => store.Set(StateKey(target.RecordId), JsonSerializer.Serialize(new SaveSyncState(fingerprint, snapshot.Provider, snapshot.Id, snapshot.SavedOn, DateTime.UtcNow), Json));
 
     private SaveSyncOutcome Done(SaveSyncTarget target, SaveSyncOutcome outcome)
     {
         try
         {
-            Synced?.Invoke(target.Record.Id, outcome);
+            Synced?.Invoke(target.RecordId, outcome);
         }
         catch (Exception ex)
         {

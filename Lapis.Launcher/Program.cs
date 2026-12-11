@@ -10,7 +10,6 @@ using Lapis.Launcher.Helpers;
 using Lapis.Launcher.Services;
 using Lapis.Launcher.ViewModels;
 using Lapis.Launcher.Views;
-using Lapis.Launcher.Data;
 using Lapis.Launcher.Services;
 using Lapis.Launcher.Services.Extensions;
 using Lapis.Launcher.Services.Packaging;
@@ -200,7 +199,6 @@ class Program
             var connectionClient = scope.ServiceProvider.GetRequiredService<IConnectionClient>();
             var commandLineService = scope.ServiceProvider.GetRequiredService<CommandLineService>();
             var settingsProvider = scope.ServiceProvider.GetRequiredService<SettingsProvider<Settings.Settings>>();
-            var databaseContext = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
 
             logger.LogInformation("Running headless with data directory {DataDirectory}", AppPaths.GetConfigDirectory());
 
@@ -220,8 +218,8 @@ class Program
                 });
             }
 
-            await databaseContext.Database.MigrateAsync().ConfigureAwait(false);
-            await databaseContext.EnableWalModeAsync().ConfigureAwait(false);
+            // records.db is the only database (LANCommander.db is imported once, in InitializeLANCommander)
+            await scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Records.GameRecordStore>().MigrateAsync().ConfigureAwait(false);
 
             await commandLineService.ParseCommandLineAsync(args);
         }

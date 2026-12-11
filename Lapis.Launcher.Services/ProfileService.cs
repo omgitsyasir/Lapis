@@ -1,4 +1,4 @@
-using Lapis.Launcher.Data.Models;
+using Lapis.Launcher.Legacy;
 using Lapis.Launcher.Models;
 using Microsoft.Extensions.Logging;
 using System.Net;
@@ -113,7 +113,12 @@ namespace Lapis.Launcher.Services
             var user = await userService.GetAsync(userId);
 
             if (user?.Avatar != null)
+            {
                 await mediaService.DeleteAsync(user.Avatar);
+
+                user.Avatar = null;
+                await userService.UpdateAsync(user);
+            }
         }
 
         public async Task DownloadProfileInfoAsync()
@@ -223,6 +228,8 @@ namespace Lapis.Launcher.Services
                     await mediaService.DeleteAsync(localUser.Avatar);
 
                     localUser.Avatar = null;
+
+                    await userService.UpdateAsync(localUser);
                 }
             }
             catch (Exception ex)

@@ -1,12 +1,10 @@
-using Lapis.Launcher.Data;
-using Lapis.Launcher.Records;
+using Lapis.Launcher.Records.Import;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Lapis.Launcher.Records.Tests;
 
-/// <summary>A records.db and an upstream LANCommander.db (with its real migrations), in a folder of their own.</summary>
+/// <summary>A records.db (and room for the retired LANCommander.db and lapis.db) in a folder of its own.</summary>
 public sealed class RecordsFixture : IAsyncDisposable
 {
     public RecordsFixture()
@@ -14,26 +12,18 @@ public sealed class RecordsFixture : IAsyncDisposable
         Directory.CreateDirectory(Folder);
         Contexts = new Factory(new DbContextOptionsBuilder<LapisRecordsContext>().UseSqlite(LapisRecordsContext.ConnectionString(RecordsPath)).Options);
         Store = new GameRecordStore(Contexts);
-        Adopter = new LegacyGameAdopter(Contexts);
+        Importer = new LegacyDatabaseImporter(Contexts);
     }
 
     public string Folder { get; } = Path.Combine(Path.GetTempPath(), "lapis-records-" + Guid.NewGuid().ToString("N"));
     public string RecordsPath => Path.Combine(Folder, LapisRecordsContext.FileName);
-    public string LegacyPath => Path.Combine(Folder, "LANCommander.db");
+    public string LegacyPath => Path.Combine(Folder, LegacyDatabaseImporter.FileName);
+    public string LapisDbPath => Path.Combine(Folder, LapisDbImporter.FileName);
+    public string MediaFolder => Path.Combine(Folder, "Media");
 
     public IDbContextFactory<LapisRecordsContext> Contexts { get; }
     public GameRecordStore Store { get; }
-    public LegacyGameAdopter Adopter { get; }
-
-    public DatabaseContext OpenLegacy()
-        => new(NullLoggerFactory.Instance, new DbContextOptionsBuilder<DatabaseContext>().UseSqlite($"Data Source={LegacyPath};Pooling=False").Options);
-
-    public async Task<DatabaseContext> CreateLegacyAsync()
-    {
-        var legacy = OpenLegacy();
-        await legacy.Database.MigrateAsync();
-        return legacy;
-    }
+    public LegacyDatabaseImporter Importer { get; }
 
     public string InstallFolder(string name)
     {

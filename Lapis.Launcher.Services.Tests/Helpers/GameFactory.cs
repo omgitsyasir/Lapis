@@ -1,4 +1,4 @@
-using Lapis.Launcher.Data.Models;
+using Lapis.Launcher.Legacy;
 using Lapis.Launcher.Models;
 using Lapis.SDK.Enums;
 

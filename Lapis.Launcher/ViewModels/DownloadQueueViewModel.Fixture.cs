@@ -42,7 +42,7 @@ public partial class DownloadQueueViewModel
         var gameService = scope.ServiceProvider.GetRequiredService<GameService>();
         var mediaService = scope.ServiceProvider.GetRequiredService<MediaService>();
 
-        var games = (await gameService.GetAsync())
+        var games = (await gameService.ListAsync())
             .OrderBy(g => g.Title)
             .Take(5)
             .ToList();
@@ -84,14 +84,14 @@ public partial class DownloadQueueViewModel
 
             if (game != null)
             {
-                var icon = await mediaService.FirstOrDefaultAsync(m => m.GameId == game.Id && m.Type == MediaType.Icon);
+                var icon = await mediaService.GetForGameAsync(game.Id, MediaType.Icon);
                 if (icon != null && mediaService.FileExists(icon))
                 {
                     vm.IconPath = mediaService.GetImagePath(icon);
                     vm.HasIcon = true;
                 }
 
-                var cover = await mediaService.FirstOrDefaultAsync(m => m.GameId == game.Id && m.Type == MediaType.Cover);
+                var cover = await mediaService.GetForGameAsync(game.Id, MediaType.Cover);
                 if (cover != null && mediaService.FileExists(cover))
                 {
                     vm.CoverPath = mediaService.GetImagePath(cover);

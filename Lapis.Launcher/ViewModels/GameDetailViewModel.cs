@@ -619,7 +619,7 @@ public partial class GameDetailViewModel : ViewModelBase
             : $"up to {maxPlayers} {typeLabel}";
     }
 
-    private static string FormatMultiplayerMode(Data.Models.MultiplayerMode mode) =>
+    private static string FormatMultiplayerMode(Legacy.MultiplayerMode mode) =>
         FormatMultiplayerMode(mode.Type, mode.MinPlayers, mode.MaxPlayers);
 
     private static string FormatMultiplayerMode(SDK.Models.MultiplayerMode mode) =>
@@ -652,6 +652,15 @@ public partial class GameDetailViewModel : ViewModelBase
     private static string? ResolveEssentialMediaPath(System.Collections.Generic.IEnumerable<SDK.Models.Media> mediaCollection, MediaType type, MediaClient mediaClient)
         => MediaSourceResolver.Resolve(mediaCollection.FirstOrDefault(m => m.Type == type), mediaClient);
 
+    /// <summary>Whether the active server has the game (a record no server holds has nothing to ask it about).</summary>
+    private async Task<bool> IsServerGameAsync(Guid gameId)
+    {
+        using var scope = _serviceProvider.CreateScope();
+
+        return scope.ServiceProvider.GetService<Lapis.Launcher.Services.GameService>() is not { } games
+               || await games.GetAsync(gameId) is not { FromServer: false };
+    }
+
     private async Task LoadToolsAsync(SDK.Models.Game game, int version)
     {
         try
@@ -662,7 +671,8 @@ public partial class GameDetailViewModel : ViewModelBase
 
             var tools = game.Tools;
 
-            if ((tools == null || !tools.Any()) && !Custom.Library.RecordLibrary.IsRecordOnly(game)) // CUSTOM: no server holds a record-only game
+            // A game no server holds has no server tools to ask for
+            if ((tools == null || !tools.Any()) && await IsServerGameAsync(game.Id))
             {
                 tools = await gameClient.GetToolsAsync(game.Id);
             }

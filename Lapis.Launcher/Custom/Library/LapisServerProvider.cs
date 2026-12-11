@@ -1,36 +1,34 @@
 using System;
-using System.Linq;
+using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 using Lapis.Launcher.Custom.Servers;
-using Lapis.Launcher.Data;
 using Lapis.Launcher.Records;
-using Microsoft.EntityFrameworkCore;
+using Lapis.Launcher.Records.Import;
+using Lapis.Launcher.Services.Extensions;
+using Lapis.SDK;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Lapis.Launcher.Custom.Library;
 
 /// <summary>
-/// The active server's games, as upstream's <c>LANCommander.db</c> holds them: adopted into <c>records.db</c> by
-/// <see cref="LegacyGameAdopter"/>, under the active server's key, once upstream's own startup has migrated
-/// <c>LANCommander.db</c>. Games from other servers stay in the records, bound to their own keys. Unavailable
-/// with no server.
+/// The active server's games. The library sync (<c>ImportService</c>) writes them into <c>records.db</c> as it
+/// fetches them; this provider brings over the retired <c>LANCommander.db</c> once, under the active server's key
+/// (<see cref="LegacyDatabaseImporter"/>: read only, the file is left where it is), for installs that predate
+/// records.db and only got a server after the first start. Unavailable with no server.
 /// </summary>
 public sealed class LapisServerProvider(
     IServiceProvider services,
-    LegacyGameAdopter adopter,
+    LegacyDatabaseImporter importer,
     ILogger<LapisServerProvider> logger) : ILibraryProvider
 {
-    /// <summary>How long a sync waits for upstream's <c>LANCommander.db</c> migrations before giving up for this run.</summary>
-    internal static TimeSpan LegacyMigrationWait { get; set; } = TimeSpan.FromMinutes(5);
-
     private LibraryProviderState _state = LibraryProviderState.Ready;
 
     public string Provider => SourceProviders.LapisServer;
 
     public string Scope => services.GetService<ServerProfileService>()?.ActiveServerKey
-                           ?? LegacyGameAdopter.ServerKey(ServerProfileService.ActiveAddressOf(services));
+                           ?? ServerCatalogWriter.ServerKey(ServerProfileService.ActiveAddressOf(services));
 
     public string DisplayName => services.GetService<ServerProfileService>()?.Active?.DisplayName ?? Scope;
 
@@ -51,21 +49,22 @@ public sealed class LapisServerProvider(
 
         try
         {
+            if (await importer.IsImportedAsync(cancellationToken))
+                return LibrarySyncResult.Empty;
+
+            var settings = services.GetService<SettingsProvider<global::Lapis.Launcher.Settings.Settings>>()?.CurrentValue;
+
+            if (settings == null)
+                return LibrarySyncResult.Empty;
+
             SetState(LibraryProviderState.Syncing);
 
-            using var serviceScope = services.CreateScope();
+            var connection = new DbConnectionStringBuilder { ConnectionString = settings.Database.ConnectionString };
+            var legacyPath = IServiceProviderExtensions.LegacyDatabasePath(connection);
 
-            var legacy = serviceScope.ServiceProvider.GetService<DatabaseContext>();
+            logger.LogDebug("[Records] Importing {File} once ({Reason})", LegacyDatabaseImporter.FileName, reason);
 
-            if (legacy == null || !await WaitForLegacyMigrationsAsync(legacy, cancellationToken))
-            {
-                SetState(LibraryProviderState.Ready);
-                return LibrarySyncResult.Empty;
-            }
-
-            logger.LogDebug("[Records] Adopting LANCommander.db games ({Reason})", reason);
-
-            var result = await adopter.AdoptAsync(legacy, scope, cancellationToken);
+            var result = await importer.ImportOnceAsync(legacyPath, scope, AppPaths.GetConfigPath(settings.Media.StoragePath), cancellationToken);
 
             SetState(LibraryProviderState.Ready);
             return result;
@@ -78,35 +77,8 @@ public sealed class LapisServerProvider(
         catch (Exception ex)
         {
             SetState(LibraryProviderState.Failed);
-            logger.LogError(ex, "[Records] The server's games couldn't be recorded ({Reason})", reason);
+            logger.LogError(ex, "[Records] LANCommander.db couldn't be imported ({Reason})", reason);
             return LibrarySyncResult.Empty;
-        }
-    }
-
-    /// <summary>Upstream migrates LANCommander.db during its own startup, after this has started.</summary>
-    private async Task<bool> WaitForLegacyMigrationsAsync(DatabaseContext legacy, CancellationToken cancellationToken)
-    {
-        var deadline = DateTime.UtcNow + LegacyMigrationWait;
-
-        while (true)
-        {
-            try
-            {
-                if (!(await legacy.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
-                    return true;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogDebug(ex, "[Records] LANCommander.db isn't readable yet");
-            }
-
-            if (DateTime.UtcNow > deadline)
-            {
-                logger.LogWarning("[Records] LANCommander.db still has pending migrations; its games will be adopted on the next install or start");
-                return false;
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
         }
     }
 

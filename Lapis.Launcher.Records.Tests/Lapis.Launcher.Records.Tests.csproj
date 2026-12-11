@@ -25,7 +25,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Lapis.Launcher.Records\Lapis.Launcher.Records.csproj" />
-    <ProjectReference Include="..\Lapis.Launcher.Data\Lapis.Launcher.Data.csproj" />
     <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />
   </ItemGroup>
 

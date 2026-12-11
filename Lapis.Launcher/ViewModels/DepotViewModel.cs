@@ -327,7 +327,7 @@ public partial class DepotViewModel : ViewModelBase
         var gameService  = scope.ServiceProvider.GetRequiredService<GameService>();
         var mediaService = scope.ServiceProvider.GetRequiredService<MediaService>();
 
-        var localGames = await gameService.GetAsync() ?? [];
+        var localGames = await gameService.ListAsync(g => g.FromServer);
 
         foreach (var game in localGames.Where(g => g.ShowInLibrary).OrderByTitle(g => string.IsNullOrWhiteSpace(g.SortTitle) ? g.Title : g.SortTitle))
         {

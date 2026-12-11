@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Lapis's launcher domain: the canonical game shape (GameEntity), its state, metadata, artwork and
+    capabilities, transfer jobs, connectivity, and the driver interfaces every source, overlay, save backend,
+    presence sink, extension source and the P2P sidecar implement. Pure .NET: no Avalonia, no HTTP, no EF, no
+    SDK, so it builds and tests in isolation. Everything else depends on it, never the other way round.
+  -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lapis.Launcher.Core.Tests" />
+  </ItemGroup>
+
+</Project>

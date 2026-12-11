@@ -57,6 +57,7 @@ public sealed partial class CloudStatusViewModel : ObservableObject, IDisposable
             case nameof(GameActionBarViewModel.IsInstalled):
             case nameof(GameActionBarViewModel.IsOfflineMode):
             case nameof(GameActionBarViewModel.IsRunning):
+            case nameof(GameActionBarViewModel.ShowsServerCloudStatus):
                 Refresh();
                 break;
         }
@@ -72,7 +73,8 @@ public sealed partial class CloudStatusViewModel : ObservableObject, IDisposable
 
     private void Refresh()
     {
-        IsVisible = _actionBar.IsInstalled;
+        // A game no server holds has no server cloud status (its save backups have their own page)
+        IsVisible = _actionBar.IsInstalled && _actionBar.ShowsServerCloudStatus;
 
         if (_actionBar.IsOfflineMode)
             Status = CloudSyncStatus.Offline;

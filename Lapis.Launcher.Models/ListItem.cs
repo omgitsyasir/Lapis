@@ -1,4 +1,4 @@
-﻿using Lapis.Launcher.Data.Models;
+﻿using Lapis.Launcher.Legacy;
 using Lapis.SDK.Helpers;
 using System;
 using System.Collections.Generic;
@@ -57,7 +57,9 @@ namespace Lapis.Launcher.Models
 
             if (game.IsUpdateAvailable())
                 State = ListItemState.UpdateAvailable;
-            else if (game.Installed && File.Exists(manifestPath))
+            // A server's install leaves its manifest; a folder found on this computer (no server holds it) is
+            // installed where it is, and gets one only when it's first played
+            else if (game.Installed && (File.Exists(manifestPath) || (!game.FromServer && Directory.Exists(game.InstallDirectory))))
                 State = ListItemState.Installed;
             else
                 State = ListItemState.NotInstalled;

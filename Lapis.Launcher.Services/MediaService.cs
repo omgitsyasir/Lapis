@@ -1,7 +1,5 @@
-using Lapis.Launcher.Data;
-using Lapis.Launcher.Data.Models;
-using Lapis.Launcher.Models;
-using Microsoft.EntityFrameworkCore;
+using Lapis.Launcher.Legacy;
+using Lapis.Launcher.Services.Catalog;
 using Microsoft.Extensions.Logging;
 using Lapis.SDK;
 using Lapis.SDK.Extensions;
@@ -9,53 +7,38 @@ using Lapis.SDK.Services;
 
 namespace Lapis.Launcher.Services
 {
+    /// <summary>
+    /// Cached media files: games' artwork (rows in <c>records.db</c>'s <c>GameArtwork</c>, written by the library
+    /// sync) and avatars (kept with their user). Files live in the media folder as <c>{FileId}-{Crc32}</c>, or at
+    /// the artwork's own local path.
+    /// </summary>
     public class MediaService(
         ILogger<MediaService> logger,
-        DatabaseContext dbContext,
+        LauncherGameStore store,
         MediaClient mediaClient,
-        SettingsProvider<Settings.Settings> settingsProvider) : BaseDatabaseService<Media>(dbContext, logger)
+        SettingsProvider<Settings.Settings> settingsProvider) : BaseService(logger)
     {
-        public override Task DeleteAsync(Media entity)
+        public Task<Media?> GetAsync(Guid id) => store.GetMediaAsync(id);
+
+        /// <summary>The first of the game's media of <paramref name="type"/>, if any.</summary>
+        public async Task<Media?> GetForGameAsync(Guid gameId, SDK.Enums.MediaType type)
+            => (await store.ListMediaAsync(gameId)).FirstOrDefault(m => m.Type == type);
+
+        public Task<List<Media>> ListForGameAsync(Guid gameId) => store.ListMediaAsync(gameId);
+
+        /// <summary>
+        /// Media that isn't a game's (an avatar) is kept with what owns it; there's nothing to store here.
+        /// </summary>
+        public Task<Media> AddAsync(Media entity) => Task.FromResult(entity);
+
+        public Task<Media> UpdateAsync(Media entity) => Task.FromResult(entity);
+
+        /// <summary>Deletes the media's cached file.</summary>
+        public Task DeleteAsync(Media entity)
         {
             DeleteLocalMediaFile(entity);
 
-            return base.DeleteAsync(entity);
-        }
-
-        public async Task<int> RemoveMissingAsync(IReadOnlyDictionary<Guid, HashSet<Guid>> manifestMediaByGame)
-        {
-            if (manifestMediaByGame.Count == 0)
-                return 0;
-
-            var gameIds = manifestMediaByGame.Keys.ToList();
-
-            var localMedia = await Query(m => m.GameId != null && gameIds.Contains(m.GameId.Value))
-                .ToListAsync();
-
-            var removed = 0;
-
-            foreach (var media in localMedia)
-            {
-                if (manifestMediaByGame[media.GameId!.Value].Contains(media.Id))
-                    continue;
-
-                try
-                {
-                    Logger?.LogInformation(
-                        "Removing media {MediaId} ({MediaType}) for game {GameId} because it no longer exists on the server",
-                        media.Id, media.Type, media.GameId);
-
-                    await DeleteAsync(media);
-
-                    removed++;
-                }
-                catch (Exception ex)
-                {
-                    Logger?.LogError(ex, "Failed to remove stale media {MediaId}", media.Id);
-                }
-            }
-
-            return removed;
+            return Task.CompletedTask;
         }
 
         public bool FileExists(Media entity)
@@ -82,10 +65,13 @@ namespace Lapis.Launcher.Services
         public string GetStoragePath()
             => AppPaths.GetConfigPath(settingsProvider.CurrentValue.Media.StoragePath);
 
-        public string GetImagePath(Media entity)
+        public string GetImagePath(Media? entity)
         {
             if (entity == null)
                 return "";
+
+            if (!string.IsNullOrWhiteSpace(entity.LocalPath))
+                return entity.LocalPath;
 
             return Path.Combine(GetStoragePath(), $"{entity.FileId}-{entity.Crc32}");
         }
@@ -95,14 +81,15 @@ namespace Lapis.Launcher.Services
             using (var op = Logger.BeginOperation("Deleting local media file"))
             {
                 op.Enrich("Id", entity.Id);
-                
+
                 try
                 {
                     var path = GetImagePath(entity);
 
                     op.Enrich("Path", path);
 
-                    if (File.Exists(path))
+                    // Only files in the media folder are the launcher's to delete
+                    if (File.Exists(path) && IsInStorage(path))
                         File.Delete(path);
                 }
                 catch (Exception ex)
@@ -114,11 +101,19 @@ namespace Lapis.Launcher.Services
             }
         }
 
+        private bool IsInStorage(string path)
+        {
+            var root = Path.GetFullPath(GetStoragePath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+            return Path.GetFullPath(path).StartsWith(root, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+
+        /// <summary>Downloads a server's media file into the media folder and records where it is.</summary>
         public async Task<FileInfo> DownloadAsync(Media entity)
         {
-            var path = GetImagePath(entity);
+            var path = Path.Combine(GetStoragePath(), $"{entity.FileId}-{entity.Crc32}");
 
-            return await mediaClient.DownloadAsync(new SDK.Models.Media
+            var file = await mediaClient.DownloadAsync(new SDK.Models.Media
             {
                 Id = entity.Id,
                 FileId = entity.FileId,
@@ -127,6 +122,14 @@ namespace Lapis.Launcher.Services
                 MimeType = entity.MimeType,
                 Type = entity.Type,
             }, path);
+
+            if (file?.Exists == true && entity.GameId != null)
+            {
+                entity.LocalPath = file.FullName;
+                await store.SetMediaPathAsync(entity.Id, file.FullName);
+            }
+
+            return file;
         }
     }
 }

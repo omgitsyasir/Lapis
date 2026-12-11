@@ -66,7 +66,6 @@ public partial class LibraryViewModel : GamesCollectionViewModel
                 var libraryService = scope.ServiceProvider.GetRequiredService<LibraryService>();
                 var mediaService   = scope.ServiceProvider.GetRequiredService<MediaService>();
                 var mediaClient    = scope.ServiceProvider.GetRequiredService<MediaClient>();
-                var dbContext       = scope.ServiceProvider.GetRequiredService<DbContext>();
 
                 if (!IsOfflineMode)
                 {
@@ -79,12 +78,12 @@ public partial class LibraryViewModel : GamesCollectionViewModel
 
                 var items = await libraryService.GetItemsAsync();
                 var results = new List<GameItemViewModel>();
-                var gameModels = new List<Lapis.Launcher.Data.Models.Game>();
+                var gameModels = new List<Lapis.Launcher.Legacy.Game>();
                 var iconPaths = new Dictionary<Guid, string?>();
 
                 foreach (var item in items ?? [])
                 {
-                    if (item.DataItem is not Lapis.Launcher.Data.Models.Game game)
+                    if (item.DataItem is not Lapis.Launcher.Legacy.Game game)
                         continue;
 
                     gameModels.Add(game);
@@ -103,21 +102,13 @@ public partial class LibraryViewModel : GamesCollectionViewModel
                     results.Add(vm);
                 }
 
-                results.AddRange(await Custom.Library.RecordLibrary.ItemsAsync(_serviceProvider, results.Select(r => r.Id))); // CUSTOM: games only records.db knows (this computer's folders)
-
                 // Recently Played: query play sessions for library games, client-side grouping
-                var gameIds = gameModels.Select(g => g.Id).ToHashSet();
-                var allSessions = await dbContext.Set<Lapis.Launcher.Data.Models.PlaySession>()
-                    .Where(ps => ps.GameId != null && gameIds.Contains(ps.GameId.Value) && ps.End != null)
-                    .Select(ps => new { GameId = ps.GameId!.Value, ps.End })
-                    .ToListAsync();
-
-                var recentGameIds = allSessions
-                    .GroupBy(ps => ps.GameId)
-                    .Select(g => new { GameId = g.Key, LastPlayed = g.Max(ps => ps.End) })
-                    .OrderByDescending(x => x.LastPlayed)
+                // (each record keeps its last played time with its playtime)
+                var recentGameIds = gameModels
+                    .Where(g => g.LastPlayedOn != null)
+                    .OrderByDescending(g => g.LastPlayedOn)
                     .Take(15)
-                    .Select(x => x.GameId)
+                    .Select(g => g.Id)
                     .ToList();
 
                 var recentItems = new List<GameItemViewModel>();
@@ -304,7 +295,7 @@ public partial class LibraryViewModel : GamesCollectionViewModel
             using var scope = _serviceProvider.CreateScope();
 
             var gameService = scope.ServiceProvider.GetRequiredService<GameService>();
-            var game = await Custom.Library.RecordLibrary.DetailsAsync(_serviceProvider, gameItem.Id) ?? await gameService.GetDetailsAsync(gameItem.Id, IsOfflineMode); // CUSTOM: record-only games
+            var game = await gameService.GetDetailsAsync(gameItem.Id, IsOfflineMode);
 
             if (game != null)
                 RaiseGameSelected(game);
@@ -318,7 +309,7 @@ public partial class LibraryViewModel : GamesCollectionViewModel
     }
 
     private async Task<string?> GetOrDownloadIconPathAsync(
-        Lapis.Launcher.Data.Models.Game game,
+        Lapis.Launcher.Legacy.Game game,
         MediaService mediaService,
         MediaClient mediaClient)
     {

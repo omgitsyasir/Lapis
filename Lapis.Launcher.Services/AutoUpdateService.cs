@@ -1,7 +1,6 @@
 using Lapis.SDK.Services;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Game = Lapis.Launcher.Data.Models.Game;
+using Game = Lapis.Launcher.Legacy.Game;
 
 namespace Lapis.Launcher.Services
 {
@@ -18,9 +17,7 @@ namespace Lapis.Launcher.Services
         /// <summary>Checks every installed game that takes updates and queues the ones with an update.</summary>
         public async Task CheckAllAsync(CancellationToken cancellationToken = default)
         {
-            var games = await gameService
-                .Query(g => g.Installed && g.AutoUpdate)
-                .ToListAsync(cancellationToken);
+            var games = await gameService.ListAsync(g => g.FromServer && g.Installed && g.AutoUpdate);
 
             foreach (var game in games)
             {

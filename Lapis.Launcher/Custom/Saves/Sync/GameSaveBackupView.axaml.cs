@@ -1,3 +1,4 @@
+using Lapis.Launcher.Core.Saves;
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -104,7 +105,7 @@ public sealed partial class GameSaveBackupViewModel(
             return;
         }
 
-        _recordId = target.Record.Id;
+        _recordId = target.RecordId;
         IsAvailable = true;
 
         var serverGame = target.SdkSyncsServer;
@@ -113,7 +114,7 @@ public sealed partial class GameSaveBackupViewModel(
             ? "This game's saves already sync with its server each time you play. Lapis can also keep copies in your save backup folder (Settings → Save Backups)."
             : "Lapis keeps copies of this game's saves in your save backup folder (Settings → Save Backups) each time you stop playing, and restores the newest before you play.";
 
-        if (target.Manifest.SavePaths?.Any() != true)
+        if (target.SavePaths.Count == 0)
             Description += " It has no save paths yet, so there's nothing to back up.";
 
         var folderOnly = new SaveSyncPolicy { Providers = [LocalFolderSync.ProviderKey] };
@@ -123,7 +124,7 @@ public sealed partial class GameSaveBackupViewModel(
         Choices.Add(new SaveBackupChoice(serverGame ? "Server sync and save folder" : "Save folder", folderOnly));
         Choices.Add(new SaveBackupChoice(serverGame ? "Server sync only" : "Off", new SaveSyncPolicy { Disabled = true }));
 
-        SelectedChoice = target.Record.SaveSyncPolicy switch
+        SelectedChoice = target.Policy switch
         {
             null => Choices[0],
             { Disabled: true } => Choices[2],
@@ -136,7 +137,7 @@ public sealed partial class GameSaveBackupViewModel(
 
     private void ShowState(SaveSyncTarget target)
     {
-        var last = coordinator.LastSync(target.Record.Id);
+        var last = coordinator.LastSync(target.RecordId);
 
         LastSyncText = last == null
             ? "Not synced yet."

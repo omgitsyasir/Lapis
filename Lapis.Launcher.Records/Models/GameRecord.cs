@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Lapis.Launcher.Core.Saves;
 
 namespace Lapis.Launcher.Records.Models;
 
@@ -45,11 +46,28 @@ public class GameRecord
     /// <summary>JSON column: how the game's saves sync; null for the launcher's default.</summary>
     public SaveSyncPolicy? SaveSyncPolicy { get; set; }
 
+    /// <summary>
+    /// Kept out of the library: an addon that installs into its base game's folder (it has a record so its
+    /// install state and metadata live here, but it's shown with its base game).
+    /// </summary>
+    public bool Hidden { get; set; }
+
     public virtual ICollection<GameIdentityAlias> Aliases { get; set; } = new List<GameIdentityAlias>();
     public virtual ICollection<SourceBinding> SourceBindings { get; set; } = new List<SourceBinding>();
     public virtual ICollection<GameLayer> Layers { get; set; } = new List<GameLayer>();
     public virtual ICollection<GameSavePath> SavePaths { get; set; } = new List<GameSavePath>();
     public virtual ICollection<GameConfigPath> ConfigPaths { get; set; } = new List<GameConfigPath>();
+
+    /// <summary>What a game page shows about it (description, credits, taxonomy, protection); one row or none.</summary>
+    public virtual GameMetadataEntry? Metadata { get; set; }
+
+    /// <summary>Its install on this computer, from any source; one row or none.</summary>
+    public virtual GameInstallation? Installation { get; set; }
+
+    public virtual ICollection<GameArtwork> Artwork { get; set; } = new List<GameArtwork>();
+
+    /// <summary>What each server says about the game (version, type, tools...): one per server it's on.</summary>
+    public virtual ICollection<ServerCatalogEntry> ServerEntries { get; set; } = new List<ServerCatalogEntry>();
 
     [NotMapped]
     public GameIdentity Identity => GameIdentity.Parse(CanonicalId);
@@ -205,9 +223,9 @@ public class GameSavePath : GamePathEntry;
 public class GameConfigPath : GamePathEntry;
 
 /// <summary>
-/// A play session the launcher ran itself, for a game no server records sessions for (a local game, or one from
-/// a server that isn't the active one). Not loaded with the record; ending one adds it to the record's
-/// <see cref="GameRecord.ProgressionState"/>.
+/// A play session: one the launcher ran itself, or one a server recorded (<see cref="ServerSessionId"/>, synced
+/// from its library). Not loaded with the record; the record's <see cref="GameRecord.ProgressionState"/> is the
+/// sum of its ended sessions.
 /// </summary>
 [Table("LocalPlaySessions")]
 public class LocalPlaySession
@@ -225,4 +243,10 @@ public class LocalPlaySession
     /// <summary>The Lapis device id of the machine it ran on.</summary>
     [MaxLength(64)]
     public string? DeviceId { get; set; }
+
+    /// <summary>The server user it was played as, when known.</summary>
+    public Guid? UserId { get; set; }
+
+    /// <summary>The server's id for it, for a session synced from a server; null for one Lapis ran.</summary>
+    public Guid? ServerSessionId { get; set; }
 }

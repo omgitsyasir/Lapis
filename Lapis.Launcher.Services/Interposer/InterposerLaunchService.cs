@@ -10,23 +10,23 @@ namespace Lapis.Launcher.Services.Interposer;
 /// </summary>
 public sealed class InterposerLaunchService(ISettingsProvider settingsProvider, ILogger<InterposerLaunchService> logger)
 {
-    public InterposerOptions GetOptions(Data.Models.Game game) =>
+    public InterposerOptions GetOptions(Legacy.Game game) =>
         InterposerOptions.For(GetManifest(game), settingsProvider.CurrentValue.Interposer);
 
     /// <summary>
     /// Whether the game joins the server's network relay when the player has made no choice for it:
     /// when it has a LAN mode the relay carries and the relay is turned on in the launcher's settings.
     /// </summary>
-    public bool JoinsRelayByDefault(Data.Models.Game game) =>
+    public bool JoinsRelayByDefault(Legacy.Game game) =>
         settingsProvider.CurrentValue.NetworkRelay.Enabled && SupportsRelay(game);
 
     /// <summary>Whether the game has a LAN mode the relay carries.</summary>
-    public bool SupportsRelay(Data.Models.Game game) => SDK.Services.RelayClient.SupportsRelay(GetManifest(game));
+    public bool SupportsRelay(Legacy.Game game) => SDK.Services.RelayClient.SupportsRelay(GetManifest(game));
 
     /// <summary>The settings the launcher keeps for itself, which every game starts from.</summary>
     public SDK.Models.Settings Settings => settingsProvider.CurrentValue;
 
-    private SDK.Models.Manifest.Game GetManifest(Data.Models.Game game)
+    private SDK.Models.Manifest.Game GetManifest(Legacy.Game game)
     {
         SDK.Models.Manifest.Game? manifest = null;
 
@@ -54,7 +54,7 @@ public sealed class InterposerLaunchService(ISettingsProvider settingsProvider, 
     /// Whether the Interposer, rather than the launcher, shows the game's rich presence. The launcher
     /// stays out of the way then: two clients would take turns replacing each other's activity.
     /// </summary>
-    public bool HandlesRichPresence(Data.Models.Game game)
+    public bool HandlesRichPresence(Legacy.Game game)
     {
         if (!OperatingSystem.IsWindows())
             return false;

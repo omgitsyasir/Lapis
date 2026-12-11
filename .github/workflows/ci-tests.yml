@@ -114,7 +114,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+      - name: Launcher core
+        run: bash .github/scripts/run-tests.sh Lapis.Launcher.Core.Tests/Lapis.Launcher.Core.Tests.csproj core
       - name: Launcher services
+        if: success() || failure()
         run: bash .github/scripts/run-tests.sh Lapis.Launcher.Services.Tests/Lapis.Launcher.Services.Tests.csproj services
       - name: Launcher records
         if: success() || failure()

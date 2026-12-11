@@ -1,4 +1,3 @@
-using Lapis.Launcher.Data;
 using Lapis.Launcher.Services.ScriptDebugging;
 using Lapis.Launcher.Services.Tests.Helpers;
 using Lapis.SDK;
@@ -6,7 +5,6 @@ using Lapis.SDK.Enums;
 using Lapis.SDK.Helpers;
 using Lapis.SDK.PowerShell.Debugging;
 using Lapis.SDK.Services;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shouldly;
@@ -44,30 +42,34 @@ public sealed class ScriptDebugWorkspaceServiceTests : IDisposable
         catch (Exception) { }
     }
 
-    private DatabaseContext CreateContext(bool installed)
+    private TestRecords CreateContext(bool installed)
     {
-        var context = new DatabaseContext(
-            NullLoggerFactory.Instance,
-            new DbContextOptionsBuilder().UseInMemoryDatabase($"ScriptWorkspace-{Guid.NewGuid()}").Options);
+        var records = new TestRecords();
 
-        var game = GameFactory.Make("Test Game", _gameId, installed: installed);
-        game.InstallDirectory = installed ? _installDirectory : string.Empty;
+        Task.Run(async () =>
+        {
+            var game = await records.ImportAsync("Test Game", _gameId);
 
-        context.Games!.Add(game);
-        context.SaveChanges();
+            if (installed)
+            {
+                game.Installed = true;
+                game.InstallDirectory = _installDirectory;
+                await records.Store.SaveInstallAsync(game);
+            }
+        }).GetAwaiter().GetResult();
 
-        return context;
+        return records;
     }
 
-    private ScriptDebugWorkspaceService CreateSubject(DatabaseContext context, bool offline = false, ServerScriptCatalog? catalog = null)
+    private ScriptDebugWorkspaceService CreateSubject(TestRecords context, bool offline = false, ServerScriptCatalog? catalog = null)
     {
         var connection = new Mock<IConnectionClient>();
         connection.Setup(c => c.IsOfflineMode()).Returns(offline);
         connection.Setup(c => c.IsConnected()).Returns(!offline);
 
-        // Only the database and the manifest helpers are exercised; the server-facing graph is null!.
+        // Only records.db and the manifest helpers are exercised; the server-facing graph is null!.
         var gameService = new GameService(
-            context, NullLogger<GameService>.Instance, null!, null!, null!, null!, null!, null!, connection.Object, null!, null!);
+            context.Store, NullLogger<GameService>.Instance, null!, null!, null!, null!, null!, null!, connection.Object, null!, null!);
 
         var gameClient = new GameClient(
             NullLogger<GameClient>.Instance, null!, null!, null!, null!, connection.Object, null!, null!, null!, null!, null!, null!, null!);

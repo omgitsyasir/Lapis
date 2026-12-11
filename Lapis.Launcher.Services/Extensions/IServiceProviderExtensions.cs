@@ -1,6 +1,7 @@
 ﻿using Emzi0767.NtfsDataStreams;
-using Lapis.Launcher.Data;
-using Microsoft.EntityFrameworkCore;
+using Lapis.Launcher.Records;
+using Lapis.Launcher.Records.Import;
+using Lapis.Launcher.Services.Catalog;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Data.Common;
@@ -14,6 +15,20 @@ namespace Lapis.Launcher.Services.Extensions
 {
     public static class IServiceProviderExtensions
     {
+        /// <summary>
+        /// Where the retired <c>LANCommander.db</c> is (the settings' old connection string, under the data folder).
+        /// It's only ever read, once, by <see cref="LegacyDatabaseImporter"/>.
+        /// </summary>
+        public static string LegacyDatabasePath(DbConnectionStringBuilder connectionString)
+        {
+            var dataSource = connectionString.ContainsKey("Data Source") ? connectionString["Data Source"] as string : null;
+
+            if (string.IsNullOrWhiteSpace(dataSource))
+                dataSource = LegacyDatabaseImporter.FileName;
+
+            return Path.IsPathRooted(dataSource) ? dataSource : AppPaths.GetConfigPath(dataSource);
+        }
+
         public static IServiceProvider InitializeLANCommander(this IServiceProvider serviceProvider)
         {
             var settingsProvider = serviceProvider.GetService<SettingsProvider<Settings.Settings>>();
@@ -58,35 +73,27 @@ namespace Lapis.Launcher.Services.Extensions
                 }
                 #endregion
 
-                #region Migrate Database
-                using (var db = scope.ServiceProvider.GetService<DatabaseContext>())
+                #region Migrate records.db and import LANCommander.db once
+                try
                 {
-                    if (db.Database.GetPendingMigrations().Any())
+                    // records.db is the launcher's only database; GameRecordStore backs it up before migrating
+                    var records = scope.ServiceProvider.GetRequiredService<GameRecordStore>();
+                    records.EnsureMigrated();
+
+                    var legacyPath = LegacyDatabasePath(connectionStringBuilder);
+                    var serverKey = scope.ServiceProvider.GetService<IServerKeySource>()?.Current ?? "";
+
+                    if (File.Exists(legacyPath) && serverKey.Length > 0)
                     {
-                        logger?.LogDebug("Migrations are pending!");
+                        var importer = scope.ServiceProvider.GetRequiredService<LegacyDatabaseImporter>();
+                        var mediaFolder = AppPaths.GetConfigPath(settingsProvider.CurrentValue.Media.StoragePath);
 
-                        string backupPath;
-                        string dataSource = connectionStringBuilder["Data Source"] as string;
-
-                        if (Directory.Exists(settingsProvider.CurrentValue.Database.BackupsPath))
-                            backupPath = settingsProvider.CurrentValue.Database.BackupsPath;
-                        else
-                            backupPath = AppPaths.GetConfigPath(settingsProvider.CurrentValue.Database.BackupsPath);
-
-                        if (!File.Exists(dataSource))
-                            dataSource = AppPaths.GetConfigPath(dataSource);
-
-                        var backupName = Path.Combine(backupPath, $"LANCommander.db.{DateTime.Now.ToString("dd-MM-yyyy-HH.mm.ss")}.bak");
-
-                        if (File.Exists(dataSource))
-                        {
-                            logger?.LogDebug("Database already exists, backing up as {BackupName}", backupName);
-                            File.Copy(dataSource, backupName);
-                        }
-
-                        logger?.LogDebug("Migrating database...");
-                        db.Database.Migrate();
+                        Task.Run(() => importer.ImportOnceAsync(legacyPath, serverKey, mediaFolder)).GetAwaiter().GetResult();
                     }
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogError(ex, "Could not migrate records.db or import LANCommander.db; the import is retried on the next start");
                 }
                 #endregion
 

@@ -8,12 +8,14 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Lapis.Launcher.Core.Catalog;
 using Lapis.Launcher.Custom.Discover;
 using Lapis.Launcher.Records;
 using Lapis.Launcher.Records.Models;
 using Lapis.SDK;
 using Lapis.SDK.Enums;
 using Media = Lapis.SDK.Models.Media;
+using MediaType = Lapis.SDK.Enums.MediaType;
 using Microsoft.Extensions.Logging;
 
 namespace Lapis.Launcher.Custom.Library;
@@ -24,12 +26,17 @@ namespace Lapis.Launcher.Custom.Library;
 /// <c>MediaClient.GetLocalPath</c> gives a <see cref="Media"/>, with a file id derived from the canonical id and the
 /// kind (<see cref="FileId"/>), so the game page's own media code finds them through <see cref="MediaFor"/>. Keyed by
 /// canonical id (aliases too), so art fetched before a record exists (a Discover download) is found once it does.
+/// With a catalog, the files are also recorded as the record's artwork in records.db, beside the store page's
+/// metadata (description, credits, genres, release date, DRM and account notices, screenshots), so a game from Steam
+/// opens complete offline.
 /// </summary>
 public sealed class RecordArtwork(
     IHttpClientFactory http,
     Func<string> storageFolder,
     SteamStore? store = null,
-    ILogger<RecordArtwork>? logger = null)
+    ILogger<RecordArtwork>? logger = null,
+    ICatalogService? catalog = null,
+    IGameMetadataStore? metadataStore = null)
 {
     /// <summary>The <see cref="Media.Crc32"/> every cached file carries: not a checksum, just Lapis's marker.</summary>
     public const string Crc = "lapisart";
@@ -126,10 +133,57 @@ public sealed class RecordArtwork(
                 saved = true; // A landscape header beats no cover
         }
 
-        if (saved)
+        var recorded = await CacheMetadataAsync(appId, cancellationToken);
+
+        if (saved || recorded)
             RaiseChanged();
 
         return saved;
+    }
+
+    /// <summary>
+    /// Records a Steam game's store page and saved artwork in its record (when there's one): metadata fills gaps,
+    /// never overwriting a server's. Never throws; false when nothing was recorded.
+    /// </summary>
+    public async Task<bool> CacheMetadataAsync(int appId, CancellationToken cancellationToken = default)
+    {
+        if (appId <= 0 || catalog == null || metadataStore == null)
+            return false;
+
+        try
+        {
+            var key = CatalogKey.ForSteam(appId);
+
+            if (await catalog.ResolveAsync(key, cancellationToken) is not { HasRecord: true } game)
+                return false;
+
+            var images = new List<ArtworkImage>();
+
+            foreach (var (type, kind) in new[] { (MediaType.Cover, ArtworkKind.Poster), (MediaType.Background, ArtworkKind.Hero), (MediaType.Logo, ArtworkKind.Logo) })
+            {
+                if (FindFor(key.ToString(), type) is { } path)
+                    images.Add(new ArtworkImage(kind, path));
+            }
+
+            var metadata = GameMetadata.Empty;
+
+            if (store != null && (game.Metadata.IsEmpty || game.Metadata.Source == SteamMetadata.Source || game.Metadata.Description == null)
+                && await store.DetailsAsync(appId, cancellationToken) is { } details)
+            {
+                metadata = SteamMetadata.From(details, DateTime.UtcNow);
+                images.AddRange(SteamMetadata.Screenshots(details));
+            }
+
+            if (metadata.IsEmpty && images.Count == 0)
+                return false;
+
+            return await metadataStore.SaveAsync(game.Id, metadata with { Source = metadata.Source ?? SteamMetadata.Source }, images, replace: false, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogDebug(ex, "[Library] Steam metadata for {AppId} couldn't be recorded", appId);
+            return false;
+        }
     }
 
     /// <summary>
@@ -144,7 +198,7 @@ public sealed class RecordArtwork(
         try
         {
             var wanted = records
-                .Where(r => RecordLibrary.IsRecordOnly(r) && Find(r, MediaType.Cover) == null)
+                .Where(r => RecordLibrary.IsRecordOnly(r) && (Find(r, MediaType.Cover) == null || r.Metadata?.Description == null || r.Artwork.Count == 0))
                 .Select(r => DiscoverLibrary.SteamAppId(r.CanonicalId))
                 .OfType<int>()
                 .Where(id => _tried.TryAdd(id, 0))

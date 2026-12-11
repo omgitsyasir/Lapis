@@ -1,4 +1,4 @@
-﻿using Lapis.Launcher.Data.Models;
+﻿using Lapis.Launcher.Legacy;
 using Microsoft.Extensions.Logging;
 
 namespace Lapis.Launcher.Services

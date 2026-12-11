@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Lapis.Launcher.Custom;
 using Lapis.Launcher.Custom.Library;
 using Lapis.Launcher.Custom.Sources;
+using Lapis.Launcher.Records;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -15,15 +16,26 @@ public sealed class ExternalToolTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "lapis-tools-" + Guid.NewGuid().ToString("N"));
     private readonly LapisStore _store;
+    private readonly Microsoft.Extensions.DependencyInjection.ServiceProvider _records;
 
     public ExternalToolTests()
     {
         Directory.CreateDirectory(_folder);
-        _store = new LapisStore(Path.Combine(_folder, "lapis.db"));
+
+        // records.db, as the launcher has it: transfer jobs and the key/value store in one file
+        var records = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(
+            new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddLapisRecords(Path.Combine(_folder, "records.db")));
+        _records = records;
+        var store = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<GameRecordStore>(records);
+        _store = new LapisStore(store.DatabasePath, store.EnsureMigrated);
     }
+
+    private Lapis.Launcher.Core.Acquisition.ITransferJobStore Jobs()
+        => Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Lapis.Launcher.Core.Acquisition.ITransferJobStore>(_records);
 
     public void Dispose()
     {
+        _records.Dispose();
         SqliteConnection.ClearAllPools();
 
         try
@@ -33,6 +45,27 @@ public sealed class ExternalToolTests : IDisposable
         catch (IOException)
         {
         }
+    }
+
+    [Fact]
+    public void Runs_kept_by_an_older_launcher_move_to_transfer_jobs_once()
+    {
+        var tool = EchoTool();
+        _store.Set(ExternalToolRunHistory.Key, System.Text.Json.JsonSerializer.Serialize(
+            new[] { new { id = Guid.NewGuid(), tool, appId = 620, title = "Portal 2", installRoot = _folder, startedAt = DateTime.Now, status = "Running", progress = 40.0, log = new[] { "40%" } } },
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+
+        var history = new ExternalToolRunHistory(Jobs(), _store);
+        var run = Assert.Single(history.Load());
+
+        Assert.Equal("Portal 2", run.Title);
+        Assert.Equal(40, run.Progress);
+        Assert.Null(_store.Get(ExternalToolRunHistory.Key));
+
+        var job = Assert.Single(Jobs().ListAsync(Lapis.Launcher.Core.Acquisition.TransferKind.ToolRun).GetAwaiter().GetResult());
+        Assert.Equal("steam:620", job.CatalogKey.ToString());
+        Assert.Equal(tool.Name, job.SourceLabel);
+        Assert.Single(history.Load());
     }
 
     [Fact]
@@ -194,7 +227,7 @@ public sealed class ExternalToolTests : IDisposable
     [Fact]
     public async Task Runs_outlive_the_launcher_and_one_it_closed_under_can_be_resumed()
     {
-        var history = new ExternalToolRunHistory(_store);
+        var history = new ExternalToolRunHistory(Jobs(), _store);
         var settings = new LocalLibrarySettings(_store);
         var context = new ExternalToolContext(620, "Portal 2", Path.Combine(_folder, "Installs"));
 
@@ -227,7 +260,7 @@ public sealed class ExternalToolTests : IDisposable
     [Fact]
     public void The_history_keeps_the_newest_runs_and_the_end_of_their_output()
     {
-        var history = new ExternalToolRunHistory(_store);
+        var history = new ExternalToolRunHistory(Jobs(), _store);
         var runs = Enumerable.Range(0, ExternalToolRunHistory.MaxRuns + 5)
             .Select(i => new ExternalToolRun(EchoTool(), new ExternalToolContext(i + 1, $"Game {i}", _folder), _ => { }))
             .ToList();

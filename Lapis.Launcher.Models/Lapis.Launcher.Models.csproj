@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
 	<DefineConstants>WINDOWS</DefineConstants>
@@ -12,8 +12,21 @@
     <DefineConstants>MAC</DefineConstants>
   </PropertyGroup>
 
+  <!-- Legacy/: upstream's launcher entity shapes, now plain classes filled from records.db (removed in Phase 4) -->
+
   <ItemGroup>
-    <ProjectReference Include="..\Lapis.Launcher.Data\Lapis.Launcher.Data.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Features" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Scripting.Common" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.Common" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Settings\Lapis.Launcher.Settings.csproj" />
   </ItemGroup>
 

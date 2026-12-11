@@ -9,7 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using Lapis.Launcher.Services;
 using Lapis.Launcher.ViewModels.Packaging;
 using Lapis.Launcher.ViewModels.Components;
-using Lapis.Launcher.Data.Models;
+using Lapis.Launcher.Legacy;
 using Lapis.Launcher.Services;
 using Lapis.Launcher.Services.Import;
 using Lapis.Launcher.Services.Plugins;
@@ -761,7 +761,7 @@ public partial class ShellViewModel : ViewModelBase
 
             var gameService = scope.ServiceProvider.GetRequiredService<GameService>();
 
-            var game = await Custom.Library.RecordLibrary.DetailsAsync(_serviceProvider, gameId) ?? await gameService.GetDetailsAsync(gameId, IsOfflineMode); // CUSTOM: record-only games
+            var game = await gameService.GetDetailsAsync(gameId, IsOfflineMode);
 
             if (game != null)
                 OnGameSelected(this, game);

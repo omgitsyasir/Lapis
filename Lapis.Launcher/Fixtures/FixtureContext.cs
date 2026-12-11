@@ -3,7 +3,6 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
-using Lapis.Launcher.Data;
 using Lapis.Launcher.Services;
 using Lapis.Launcher.Services.Extensions;
 using Lapis.Launcher.Services.Platform;
@@ -15,7 +14,6 @@ using Lapis.Launcher.ViewModels;
 using Lapis.Launcher.Views;
 using Lapis.SDK.Extensions;
 using Lapis.SDK.Providers;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -152,12 +150,11 @@ public sealed class FixtureContext : IDisposable
         services.AddSingleton<IServerConfigurationRefresher, FixtureConfigurationRefresher>();
 
         services.AddLANCommanderClient<Settings.Settings>();
-        services.AddLANCommanderLauncher();
+        // An empty scratch records.db, so a stray query never reads the user's library
+        var recordsPath = Path.Combine(Path.GetTempPath(), "Lapis.Fixtures", $"records-{Guid.NewGuid():N}.db");
+        Directory.CreateDirectory(Path.GetDirectoryName(recordsPath)!);
 
-        // An empty in-memory database, so a stray query fails instead of reading the user's library.
-        services.RemoveAll<DbContextOptions<DatabaseContext>>();
-        services.RemoveAll<DbContextOptions>();
-        services.AddDbContext<DbContext, DatabaseContext>(options => options.UseSqlite("Data Source=:memory:"));
+        services.AddLANCommanderLauncher(options => options.RecordsPath = recordsPath);
 
         // Persist to a scratch file: a fixture that changes a setting must never touch the user's.
         var settingsPath = Path.Combine(Path.GetTempPath(), "Lapis.Fixtures", Settings.Settings.SETTINGS_FILE_NAME);

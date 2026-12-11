@@ -156,7 +156,7 @@ public sealed class InstallScanService(IServiceProvider services, ILogger<Instal
         try
         {
             using var scope = services.CreateScope();
-            var all = await scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Services.GameService>().GetAsync();
+            var all = await scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Services.GameService>().ListAsync(g => g.FromServer);
 
             return all.Where(g => g.Installed && !string.IsNullOrWhiteSpace(g.InstallDirectory))
                 .Select(g => (g.Id, g.InstallDirectory!)).ToList();

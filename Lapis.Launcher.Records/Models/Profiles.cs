@@ -43,20 +43,3 @@ public sealed record LegacyImportProfile
     public Guid? InstalledVersionId { get; init; }
     public DateTime? InstalledOn { get; init; }
 }
-
-/// <summary>Which save sync providers a game uses, by key, in order of preference.</summary>
-public sealed record SaveSyncPolicy
-{
-    public int SchemaVersion { get; init; } = 1;
-
-    /// <summary>Provider keys (e.g. <c>lapis-server</c>, <c>local-folder</c>); empty for the launcher's default.</summary>
-    public IReadOnlyList<string> Providers { get; init; } = [];
-
-    /// <summary>The game's saves don't sync at all.</summary>
-    public bool Disabled { get; init; }
-
-    public bool Equals(SaveSyncPolicy? other)
-        => other is not null && SchemaVersion == other.SchemaVersion && Disabled == other.Disabled && Providers.SequenceEqual(other.Providers);
-
-    public override int GetHashCode() => HashCode.Combine(SchemaVersion, Disabled, Providers.Count);
-}

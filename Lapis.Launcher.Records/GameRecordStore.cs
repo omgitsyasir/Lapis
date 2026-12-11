@@ -1,3 +1,4 @@
+using Lapis.Launcher.Records.Import;
 using Lapis.Launcher.Records.Models;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Lapis.Launcher.Records;
 
-/// <summary>Opens, migrates and reads <c>records.db</c>.</summary>
+/// <summary>
+/// Opens, migrates and reads <c>records.db</c>. Migrating also imports the retired <c>lapis.db</c> beside it
+/// once (<see cref="LapisDbImporter"/>); <c>LANCommander.db</c> is imported by <see cref="LegacyDatabaseImporter"/>,
+/// which needs the server it was a copy of.
+/// </summary>
 public sealed class GameRecordStore(IDbContextFactory<LapisRecordsContext> contexts, ILogger<GameRecordStore>? logger = null)
 {
     private readonly ILogger _logger = logger ?? (ILogger)NullLogger.Instance;
@@ -31,26 +36,67 @@ public sealed class GameRecordStore(IDbContextFactory<LapisRecordsContext> conte
         }
     }
 
+    /// <summary>
+    /// <see cref="MigrateAsync"/> for callers that can't await (the key/value store's first use): runs on the
+    /// thread pool, so it never waits on the caller's synchronization context.
+    /// </summary>
+    public void EnsureMigrated() => Task.Run(() => MigrateAsync()).GetAwaiter().GetResult();
+
+    /// <summary>The records.db file this store works on.</summary>
+    public string DatabasePath
+    {
+        get
+        {
+            using var context = contexts.CreateDbContext();
+            return new SqliteConnectionStringBuilder(context.Database.GetConnectionString()).DataSource;
+        }
+    }
+
+    /// <summary>Whether migrations have finished in this process.</summary>
+    public bool IsMigrated
+    {
+        get
+        {
+            lock (_migrateGate)
+                return _migrated is { IsCompletedSuccessfully: true };
+        }
+    }
+
     private async Task MigrateCoreAsync(CancellationToken cancellationToken)
     {
-        await using var context = await contexts.CreateDbContextAsync(cancellationToken);
+        await using var context = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
-        var pending = (await context.Database.GetPendingMigrationsAsync(cancellationToken)).ToList();
+        var pending = (await context.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).ToList();
         var path = new SqliteConnectionStringBuilder(context.Database.GetConnectionString()).DataSource;
 
         if (pending.Count > 0)
         {
-            var applied = (await context.Database.GetAppliedMigrationsAsync(cancellationToken)).Any();
+            var applied = (await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
 
             if (applied && !string.IsNullOrEmpty(path) && path != ":memory:" && File.Exists(path))
                 Backup(path, pending[^1]);
 
             _logger.LogInformation("[Records] Applying {Count} migration(s) to {Path}", pending.Count, path);
-            await context.Database.MigrateAsync(cancellationToken);
+            await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
         }
 
         if (path != ":memory:")
-            await context.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", cancellationToken);
+            await context.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", cancellationToken).ConfigureAwait(false);
+
+        if (!string.IsNullOrEmpty(path) && path != ":memory:")
+        {
+            try
+            {
+                var connection = (SqliteConnection)context.Database.GetDbConnection();
+                await context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+                LapisDbImporter.ImportOnce(connection, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, LapisDbImporter.FileName), _logger);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The old file stays; the next start tries again
+                _logger.LogWarning(ex, "[Records] Couldn't import {File}", LapisDbImporter.FileName);
+            }
+        }
     }
 
     /// <summary>Copies the database at <paramref name="path"/> with SQLite's online backup. Returns the copy's path.</summary>
@@ -235,5 +281,9 @@ public sealed class GameRecordStore(IDbContextFactory<LapisRecordsContext> conte
             .Include(r => r.SourceBindings)
             .Include(r => r.Layers)
             .Include(r => r.SavePaths)
-            .Include(r => r.ConfigPaths);
+            .Include(r => r.ConfigPaths)
+            .Include(r => r.Metadata)
+            .Include(r => r.Installation)
+            .Include(r => r.Artwork)
+            .Include(r => r.ServerEntries);
 }

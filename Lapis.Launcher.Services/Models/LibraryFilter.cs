@@ -1,4 +1,4 @@
-﻿using Lapis.Launcher.Data.Models;
+﻿using Lapis.Launcher.Legacy;
 using Lapis.Launcher.Services;
 using Lapis.Launcher.Services.Extensions;
 using Lapis.SDK.Extensions;

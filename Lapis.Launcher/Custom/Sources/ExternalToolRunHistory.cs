@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.Tasks;
+using Lapis.Launcher.Core.Acquisition;
+using Lapis.Launcher.Core.Catalog;
 using Microsoft.Extensions.Logging;
 
 namespace Lapis.Launcher.Custom.Sources;
@@ -41,12 +44,16 @@ public sealed record ExternalToolRunRecord
 }
 
 /// <summary>
-/// The external tool runs Downloads shows, kept in <c>lapis.db</c> (<c>sources:runs</c>, newest first, at most
-/// <see cref="MaxRuns"/>) so they outlive the launcher: a run still going when it closed comes back interrupted.
+/// The external tool runs Downloads shows, kept as <see cref="TransferKind.ToolRun"/> transfer jobs in records.db
+/// (newest first, at most <see cref="MaxRuns"/>) so they outlive the launcher: a run still going when it closed comes
+/// back interrupted. The tool as it ran, the game and the run's details are the job's driver state. Runs kept by
+/// older launchers (<c>sources:runs</c> in the key/value table) are moved over on first load.
 /// </summary>
-public sealed class ExternalToolRunHistory(LapisStore store, ILogger<ExternalToolRunHistory>? logger = null)
+public sealed class ExternalToolRunHistory(ITransferJobStore jobs, LapisStore? legacy = null, ILogger<ExternalToolRunHistory>? logger = null)
 {
+    /// <summary>Where older launchers kept the runs (a key/value entry).</summary>
     public const string Key = "sources:runs";
+    public const string DriverKey = "external-tool";
     public const int MaxRuns = 20;
     public const int KeptLogLines = 50;
 
@@ -58,7 +65,17 @@ public sealed class ExternalToolRunHistory(LapisStore store, ILogger<ExternalToo
         try
         {
             lock (_gate)
-                return store.Get(Key) is { } json ? JsonSerializer.Deserialize<List<ExternalToolRunRecord>>(json, Json) ?? [] : [];
+            {
+                MoveLegacyRuns();
+
+                return Run(() => jobs.ListAsync(TransferKind.ToolRun, MaxRuns))
+                    .Select(FromJob)
+                    .Where(r => r.HasValue)
+                    .Select(r => r!.Value)
+                    .OrderBy(r => r.Order)
+                    .Select(r => r.Record)
+                    .ToList();
+            }
         }
         catch (Exception ex)
         {
@@ -68,10 +85,93 @@ public sealed class ExternalToolRunHistory(LapisStore store, ILogger<ExternalToo
     }
 
     public void Save(IEnumerable<ExternalToolRun> runs)
+        => Save(runs.Take(MaxRuns).Select(ExternalToolRunRecord.From).ToList());
+
+    private void Save(IReadOnlyList<ExternalToolRunRecord> records)
     {
-        var records = runs.Take(MaxRuns).Select(ExternalToolRunRecord.From).ToList();
+        var now = DateTime.UtcNow;
+        var list = records.Take(MaxRuns).Select((r, i) => ToJob(r, i, now)).ToList();
 
         lock (_gate)
-            store.Set(Key, JsonSerializer.Serialize(records, Json));
+            Run(async () => { await jobs.ReplaceAsync(TransferKind.ToolRun, list); return 0; });
+    }
+
+    private void MoveLegacyRuns()
+    {
+        if (legacy?.Get(Key) is not { } json)
+            return;
+
+        try
+        {
+            var records = JsonSerializer.Deserialize<List<ExternalToolRunRecord>>(json, Json) ?? [];
+
+            if (Run(() => jobs.ListAsync(TransferKind.ToolRun, 1)).Count == 0)
+                Run(async () => { await jobs.ReplaceAsync(TransferKind.ToolRun, records.Take(MaxRuns).Select((r, i) => ToJob(r, i, DateTime.UtcNow)).ToList()); return 0; });
+
+            legacy.Set(Key, null);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "[Sources] The older run history couldn't be moved over");
+        }
+    }
+
+    private static T Run<T>(Func<Task<T>> work) => Task.Run(work).GetAwaiter().GetResult();
+
+    /// <summary>What a job keeps of a run beyond the job's own fields.</summary>
+    private sealed record RunState(ExternalTool Tool, int AppId, string InstallRoot, ExternalToolRunStatus Status, int? ExitCode, string? LastLine, bool AddedToLibrary, int Order);
+
+    public static TransferJob ToJob(ExternalToolRunRecord run, int order, DateTime now) => new()
+    {
+        Id = run.Id,
+        Kind = TransferKind.ToolRun,
+        Status = run.Status switch
+        {
+            ExternalToolRunStatus.Running => TransferStatus.Running,
+            ExternalToolRunStatus.Succeeded => TransferStatus.Completed,
+            ExternalToolRunStatus.Failed => TransferStatus.Failed,
+            ExternalToolRunStatus.Stopped => TransferStatus.Cancelled,
+            _ => TransferStatus.Interrupted,
+        },
+        CatalogKey = run.AppId > 0 ? CatalogKey.ForSteam(run.AppId) : default,
+        Title = run.Title,
+        SourceKind = GameSourceKind.Depot,
+        DriverKey = DriverKey,
+        SourceLabel = run.Tool.Name,
+        Destination = run.InstallRoot,
+        Progress = run.Progress,
+        LogTail = run.Log.TakeLast(KeptLogLines).ToList(),
+        Error = run.Status == ExternalToolRunStatus.Failed ? new TransferError("tool-failed", run.LastLine ?? $"The tool exited with {run.ExitCode}") : null,
+        DriverState = JsonSerializer.Serialize(new RunState(run.Tool, run.AppId, run.InstallRoot, run.Status, run.ExitCode, run.LastLine, run.AddedToLibrary, order), Json),
+        CreatedOn = run.StartedAt == default ? now : run.StartedAt.ToUniversalTime(),
+        StartedOn = run.StartedAt == default ? null : run.StartedAt.ToUniversalTime(),
+        UpdatedOn = now,
+    };
+
+    private static (ExternalToolRunRecord Record, int Order)? FromJob(TransferJob job)
+    {
+        if (job.DriverKey != DriverKey || job.DriverState == null)
+            return null;
+
+        var state = JsonSerializer.Deserialize<RunState>(job.DriverState, Json);
+
+        if (state == null)
+            return null;
+
+        return (new ExternalToolRunRecord
+        {
+            Id = job.Id,
+            Tool = state.Tool,
+            AppId = state.AppId,
+            Title = job.Title,
+            InstallRoot = state.InstallRoot,
+            StartedAt = (job.StartedOn ?? job.CreatedOn).ToLocalTime(),
+            Status = state.Status,
+            ExitCode = state.ExitCode,
+            Progress = job.Progress,
+            LastLine = state.LastLine,
+            AddedToLibrary = state.AddedToLibrary,
+            Log = job.LogTail,
+        }, state.Order);
     }
 }

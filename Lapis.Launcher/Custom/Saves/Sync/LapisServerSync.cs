@@ -1,3 +1,4 @@
+using Lapis.Launcher.Core.Saves;
 using System;
 using System.IO;
 using System.Threading;
@@ -57,7 +58,7 @@ public sealed class LapisServerSync(SaveClient saves, IConnectionClient connecti
             return null;
 
         // The upload route takes the game id from the manifest: the server's game, not the record
-        var manifest = ManifestHelper.Deserialize<ManifestGame>(ManifestHelper.Serialize(target.Manifest));
+        var manifest = SaveTargetManifest.Read(target);
         manifest.Id = gameId;
 
         await using var stream = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read);

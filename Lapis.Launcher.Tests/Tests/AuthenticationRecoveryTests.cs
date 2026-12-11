@@ -122,7 +122,7 @@ public class AuthenticationRecoveryTests
     internal sealed class RecoveryFixture : IAsyncDisposable // CUSTOM: shared with the zero-gate boot tests
     {
         private readonly HttpClient _httpClient;
-        private readonly SqliteConnection _database = new("Data Source=:memory:");
+        private readonly string _records = Path.Combine(Path.GetTempPath(), $"lapis-auth-{Guid.NewGuid():N}.db");
         private readonly ServiceProvider _services;
         private readonly AuthenticationSession _session;
         public RecoveryHandler Handler { get; } = new();
@@ -160,12 +160,7 @@ public class AuthenticationRecoveryTests
             services.AddHttpClient();
             services.AddSingleton<IServerConfigurationRefresher, NoopRefresher>();
             services.AddLANCommanderClient<Launcher.Settings.Settings>();
-            services.AddLANCommanderLauncher();
-            _database.Open();
-            services.RemoveAll<DbContextOptions<Launcher.Data.DatabaseContext>>();
-            services.RemoveAll<DbContextOptions>();
-            services.AddDbContext<Microsoft.EntityFrameworkCore.DbContext, Launcher.Data.DatabaseContext>(
-                options => options.UseSqlite(_database));
+            services.AddLANCommanderLauncher(o => o.RecordsPath = _records);
             services.AddOptions<Launcher.Settings.Settings>().Configure(options =>
             {
                 options.Authentication = settings.Authentication;
@@ -190,7 +185,7 @@ public class AuthenticationRecoveryTests
                 NullLogger<BeaconClient>.Instance, new NoNetworkInterfaces()));
             configure?.Invoke(services); // CUSTOM: extra registrations
             _services = services.BuildServiceProvider();
-            _services.GetRequiredService<Launcher.Data.DatabaseContext>().Database.EnsureCreated();
+            _services.GetRequiredService<Lapis.Launcher.Records.GameRecordStore>().EnsureMigrated();
             var settingsProvider = _services.GetRequiredService<SettingsProvider<Launcher.Settings.Settings>>();
             ViewModel = new MainWindowViewModel(_services, Connection, authentication, settingsProvider);
         }
@@ -201,7 +196,13 @@ public class AuthenticationRecoveryTests
             await _services.DisposeAsync();
             _session.Dispose();
             _httpClient.Dispose();
-            await _database.DisposeAsync();
+            SqliteConnection.ClearAllPools();
+
+            foreach (var file in new[] { _records, _records + "-wal", _records + "-shm" })
+            {
+                try { File.Delete(file); }
+                catch (IOException) { }
+            }
         }
     }
 

@@ -33,7 +33,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Lapis.Launcher.Services\Lapis.Launcher.Services.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Models\Lapis.Launcher.Models.csproj" />
-    <ProjectReference Include="..\Lapis.Launcher.Data\Lapis.Launcher.Data.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Settings\Lapis.Launcher.Settings.csproj" />
     <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />
     <ProjectReference Include="..\Lapis.PluginManagement\Lapis.PluginManagement.csproj" />

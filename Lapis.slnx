@@ -4,7 +4,7 @@
   </Folder>
   <Folder Name="/Lapis.Launcher/">
     <Project Path="Lapis.Custom.WinePipeRelay/Lapis.Custom.WinePipeRelay.csproj" />
-    <Project Path="Lapis.Launcher.Data\Lapis.Launcher.Data.csproj" />
+    <Project Path="Lapis.Launcher.Core\Lapis.Launcher.Core.csproj" />
     <Project Path="Lapis.Launcher.Models\Lapis.Launcher.Models.csproj" />
     <Project Path="Lapis.Launcher.Plugins\Lapis.Launcher.Plugins.csproj" />
     <Project Path="Lapis.Launcher.Records\Lapis.Launcher.Records.csproj" />
@@ -29,6 +29,7 @@
     <Project Path="Lapis.Server.Data\Lapis.Server.Data.csproj" />
   </Folder>
   <Folder Name="/Lapis.Tests/">
+    <Project Path="Lapis.Launcher.Core.Tests\Lapis.Launcher.Core.Tests.csproj" />
     <Project Path="Lapis.Launcher.IntegrationTests\Lapis.Launcher.IntegrationTests.csproj" />
     <Project Path="Lapis.Launcher.Records.Tests\Lapis.Launcher.Records.Tests.csproj" />
     <Project Path="Lapis.Launcher.Services.Tests\Lapis.Launcher.Services.Tests.csproj" />

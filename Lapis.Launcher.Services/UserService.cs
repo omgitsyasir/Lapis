@@ -1,36 +1,37 @@
-﻿using Lapis.Launcher.Data;
-using Lapis.Launcher.Data.Models;
-using Microsoft.EntityFrameworkCore;
+using Lapis.Launcher.Legacy;
+using Lapis.Launcher.Services.Catalog;
 using Microsoft.Extensions.Logging;
 
 namespace Lapis.Launcher.Services
 {
+    /// <summary>The active server's users this launcher has seen (name, alias, avatar), kept in <c>records.db</c>.</summary>
     public class UserService(
         ILogger<UserService> logger,
-        DatabaseContext dbContext,
-        AuthenticationService authenticationService) : BaseDatabaseService<User>(dbContext, logger)
+        LauncherGameStore store,
+        AuthenticationService authenticationService) : BaseService(logger)
     {
-        public override async Task<User> GetAsync(Guid id)
+        public Task<User?> GetAsync(Guid id) => store.GetUserAsync(id);
+
+        public Task<User?> GetCurrentUser() => store.GetUserAsync(authenticationService.GetUserId());
+
+        public async Task<User> AddAsync(User user)
         {
-            return await Context
-                .Users
-                .AsQueryable()
-                .Include(u => u.Avatar)
-                .FirstOrDefaultAsync(u => u.Id == id);
+            await store.SaveUserAsync(user);
+            return user;
         }
 
-        public async Task<User> GetCurrentUser()
+        public async Task<User> UpdateAsync(User user)
         {
-            return await Context
-                .Users
-                .AsQueryable()
-                .Include(u => u.Avatar)
-                .FirstOrDefaultAsync(u => u.Id == authenticationService.GetUserId());
+            await store.SaveUserAsync(user);
+            return user;
         }
-        
-        public async Task<string> GetAliasAsync(Guid id)
+
+        public async Task<string?> GetAliasAsync(Guid id)
         {
             var user = await GetAsync(id);
+
+            if (user == null)
+                return null;
 
             return String.IsNullOrWhiteSpace(user.Alias) ? user.UserName : user.Alias;
         }

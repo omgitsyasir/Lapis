@@ -9,13 +9,13 @@ using Microsoft.Extensions.Logging;
 namespace Lapis.Launcher.Custom;
 
 /// <summary>
-/// Lapis's own small SQLite file (<c>lapis.db</c> in the Lapis data folder), beside the upstream
-/// <c>LANCommander.db</c> rather than in it, so upstream migrations never see Lapis tables. Holds what
-/// the launcher keeps between runs for Lapis features: a key/value table (server capabilities, the
-/// signed-in user, bridge profiles and their local override, achievement lists) and the queue of
-/// achievement unlocks waiting for the server, achievement progress (<c>Lapis_AchievementProgress</c>,
+/// The launcher's key/value state and small queues, in <c>records.db</c>'s <c>Lapis_*</c> tables (created by its
+/// EF migrations; the retired <c>lapis.db</c> is copied in once by <c>LapisDbImporter</c>): a key/value table (server
+/// capabilities, the signed-in user, bridge profiles and their local override, achievement lists, settings) and the
+/// queue of achievement unlocks waiting for the server, achievement progress (<c>Lapis_AchievementProgress</c>,
 /// with what's still to send marked pending), and the servers the player has added (<c>Lapis_ServerProfiles</c>,
-/// through <see cref="Servers.ServerProfileStore"/>).
+/// through <see cref="Servers.ServerProfileStore"/>). Plain SQL on these tables, as before: they keep text columns.
+/// A store on a file of its own (tests) creates the tables itself.
 /// </summary>
 public sealed class LapisStore
 {
@@ -24,9 +24,13 @@ public sealed class LapisStore
     private readonly object _gate = new();
     private bool _initialized;
 
-    public LapisStore(ILogger<LapisStore>? logger = null)
-        : this(System.IO.Path.Combine(AppPaths.GetConfigDirectory(), "lapis.db"), logger)
+    private readonly Action? _beforeFirstOpen;
+
+    /// <summary>A store on records.db, which <paramref name="beforeFirstOpen"/> migrates (EF creates the tables).</summary>
+    public LapisStore(string path, Action beforeFirstOpen, ILogger<LapisStore>? logger = null)
+        : this(path, logger)
     {
+        _beforeFirstOpen = beforeFirstOpen;
     }
 
     public LapisStore(string path, ILogger<LapisStore>? logger = null)
@@ -289,6 +293,15 @@ public sealed class LapisStore
 
     private SqliteConnection Open()
     {
+        if (!_initialized && _beforeFirstOpen != null)
+        {
+            lock (_gate)
+            {
+                if (!_initialized)
+                    _beforeFirstOpen();
+            }
+        }
+
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
 

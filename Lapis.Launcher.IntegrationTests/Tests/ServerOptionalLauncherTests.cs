@@ -4,7 +4,6 @@ using System.Net.Http;
 using Lapis.Launcher.Custom;
 using Lapis.Launcher.Custom.Library;
 using Lapis.Launcher.Custom.Servers;
-using Lapis.Launcher.Data;
 using Lapis.Launcher.Records;
 using Lapis.Launcher.Services.Extensions;
 using Lapis.SDK;
@@ -79,10 +78,12 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         var server = coordinator.Providers.OfType<LapisServerProvider>().Single();
         server.State.ShouldBe(LibraryProviderState.Unavailable);
 
-        var items = await RecordLibrary.ItemsAsync(services, []);
+        // The library reads records.db through the same service the library page uses
+        using var scope = services.CreateScope();
+        var items = await scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Services.LibraryService>().GetItemsAsync();
         var item = items.ShouldHaveSingleItem();
-        item.Title.ShouldBe("Packed Game");
-        item.IsInstalled.ShouldBeTrue();
+        item.Name.ShouldBe("Packed Game");
+        item.State.ShouldBe(Lapis.Launcher.Models.ListItemState.Installed);
 
         File.Exists(AppPaths.GetConfigPath("records.db")).ShouldBeTrue();
         network.Count.ShouldBe(0);
@@ -140,11 +141,11 @@ public sealed class ServerOptionalLauncherTests : IDisposable
     }
 
     /// <summary>
-    /// With the real database registrations (no in-memory swap), LANCommander.db's context gets its own options,
-    /// not records.db's, and every service Lapis registers resolves.
+    /// With the real registrations, records.db in the data folder is the launcher's only database (the key/value
+    /// store included), and every service Lapis registers resolves.
     /// </summary>
     [Fact]
-    public void Every_Lapis_service_resolves_and_LANCommander_db_keeps_its_own_options()
+    public void Every_Lapis_service_resolves_on_records_db_alone()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -161,8 +162,9 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
 
-        var database = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
-        database.Database.GetConnectionString().ShouldNotBeNull().ShouldContain("LANCommander.db");
+        var records = scope.ServiceProvider.GetRequiredService<GameRecordStore>();
+        records.DatabasePath.ShouldBe(Path.Combine(_folder, "Data", LapisRecordsContext.FileName));
+        scope.ServiceProvider.GetRequiredService<LapisStore>().Path.ShouldBe(records.DatabasePath);
 
         var failures = new List<string>();
 
@@ -181,7 +183,7 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         failures.ShouldBeEmpty();
     }
 
-    /// <summary>The launcher's registrations as <c>App.ConfigureServices</c> makes them, with an in-memory LANCommander.db.</summary>
+    /// <summary>The launcher's registrations as <c>App.ConfigureServices</c> makes them (records.db in the test's data folder).</summary>
     private static ServiceProvider BuildLauncher(Action<IServiceCollection> configure)
     {
         var services = new ServiceCollection();
@@ -193,11 +195,6 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         services.AddLANCommanderClient<Settings.Settings>();
         services.AddLANCommanderLauncher();
         services.AddCustomClient();
-
-        foreach (var d in services.Where(s => s.ServiceType == typeof(DbContextOptions<DatabaseContext>) || s.ServiceType == typeof(DbContextOptions)).ToList())
-            services.Remove(d);
-
-        services.AddDbContext<DatabaseContext>(o => o.UseInMemoryDatabase($"it-{Guid.NewGuid()}"));
 
         configure(services);
         return services.BuildServiceProvider();

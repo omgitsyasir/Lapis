@@ -1,13 +1,11 @@
-﻿using Lapis.Launcher.Data;
+﻿using Lapis.Launcher.Records;
+using Lapis.Launcher.Services.Catalog;
 using Lapis.Launcher.Services.Import;
-using Lapis.Launcher.Services.Import.Factories;
-using Lapis.Launcher.Services.Import.Importers;
 using Lapis.Launcher.Services.Packaging;
 using Lapis.Launcher.Services.Interposer;
 using Lapis.Launcher.Services.ScriptDebugging;
 using Lapis.SDK.Abstractions;
 using Lapis.SDK.PowerShell.Debugging;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Lapis.SDK.PowerShell;
@@ -18,21 +16,28 @@ namespace Lapis.Launcher.Services.Extensions
     {
         public ILogger? Logger { get; set; }
         public string? ServerAddress { get; set; }
+
+        /// <summary>Where records.db is; the Lapis data folder's when not set.</summary>
+        public string? RecordsPath { get; set; }
     }
 
     public static class ServiceCollectionExtensions
     {
         public static IServiceCollection AddLANCommanderLauncher(this IServiceCollection services, Action<LANCommanderOptions>? configure = null)
         {
-            services.AddDbContext<DbContext, DatabaseContext>(options =>
-            {
-                options.EnableSensitiveDataLogging();
-            });
-
             #region Register Client
             var options = new LANCommanderOptions();
 
             configure?.Invoke(options);
+
+            // records.db is the launcher's only database
+            if (services.All(d => d.ServiceType != typeof(GameRecordStore)))
+                services.AddLapisRecords(options.RecordsPath);
+
+            if (services.All(d => d.ServiceType != typeof(IServerKeySource)))
+                services.AddSingleton<IServerKeySource, SettingsServerKeySource>();
+
+            services.AddSingleton<LauncherGameStore>();
 
             services.AddSingleton<MessageBusService>();
             services.AddSingleton<AuthenticationService>();
@@ -84,44 +89,21 @@ namespace Lapis.Launcher.Services.Extensions
             services.AddScoped<ScriptDebugRunner>();
 
             services.AddSingleton<ImportManagerService>();
-            services.AddScoped<CollectionService>();
             services.AddScoped<CommandLineService>();
-            services.AddScoped<CompanyService>();
             services.AddScoped<InstallService>();
             services.AddScoped<AutoUpdateService>();
-            services.AddScoped<EngineService>();
             services.AddScoped<GameService>();
-            services.AddScoped<GenreService>();
             services.AddScoped<ImportService>();
             services.AddScoped<LibraryService>();
             services.AddScoped<UserService>();
             services.AddScoped<DepotService>();
             services.AddScoped<MediaService>();
-            services.AddScoped<MultiplayerModeService>();
-            services.AddScoped<PlatformService>();
             services.AddScoped<PlaySessionService>();
             services.AddScoped<ProfileService>();
-            services.AddScoped<RedistributableService>();
             services.AddScoped<ToolService>();
             services.AddScoped<SaveService>();
-            services.AddScoped<TagService>();
             services.AddSingleton<UpdateService>();
             
-            #region Import
-
-            services.AddScoped<ImportContextFactory>();
-            
-            services.AddScoped<CollectionImporter>();
-            services.AddScoped<DeveloperImporter>();
-            services.AddScoped<EngineImporter>();
-            services.AddScoped<GameImporter>();
-            services.AddScoped<GenreImporter>();
-            services.AddScoped<PlatformImporter>();
-            services.AddScoped<PublisherImporter>();
-            services.AddScoped<TagImporter>();
-            services.AddScoped<MediaImporter>();
-            services.AddScoped<ToolImporter>();
-            #endregion
 
             return services;
         }

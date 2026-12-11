@@ -5,19 +5,15 @@ using System.Linq;
 using System.Threading.Tasks;
 using Lapis.Launcher.Records;
 using Lapis.Launcher.Records.Models;
-using Lapis.Launcher.ViewModels.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using DataGame = Lapis.Launcher.Data.Models.Game;
-using SdkGame = Lapis.SDK.Models.Game;
 
 namespace Lapis.Launcher.Custom.Library;
 
 /// <summary>
-/// The library's view of games only <c>records.db</c> knows (this computer's folders, never a server's game, which
-/// <c>LANCommander.db</c> already lists), hooked into upstream's library (<c>LibraryViewModel</c>: the list and
-/// opening a game) and the game page's action bar (installed state). Each hook does nothing for any other id,
-/// and nothing without Lapis services (the fixtures).
+/// Helpers for games no server holds (this computer's folders, stores): the library lists them with every other
+/// record (<c>LauncherGameStore</c>); these open a record's page from anywhere and reload the library when a sync
+/// changes records. Each does nothing without Lapis services (the fixtures).
 /// </summary>
 public static class RecordLibrary
 {
@@ -28,71 +24,6 @@ public static class RecordLibrary
     /// <summary>Whether it can be played here: its base layer's folder is there.</summary>
     public static bool IsInstalled(GameRecord record)
         => record.BaseLayer?.RootPath is { Length: > 0 } root && Directory.Exists(root);
-
-    /// <summary>Library items for the record-only games whose ids aren't among <paramref name="shown"/>.</summary>
-    public static async Task<IReadOnlyList<GameItemViewModel>> ItemsAsync(IServiceProvider services, IEnumerable<Guid> shown)
-    {
-        if (services.GetService<GameRecordStore>() is not { } store)
-            return [];
-
-        try
-        {
-            var known = shown.ToHashSet();
-            var artwork = services.GetService<RecordArtwork>();
-
-            return (await store.ListAsync())
-                .Where(r => IsRecordOnly(r) && !known.Contains(r.Id))
-                .Select(r => artwork?.Find(r, SDK.Enums.MediaType.Cover) is { } cover
-                    ? new GameItemViewModel(ToDataGame(r), cover, "image/jpeg", inLibrary: true, showInLibraryBadge: false)
-                    : new GameItemViewModel(ToDataGame(r), inLibrary: true, showInLibraryBadge: false))
-                .ToList();
-        }
-        catch (Exception ex)
-        {
-            services.GetService<ILogger<GameRecordStore>>()?.LogWarning(ex, "[Library] This computer's games couldn't be listed");
-            return [];
-        }
-    }
-
-    /// <summary>The game page's model for a record-only game; null for any other id.</summary>
-    public static async Task<SdkGame?> DetailsAsync(IServiceProvider services, Guid id)
-    {
-        if (await RecordOnlyAsync(services, id) is not { } record)
-            return null;
-
-        var game = new SdkGame
-        {
-            Id = record.Id,
-            Title = record.Title,
-            SortTitle = record.SortTitle,
-            Singleplayer = true,
-            ReleasedOn = DateTime.MinValue,
-            Media = services.GetService<RecordArtwork>()?.MediaFor(record) ?? [],
-        };
-
-        Projections.AddOrUpdate(game, record.Id);
-        return game;
-    }
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SdkGame, object> Projections = new();
-
-    /// <summary>
-    /// Whether <paramref name="game"/> is a record-only game's page model (from <see cref="DetailsAsync"/>), which
-    /// no server holds: the game page asks no server about it (hooked where it loads tools).
-    /// </summary>
-    public static bool IsRecordOnly(SdkGame? game) => game != null && Projections.TryGetValue(game, out _);
-
-    /// <summary>
-    /// For a record-only game, tells the action bar it's in the library and whether it's installed (and where),
-    /// so it offers Play; nothing for any other id.
-    /// </summary>
-    public static async Task ApplyToActionBarAsync(IServiceProvider services, Guid id, Action<bool, string?> apply)
-    {
-        if (await RecordOnlyAsync(services, id) is not { } record)
-            return;
-
-        apply(IsInstalled(record), record.BaseLayer?.RootPath);
-    }
 
     /// <summary>
     /// The id the game page opens a record by: its own id when no server holds it, else its game on
@@ -180,31 +111,4 @@ public static class RecordLibrary
             artwork.Changed += artworkHandler;
         }
     }
-
-    private static async Task<GameRecord?> RecordOnlyAsync(IServiceProvider services, Guid id)
-    {
-        if (id == Guid.Empty || services.GetService<GameRecordStore>() is not { } store)
-            return null;
-
-        try
-        {
-            return await store.GetAsync(id) is { } record && IsRecordOnly(record) ? record : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static DataGame ToDataGame(GameRecord record) => new()
-    {
-        Id = record.Id,
-        Title = record.Title,
-        SortTitle = record.SortTitle,
-        Installed = IsInstalled(record),
-        InstallDirectory = record.BaseLayer?.RootPath,
-        Singleplayer = true,
-        AutoUpdate = false,
-        ShowInLibrary = true,
-    };
 }

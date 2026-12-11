@@ -1,4 +1,4 @@
-using Lapis.Launcher.Data.Models;
+using Lapis.Launcher.Legacy;
 using Lapis.Launcher.Models;
 using Lapis.SDK.Enums;
 using Lapis.SDK.Exceptions;
@@ -13,8 +13,8 @@ using Lapis.SDK.Plugins.Events;
 using Lapis.SDK.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Game = Lapis.Launcher.Data.Models.Game;
-using Tool = Lapis.Launcher.Data.Models.Tool;
+using Game = Lapis.Launcher.Legacy.Game;
+using Tool = Lapis.Launcher.Legacy.Tool;
 
 namespace Lapis.Launcher.Services
 {

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Copies made here would flow into the launcher's output beside the executable; the launcher
        deploys the Interposer's binaries under Data\Libraries\ itself. -->
@@ -20,8 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Lapis.Launcher.Data\Lapis.Launcher.Data.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Core\Lapis.Launcher.Core.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Models\Lapis.Launcher.Models.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Records\Lapis.Launcher.Records.csproj" />
     <ProjectReference Include="..\Lapis.Packaging\Lapis.Packaging.csproj" />
     <ProjectReference Include="..\Lapis.PluginManagement\Lapis.PluginManagement.csproj" />
     <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />

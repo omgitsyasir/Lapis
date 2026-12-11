@@ -1,4 +1,4 @@
-﻿using Lapis.Launcher.Data.Models;
+﻿using Lapis.Launcher.Legacy;
 using System;
 using System.Collections.Generic;
 using System.Linq;

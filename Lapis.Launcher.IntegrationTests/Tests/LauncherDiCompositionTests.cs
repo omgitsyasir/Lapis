@@ -1,4 +1,3 @@
-using Lapis.Launcher.Data;
 using Lapis.Launcher.Services;
 using Lapis.Launcher.Services.Extensions;
 using Lapis.SDK.Extensions;
@@ -66,7 +65,7 @@ public class LauncherDiCompositionTests
 
     /// <summary>
     /// Replicates the Avalonia launcher's <c>App.axaml.cs.ConfigureServices</c> with two swaps:
-    /// EF InMemory in place of file-backed SQLite, and a no-op <see cref="IServerConfigurationRefresher"/>
+    /// a scratch records.db in place of the data folder's, and a no-op <see cref="IServerConfigurationRefresher"/>
     /// so no HTTP calls fire during construction.
     /// </summary>
     private static IServiceCollection BuildLauncherServices()
@@ -79,16 +78,8 @@ public class LauncherDiCompositionTests
         services.AddSingleton<IServerConfigurationRefresher>(NoopRefresher.Instance);
 
         services.AddLANCommanderClient<Settings.Settings>();
-        services.AddLANCommanderLauncher();
-
-        // The launcher registers DatabaseContext using only EnableSensitiveDataLogging, so
-        // OnConfiguring would otherwise call UseSqlite via AppPaths. Replace with EF InMemory.
-        var dbDescriptors = services
-            .Where(s => s.ServiceType == typeof(DbContextOptions<DatabaseContext>) ||
-                        s.ServiceType == typeof(DbContextOptions))
-            .ToList();
-        foreach (var d in dbDescriptors) services.Remove(d);
-        services.AddDbContext<DatabaseContext>(o => o.UseInMemoryDatabase($"di-{Guid.NewGuid()}"));
+        // records.db in a scratch file of its own, never the data folder's
+        services.AddLANCommanderLauncher(o => o.RecordsPath = Path.Combine(Path.GetTempPath(), $"lapis-di-{Guid.NewGuid():N}.db"));
 
         return services;
     }

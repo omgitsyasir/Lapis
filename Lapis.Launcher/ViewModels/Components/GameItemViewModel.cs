@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Lapis.Launcher.Data.Models;
+using Lapis.Launcher.Legacy;
 using Lapis.SDK.Enums;
 
 namespace Lapis.Launcher.ViewModels.Components;

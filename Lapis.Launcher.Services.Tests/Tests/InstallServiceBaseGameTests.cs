@@ -2,7 +2,6 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using Lapis.Launcher.Data;
 using Lapis.Launcher.Models;
 using Lapis.Launcher.Services.Tests.Helpers;
 using Lapis.SDK;
@@ -13,7 +12,6 @@ using Lapis.SDK.Helpers;
 using Lapis.SDK.Models;
 using Lapis.SDK.Plugins;
 using Lapis.SDK.Services;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -34,7 +32,7 @@ public sealed class InstallServiceBaseGameTests : IDisposable
     private static readonly Guid GoldbergId = Guid.NewGuid();
 
     private readonly string _installRoot = Path.Combine(Path.GetTempPath(), $"lc-install-base-{Guid.NewGuid():N}");
-    private readonly DbContextOptions _databaseOptions;
+    private readonly TestRecords _records = new();
     private readonly HttpClient _httpClient;
     private readonly AuthenticationSession _session;
     private ServiceProvider? _services;
@@ -43,17 +41,12 @@ public sealed class InstallServiceBaseGameTests : IDisposable
     {
         Directory.CreateDirectory(_installRoot);
 
-        _databaseOptions = new DbContextOptionsBuilder().UseInMemoryDatabase($"InstallServiceBaseGame-{Guid.NewGuid()}").Options;
-
-        var halfLife = GameFactory.Make("Half-Life", HalfLifeId);
-        var naturalSelection = GameFactory.Make("Natural Selection", NaturalSelectionId, type: GameType.Mod);
-        naturalSelection.BaseGameId = HalfLifeId;
-
-        using (var context = new DatabaseContext(NullLoggerFactory.Instance, _databaseOptions))
+        // Both games as the library sync stored them
+        Task.Run(async () =>
         {
-            context.Games!.AddRange(halfLife, naturalSelection);
-            context.SaveChanges();
-        }
+            await _records.ImportAsync("Half-Life", HalfLifeId);
+            await _records.ImportAsync("Natural Selection", NaturalSelectionId, m => { m.Type = GameType.Mod; m.BaseGameId = HalfLifeId; });
+        }).GetAwaiter().GetResult();
 
         var settings = TestSettingsProvider.Create();
         settings.CurrentValue.Authentication.ServerAddress = new Uri("https://server.test");
@@ -83,6 +76,7 @@ public sealed class InstallServiceBaseGameTests : IDisposable
         _services?.Dispose();
         _session.Dispose();
         _httpClient.Dispose();
+        _records.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
         try { Directory.Delete(_installRoot, recursive: true); }
         catch (Exception) { }
@@ -128,10 +122,9 @@ public sealed class InstallServiceBaseGameTests : IDisposable
     [Fact]
     public async Task Loading_dependent_games_brings_in_addons_a_fresh_context_has_not_seen()
     {
-        await using var context = new DatabaseContext(NullLoggerFactory.Instance, _databaseOptions);
-        var gameService = new GameService(context, NullLogger<GameService>.Instance, null!, null!, null!, null!, null!, null!, null!, null!, null!);
+        var gameService = new GameService(_records.Store, NullLogger<GameService>.Instance, null!, null!, null!, null!, null!, null!, null!, null!, null!);
 
-        var halfLife = await gameService.GetAsync(HalfLifeId);
+        var halfLife = (await _records.Store.GetAsync(HalfLifeId, withDependents: false))!;
         halfLife.DependentGames.ShouldBeEmpty();
 
         await gameService.LoadDependentGamesAsync(halfLife);
@@ -141,20 +134,17 @@ public sealed class InstallServiceBaseGameTests : IDisposable
 
     private async Task SetHalfLifeInstalledAsync(bool installed)
     {
-        // Each change goes through its own context, as the UI's scopes do
-        await using var context = new DatabaseContext(NullLoggerFactory.Instance, _databaseOptions);
+        // Each change is its own write, as the UI's scopes do
+        var halfLife = (await _records.Store.GetAsync(HalfLifeId))!;
+        halfLife.Installed = installed;
+        halfLife.InstallDirectory = installed ? Path.Combine(_installRoot, "Half-Life") : null;
 
-        var halfLife = await context.Games!.FindAsync(HalfLifeId);
-        halfLife!.Installed = installed;
-
-        await context.SaveChangesAsync();
+        await _records.Store.SaveInstallAsync(halfLife);
     }
 
-    private async Task<Data.Models.Game> FindAsync(Guid id)
+    private async Task<Legacy.Game> FindAsync(Guid id)
     {
-        await using var context = new DatabaseContext(NullLoggerFactory.Instance, _databaseOptions);
-
-        return (await context.Games!.FindAsync(id))!;
+        return (await _records.Store.GetAsync(id))!;
     }
 
     private void AssertQueuedInOrder(InstallService subject)
@@ -178,11 +168,10 @@ public sealed class InstallServiceBaseGameTests : IDisposable
 
     private InstallService CreateSubject()
     {
-        // Each queue operation resolves its own GameService over its own context
+        // Each queue operation resolves its own GameService, reading records.db afresh
         var services = new ServiceCollection();
-        services.AddScoped(_ => new DatabaseContext(NullLoggerFactory.Instance, _databaseOptions));
-        services.AddScoped(provider => new GameService(
-            provider.GetRequiredService<DatabaseContext>(), NullLogger<GameService>.Instance,
+        services.AddScoped(_ => new GameService(
+            _records.Store, NullLogger<GameService>.Instance,
             null!, null!, null!, null!, null!, null!, null!, null!, null!));
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
 

@@ -1,163 +1,118 @@
-using Lapis.Launcher.Data;
-using Lapis.Launcher.Data.Models;
 using Lapis.Launcher.Services.Tests.Helpers;
 using Lapis.SDK.Enums;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 using Xunit;
+using SdkMedia = Lapis.SDK.Models.Manifest.Media;
 
 namespace Lapis.Launcher.Services.Tests.Tests;
 
-public class MediaServiceTests : IDisposable
+/// <summary>A server game's media, recorded in records.db with the file cached in the media folder.</summary>
+public class MediaServiceTests : IAsyncLifetime
 {
-    private readonly string _storagePath =
-        Path.Combine(Path.GetTempPath(), $"MediaServiceTests-{Guid.NewGuid():N}");
+    private readonly TestRecords _records = new();
 
-    private static DatabaseContext CreateContext() =>
-        new(
-            NullLoggerFactory.Instance,
-            new DbContextOptionsBuilder()
-                .UseInMemoryDatabase($"MediaServiceTests-{Guid.NewGuid()}")
-                .Options);
+    public Task InitializeAsync() => _records.Records.MigrateAsync();
 
-    private MediaService CreateSubject(DatabaseContext context)
+    public async Task DisposeAsync() => await _records.DisposeAsync();
+
+    private MediaService CreateSubject()
     {
         var settings = new Settings.Settings();
+        settings.Media.StoragePath = _records.MediaFolder;
 
-        settings.Media.StoragePath = _storagePath;
-
-        // Only the local database and file system are exercised, so the SDK client is never touched.
-        return new MediaService(
-            NullLogger<MediaService>.Instance,
-            context,
-            mediaClient: null!,
-            TestSettingsProvider.Create(settings));
+        // Only records.db and the file system are exercised, so the SDK client is never touched
+        return new MediaService(NullLogger<MediaService>.Instance, _records.Store, mediaClient: null!, TestSettingsProvider.Create(settings));
     }
 
-    private Media CreateCachedMedia(Guid gameId, MediaType type)
+    private static SdkMedia Media(MediaType type) => new()
     {
-        var media = new Media
-        {
-            Id = Guid.NewGuid(),
-            FileId = Guid.NewGuid(),
-            GameId = gameId,
-            Type = type,
-            Crc32 = "abcd1234",
-        };
+        Id = Guid.NewGuid(),
+        FileId = Guid.NewGuid(),
+        Type = type,
+        Crc32 = "abcd1234",
+        MimeType = "image/jpeg",
+    };
 
-        Directory.CreateDirectory(_storagePath);
-        File.WriteAllText(Path.Combine(_storagePath, $"{media.FileId}-{media.Crc32}"), "cached");
-
-        return media;
+    private string Cache(SdkMedia media)
+    {
+        var path = Path.Combine(_records.MediaFolder, $"{media.FileId}-{media.Crc32}");
+        File.WriteAllText(path, "cached");
+        return path;
     }
 
     [Fact]
-    public async Task RemoveMissingAsync_DeletesRecordAndFileForMediaTheServerNoLongerHas()
+    public async Task Imported_media_is_listed_and_files_already_cached_are_found()
     {
-        await using var context = CreateContext();
+        var cover = Media(MediaType.Cover);
+        var hero = Media(MediaType.Background);
+        var coverPath = Cache(cover);
+        var id = Guid.NewGuid();
 
-        var game = GameFactory.Make("Quake");
-        var kept = CreateCachedMedia(game.Id, MediaType.Cover);
-        var removed = CreateCachedMedia(game.Id, MediaType.Background);
+        var pending = await _records.Store.ImportServerGameAsync(
+            new SDK.Models.Manifest.Game { Id = id, Title = "Quake", Media = [cover, hero] }, true, _records.MediaFolder);
 
-        context.Games!.Add(game);
-        context.Media!.AddRange(kept, removed);
-        await context.SaveChangesAsync();
+        // Only what isn't cached yet is left to download
+        pending.Select(m => m.Id).ShouldBe([hero.Id]);
 
-        var subject = CreateSubject(context);
+        var subject = CreateSubject();
+        (await subject.ListForGameAsync(id)).Select(m => m.Id).ShouldBe([cover.Id, hero.Id], ignoreOrder: true);
 
-        var count = await subject.RemoveMissingAsync(
-            new Dictionary<Guid, HashSet<Guid>> { [game.Id] = [kept.Id] });
+        var found = (await subject.GetForGameAsync(id, MediaType.Cover))!;
+        found.Id.ShouldBe(cover.Id);
+        found.GameId.ShouldBe(id);
+        subject.GetImagePath(found).ShouldBe(coverPath);
+        subject.FileExists(found).ShouldBeTrue();
+        (await subject.GetAsync(hero.Id))!.Type.ShouldBe(MediaType.Background);
 
-        count.ShouldBe(1);
-
-        context.ChangeTracker.Clear();
-
-        (await context.Media!.Select(m => m.Id).ToListAsync()).ShouldBe([kept.Id]);
-
-        File.Exists(Path.Combine(_storagePath, $"{kept.FileId}-{kept.Crc32}")).ShouldBeTrue();
-        File.Exists(Path.Combine(_storagePath, $"{removed.FileId}-{removed.Crc32}")).ShouldBeFalse();
+        // A download records where the file went
+        var heroPath = Cache(hero);
+        await _records.Store.SetMediaPathAsync(hero.Id, heroPath);
+        (await subject.FileExists(hero.Id)).ShouldBeTrue();
     }
 
     [Fact]
-    public async Task RemoveMissingAsync_LeavesMediaForGamesThatWereNotImported()
+    public async Task Media_the_server_no_longer_has_goes_from_the_list()
     {
-        await using var context = CreateContext();
+        var kept = Media(MediaType.Cover);
+        var removed = Media(MediaType.Background);
+        var id = Guid.NewGuid();
 
-        var imported = GameFactory.Make("Quake");
-        var untouched = GameFactory.Make("Doom");
+        await _records.Store.ImportServerGameAsync(new SDK.Models.Manifest.Game { Id = id, Title = "Quake", Media = [kept, removed] }, true, _records.MediaFolder);
+        await _records.Store.ImportServerGameAsync(new SDK.Models.Manifest.Game { Id = id, Title = "Quake", Media = [kept] }, true, _records.MediaFolder);
 
-        var importedMedia = CreateCachedMedia(imported.Id, MediaType.Cover);
-        var untouchedMedia = CreateCachedMedia(untouched.Id, MediaType.Cover);
-
-        context.Games!.AddRange(imported, untouched);
-        context.Media!.AddRange(importedMedia, untouchedMedia);
-        await context.SaveChangesAsync();
-
-        var subject = CreateSubject(context);
-
-        // Only the imported game was seen this run, so the other game's media is not authoritative.
-        var count = await subject.RemoveMissingAsync(
-            new Dictionary<Guid, HashSet<Guid>> { [imported.Id] = [importedMedia.Id] });
-
-        count.ShouldBe(0);
-
-        context.ChangeTracker.Clear();
-
-        (await context.Media!.CountAsync()).ShouldBe(2);
+        (await CreateSubject().ListForGameAsync(id)).Select(m => m.Id).ShouldBe([kept.Id]);
     }
 
     [Fact]
-    public async Task RemoveMissingAsync_IgnoresMediaThatIsNotAttachedToAGame()
+    public async Task Another_games_media_is_its_own()
     {
-        await using var context = CreateContext();
+        var quake = Guid.NewGuid();
+        var doom = Guid.NewGuid();
+        await _records.Store.ImportServerGameAsync(new SDK.Models.Manifest.Game { Id = quake, Title = "Quake", Media = [Media(MediaType.Cover)] }, true, _records.MediaFolder);
+        await _records.Store.ImportServerGameAsync(new SDK.Models.Manifest.Game { Id = doom, Title = "Doom", Media = [Media(MediaType.Cover)] }, true, _records.MediaFolder);
 
-        var game = GameFactory.Make("Quake");
+        // Re-importing one game without media leaves the other's alone
+        await _records.Store.ImportServerGameAsync(new SDK.Models.Manifest.Game { Id = quake, Title = "Quake" }, true, _records.MediaFolder);
 
-        var avatar = CreateCachedMedia(gameId: Guid.Empty, MediaType.Avatar);
-        avatar.GameId = null;
-
-        context.Games!.Add(game);
-        context.Media!.Add(avatar);
-        await context.SaveChangesAsync();
-
-        var subject = CreateSubject(context);
-
-        var count = await subject.RemoveMissingAsync(
-            new Dictionary<Guid, HashSet<Guid>> { [game.Id] = [] });
-
-        count.ShouldBe(0);
-
-        context.ChangeTracker.Clear();
-
-        (await context.Media!.CountAsync()).ShouldBe(1);
+        (await CreateSubject().ListForGameAsync(quake)).ShouldBeEmpty();
+        (await CreateSubject().ListForGameAsync(doom)).Count.ShouldBe(1);
     }
 
     [Fact]
-    public async Task RemoveMissingAsync_DoesNothingWhenNoManifestsWereSeen()
+    public async Task Deleting_only_removes_files_in_the_media_folder()
     {
-        await using var context = CreateContext();
+        var inside = Media(MediaType.Cover);
+        var insidePath = Cache(inside);
 
-        var game = GameFactory.Make("Quake");
-        var media = CreateCachedMedia(game.Id, MediaType.Cover);
+        var outsidePath = Path.Combine(_records.Folder, "player-art.jpg");
+        File.WriteAllText(outsidePath, "mine");
 
-        context.Games!.Add(game);
-        context.Media!.Add(media);
-        await context.SaveChangesAsync();
+        var subject = CreateSubject();
+        await subject.DeleteAsync(new Legacy.Media { Id = inside.Id, FileId = inside.FileId, Crc32 = inside.Crc32 });
+        await subject.DeleteAsync(new Legacy.Media { Id = Guid.NewGuid(), LocalPath = outsidePath });
 
-        var subject = CreateSubject(context);
-
-        (await subject.RemoveMissingAsync(new Dictionary<Guid, HashSet<Guid>>())).ShouldBe(0);
-
-        context.ChangeTracker.Clear();
-
-        (await context.Media!.CountAsync()).ShouldBe(1);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_storagePath))
-            Directory.Delete(_storagePath, recursive: true);
+        File.Exists(insidePath).ShouldBeFalse();
+        File.Exists(outsidePath).ShouldBeTrue();
     }
 }

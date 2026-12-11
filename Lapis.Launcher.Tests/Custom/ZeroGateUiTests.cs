@@ -68,52 +68,57 @@ public sealed class ZeroGateUiTests : IDisposable
 
     private static BindingKey LocalKey() => new(SourceProviders.Local, "device", Guid.NewGuid().ToString("N"));
 
+    private Lapis.Launcher.Services.Catalog.LauncherGameStore Store(string server = "http://server.lan")
+        => new(_services.GetRequiredService<IDbContextFactory<LapisRecordsContext>>(), _records, new Lapis.Launcher.Services.Catalog.FixedServerKeySource(server));
+
     [Fact]
-    public async Task The_library_lists_record_only_games_but_not_server_games_or_ones_already_shown()
+    public async Task The_library_lists_record_only_games_with_their_folders()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_folder, "Games", "Local Game")).FullName;
         var local = await RecordAsync("Local Game", LocalKey(), folder);
         var gone = await RecordAsync("Gone Game", LocalKey(), Path.Combine(_folder, "Games", "Missing"));
-        var shown = await RecordAsync("Shown Game", LocalKey(), null);
-        await RecordAsync("Server Game", new BindingKey(SourceProviders.LapisServer, "server.lan", Guid.NewGuid().ToString()), folder + "-server");
+        await RecordAsync("Server Game", new BindingKey(SourceProviders.LapisServer, "http://server.lan", Guid.NewGuid().ToString()), null);
 
-        var items = await RecordLibrary.ItemsAsync(_services, [shown.Id]);
+        var games = await Store().ListLibraryAsync();
 
-        Assert.Equal(["Gone Game", "Local Game"], items.Select(i => i.Title).OrderBy(t => t));
-        Assert.True(items.Single(i => i.Id == local.Id).IsInstalled);
-        Assert.False(items.Single(i => i.Id == gone.Id).IsInstalled);
+        // A server's game it hasn't sent (no catalog entry, nothing installed) isn't listed
+        Assert.Equal(["Gone Game", "Local Game"], games.Select(g => g.Title).OrderBy(t => t));
+
+        var item = new Lapis.Launcher.Models.ListItem(games.Single(g => g.Id == local.Id));
+        Assert.Equal(Lapis.Launcher.Models.ListItemState.Installed, item.State);
+        Assert.Equal(Lapis.Launcher.Models.ListItemState.NotInstalled, new Lapis.Launcher.Models.ListItem(games.Single(g => g.Id == gone.Id)).State);
     }
 
     [Fact]
-    public async Task A_record_only_game_opens_with_its_folder_and_a_server_game_is_left_to_upstream()
+    public async Task A_record_only_game_opens_by_its_record_id_with_its_folder()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_folder, "Games", "Mine")).FullName;
         var local = await RecordAsync("Mine", LocalKey(), folder);
-        var server = await RecordAsync("Theirs", new BindingKey(SourceProviders.LapisServer, "server.lan", Guid.NewGuid().ToString()), null);
+        var server = await RecordAsync("Theirs", new BindingKey(SourceProviders.LapisServer, "http://server.lan", Guid.NewGuid().ToString()), null);
 
-        var details = await RecordLibrary.DetailsAsync(_services, local.Id);
-        Assert.Equal("Mine", details!.Title);
-        Assert.True(RecordLibrary.IsRecordOnly(details));
-        Assert.False(RecordLibrary.IsRecordOnly(new Lapis.SDK.Models.Game { Id = local.Id }));
-        Assert.Null(await RecordLibrary.DetailsAsync(_services, server.Id));
-        Assert.Null(await RecordLibrary.DetailsAsync(_services, Guid.NewGuid()));
+        var game = (await Store().GetAsync(local.Id))!;
+        Assert.Equal("Mine", game.Title);
+        Assert.False(game.FromServer);
+        Assert.True(game.Installed);
+        Assert.Equal(folder, game.InstallDirectory);
 
-        (bool Installed, string? Folder)? applied = null;
-        await RecordLibrary.ApplyToActionBarAsync(_services, local.Id, (i, f) => applied = (i, f));
-        Assert.Equal((true, folder), applied);
-
-        applied = null;
-        await RecordLibrary.ApplyToActionBarAsync(_services, server.Id, (i, f) => applied = (i, f));
-        Assert.Null(applied);
+        Assert.True(RecordLibrary.IsRecordOnly(local));
+        Assert.True(RecordLibrary.IsInstalled(local));
+        Assert.False(RecordLibrary.IsRecordOnly(server));
+        Assert.Null(await Store().GetAsync(Guid.NewGuid()));
     }
 
     [Fact]
-    public async Task Without_records_nothing_is_added()
+    public async Task A_library_page_id_is_the_record_for_record_only_games_and_the_server_game_otherwise()
     {
-        var none = new ServiceCollection().BuildServiceProvider();
+        var local = await RecordAsync("Mine", LocalKey(), null);
+        var serverGame = Guid.NewGuid();
+        var server = await RecordAsync("Theirs", new BindingKey(SourceProviders.LapisServer, "http://server.lan", serverGame.ToString()), null);
 
-        Assert.Empty(await RecordLibrary.ItemsAsync(none, []));
-        Assert.Null(await RecordLibrary.DetailsAsync(none, Guid.NewGuid()));
+        Assert.Equal(local.Id, RecordLibrary.LibraryGameId(local, "http://server.lan"));
+        Assert.Equal(serverGame, RecordLibrary.LibraryGameId(server, "http://server.lan"));
+        // Another server active: still the game on the server that has it
+        Assert.Equal(serverGame, RecordLibrary.LibraryGameId(server, "http://other"));
     }
 
     [Fact]

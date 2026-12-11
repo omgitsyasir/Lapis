@@ -21,7 +21,7 @@ public sealed record ServerProfile
     public required Uri BaseUrl { get; init; }
 
     /// <summary>Scheme, host and port, lowercase: the scope of this server's game bindings in <c>records.db</c>.</summary>
-    public string ServerKey => LegacyGameAdopter.ServerKey(BaseUrl);
+    public string ServerKey => ServerCatalogWriter.ServerKey(BaseUrl);
 
     public string? UserName { get; init; }
 

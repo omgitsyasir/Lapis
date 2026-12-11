@@ -1,27 +1,21 @@
-using Lapis.Launcher.Data;
+using Lapis.Launcher.Services.Catalog;
 using Lapis.SDK.Abstractions;
 using Lapis.SDK.Models;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Lapis.Launcher.Services;
 
 /// <summary>
-/// Exposes the launcher's database to scripts through <see cref="ILocalLibraryProvider"/>. Scripts
-/// are built from the root provider and run on their own threads, so each call opens its own scope
-/// rather than sharing a <see cref="DatabaseContext"/> with whatever started the script.
+/// The local library for scripts (<c>Get-LocalGame</c>): every game in <c>records.db</c>, server games and games
+/// from this computer's folders alike, by their launcher ids.
 /// </summary>
-public class LocalLibraryProvider(IServiceScopeFactory scopeFactory) : ILocalLibraryProvider
+public class LocalLibraryProvider(LauncherGameStore store) : ILocalLibraryProvider
 {
     public async Task<IReadOnlyList<LocalGame>> GetGamesAsync(CancellationToken cancellationToken = default)
     {
-        using var scope = scopeFactory.CreateScope();
+        var games = await store.ListAsync(cancellationToken: cancellationToken);
 
-        var context = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
-
-        return await context.Games
-            .AsNoTracking()
-            .OrderBy(g => g.SortTitle ?? g.Title)
+        return games
+            .OrderBy(g => g.SortTitle ?? g.Title, StringComparer.Ordinal)
             .Select(g => new LocalGame
             {
                 Id = g.Id,
@@ -36,6 +30,6 @@ public class LocalLibraryProvider(IServiceScopeFactory scopeFactory) : ILocalLib
                 InstalledOn = g.InstalledOn,
                 LatestVersion = g.LatestVersion,
             })
-            .ToListAsync(cancellationToken);
+            .ToList();
     }
 }

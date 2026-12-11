@@ -83,7 +83,7 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
             {
                 var bundledPath = GetBundledLibVlcPath();
                 if (bundledPath != null)
-                    Core.Initialize(bundledPath);
+                    LibVLCSharp.Shared.Core.Initialize(bundledPath);
 
                 s_libVLC = new LibVLC("--quiet", "--no-video-title-show");
             }

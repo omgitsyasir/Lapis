@@ -14,7 +14,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Lapis.Launcher.Views;
 using Lapis.SDK.Clients;
-using Lapis.Launcher.Data.Models;
+using Lapis.Launcher.Legacy;
 using Lapis.Launcher.Models;
 using Lapis.Launcher.Services;
 using Lapis.Launcher.Services.Interposer;
@@ -57,6 +57,17 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private bool _isRemovingFromLibrary;
+
+    /// <summary>
+    /// A server can take an issue report for this game (its server is the active one and online). From the game's
+    /// <see cref="Lapis.Launcher.Core.Catalog.GameCapabilities"/>; on where there's no catalog (the fixtures).
+    /// </summary>
+    [ObservableProperty]
+    private bool _canReportIssue = true;
+
+    /// <summary>The game has a server whose cloud saves the status pill reports (a game no server holds has none).</summary>
+    [ObservableProperty]
+    private bool _showsServerCloudStatus = true;
 
     // Install state
     [ObservableProperty]
@@ -438,7 +449,6 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             LastPlayed = Localize("LastPlayedNever");
             Manuals.Clear();
             HasManuals = false;
-            await Custom.Library.RecordLibrary.ApplyToActionBarAsync(_serviceProvider, game.Id, (installed, folder) => { IsInstalled = installed; InstallDirectory = folder; IsInLibrary = true; }); // CUSTOM: record-only games play from their folder
         }
 
         // Download size from latest archive (only show when not installed)
@@ -454,12 +464,39 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             DownloadSizeText = string.Empty;
         }
 
+        await LoadCapabilitiesAsync(localGame?.RecordId);
         await LoadActionsAsync();
         StartRunningCheck();
 
         // The server's versioning decides whether an update is really available
         if (localGame != null && localGame.Installed)
             _ = CheckForUpdateFromServerAsync(localGame.Id);
+    }
+
+    /// <summary>Server-only actions follow the game's capabilities: hidden when no server can serve it.</summary>
+    private async Task LoadCapabilitiesAsync(Guid? recordId)
+    {
+        var catalog = _serviceProvider.GetService<Lapis.Launcher.Core.Catalog.ICatalogService>();
+
+        if (catalog == null || _serviceProvider.GetService<Lapis.Launcher.Core.Catalog.ICapabilityContextSource>() == null)
+        {
+            CanReportIssue = true;
+            ShowsServerCloudStatus = true;
+            return;
+        }
+
+        try
+        {
+            var game = recordId is { } id && id != Guid.Empty ? await catalog.GetAsync(id) : null;
+            var capabilities = game == null ? null : catalog.CapabilitiesOf(game);
+
+            CanReportIssue = capabilities?.CanReportIssue ?? false;
+            ShowsServerCloudStatus = capabilities?.ShowsServerCloudStatus ?? false;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Capabilities of {GameId} couldn't be read", GameId);
+        }
     }
 
     private static string FormatBytes(long bytes)
@@ -795,11 +832,11 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
     private async Task LoadPlayStatsAsync(Guid gameId)
     {
         using var scope = _serviceProvider.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<Data.DatabaseContext>();
+        var sessions = scope.ServiceProvider.GetRequiredService<PlaySessionService>();
 
-        var playSessions = await dbContext.Set<Data.Models.PlaySession>()
-            .Where(ps => ps.GameId == gameId && ps.Start != null && ps.End != null)
-            .ToListAsync();
+        var playSessions = (await sessions.GetSessionsAsync(gameId))
+            .Where(ps => ps.Start != null && ps.End != null)
+            .ToList();
 
         if (playSessions.Any())
         {
@@ -1115,7 +1152,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
     /// Shows the game in the player's Discord activity, unless the Interposer is set to show it from
     /// inside the game: two clients would take turns replacing each other's activity.
     /// </summary>
-    private void UpdatePresence(DiscordClient discordClient, Data.Models.Game localGame)
+    private void UpdatePresence(DiscordClient discordClient, Legacy.Game localGame)
     {
         if (_serviceProvider.GetRequiredService<InterposerLaunchService>().HandlesRichPresence(localGame))
             return;
@@ -1131,7 +1168,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
     /// The game's Interposer settings for its Manage dialog: what the player set for it, over the
     /// launcher's settings for every game and the server's for this one.
     /// </summary>
-    private InterposerSettingsViewModel BuildInterposerSettings(Data.Models.Game localGame)
+    private InterposerSettingsViewModel BuildInterposerSettings(Legacy.Game localGame)
     {
         var launch = _serviceProvider.GetRequiredService<InterposerLaunchService>();
         var options = launch.GetOptions(localGame);
@@ -1425,11 +1462,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             var gameService    = scope.ServiceProvider.GetRequiredService<GameService>();
             var installService = scope.ServiceProvider.GetRequiredService<InstallService>();
             var gameClient     = scope.ServiceProvider.GetRequiredService<GameClient>();
-            var dbContext      = scope.ServiceProvider.GetRequiredService<Data.DatabaseContext>();
-
-            var localGame = await dbContext.Set<Data.Models.Game>()
-                .Include(g => g.GameTools)
-                .FirstOrDefaultAsync(g => g.Id == GameId);
+            var localGame = await gameService.GetAsync(GameId);
 
             if (localGame == null)
                 throw new InvalidOperationException("Game not found in local database");
@@ -1773,11 +1806,12 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
     /// Builds the install-options view-model backing the Modify section: available add-ons, tools and
     /// install directories (with the currently-installed ones pre-selected) plus base game download sizes.
     /// </summary>
-    private async Task<InstallOptionsViewModel> BuildModifyOptionsAsync(IServiceScope scope, Data.Models.Game localGame)
+    private async Task<InstallOptionsViewModel> BuildModifyOptionsAsync(IServiceScope scope, Legacy.Game localGame)
     {
         var gameClient       = scope.ServiceProvider.GetRequiredService<GameClient>();
         var settingsProvider = scope.ServiceProvider.GetRequiredService<ISettingsProvider>();
-        var dbContext        = scope.ServiceProvider.GetRequiredService<Data.DatabaseContext>();
+        var gameService      = scope.ServiceProvider.GetRequiredService<GameService>();
+        var toolService      = scope.ServiceProvider.GetRequiredService<ToolService>();
 
         var installDirectories = settingsProvider.CurrentValue.Games.InstallDirectories ?? [];
         var availableAddons    = Array.Empty<SDK.Models.Game>();
@@ -1808,15 +1842,12 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
         // populated during import, so look the available addons up directly by ID.
         var availableAddonIds = availableAddons.Select(a => a.Id).ToArray();
         var installedAddonIds = new HashSet<Guid>(
-            await dbContext.Set<Data.Models.Game>()
-                .Where(g => availableAddonIds.Contains(g.Id) && g.Installed)
-                .Select(g => g.Id)
-                .ToListAsync());
+            (await gameService.ListAsync(g => availableAddonIds.Contains(g.Id) && g.Installed))
+                .Select(g => g.Id));
 
         // Build set of currently installed tool IDs (tracked per game)
         var installedToolIds = new HashSet<Guid>(
-            (localGame.GameTools ?? [])
-                .Where(gt => gt.Installed)
+            (await toolService.GetInstalledToolsForGameAsync(localGame.Id))
                 .Select(gt => gt.ToolId));
 
         var optionsVm = new InstallOptionsViewModel();

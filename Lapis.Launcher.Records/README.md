@@ -1,8 +1,9 @@
 # Lapis.Launcher.Records
 
-`records.db`, in the Lapis data folder, holds Lapis's own record of each game. It sits beside the upstream
-`LANCommander.db`, which stays a copy of the server's data and never gets Lapis tables. The records have to
-survive that file being deleted, and the launcher becoming server-optional (Stage 2B).
+`records.db`, in the Lapis data folder, is the launcher's only database: each game's record, what's known about it
+(metadata, artwork, install state, a server's catalog entry, tools), play sessions, transfer jobs and the launcher's
+key/value state. `LANCommander.db` and `lapis.db` are retired: an existing install's copies are imported once (see
+**One-time imports**) and never opened again.
 
 ## Model (`Models/`)
 
@@ -12,8 +13,15 @@ survive that file being deleted, and the launcher becoming server-optional (Stag
 | `GameIdentityAliases` | Canonical ids a record used to have. Unique, and never reused |
 | `SourceBindings` | Where a game comes from: `(Provider, Scope, ExternalKey)`, unique. A Lapis server's game is `lapis-server`, the server key (scheme, host and port, lowercase) and the game's lowercase GUID |
 | `GameLayers` | `Base` (the install folder, at most one per record) and `Overlay` layers (Stage 3). Each has `Order`, `RootPath`, `Version`, `TreeHash` and `HashedOn` |
-| `LocalPlaySessions` | Sessions the launcher ran itself (`StartedOn`, `EndedOn`, `DeviceId`), for games no server records sessions for. Not loaded with the record. `GameRecordStore.EndLocalPlaySessionAsync` adds an ended one to `ProgressionState`; one never ended never counts |
+| `LocalPlaySessions` | Play sessions (`StartedOn`, `EndedOn`, `DeviceId`, `UserId`): the launcher's own, and a server's (`ServerSessionId`). Not loaded with the record. `GameRecordStore.EndLocalPlaySessionAsync` adds an ended one to `ProgressionState`; one never ended never counts |
 | `GameSavePaths`, `GameConfigPaths` | `Path`, `Type` (File/Registry), `IsRegex`, `WorkingDirectory`, `Platforms`, `Source` (`manifest`, `lapispacker`, `server`, `manual`), replaced per source. A merged view only: save sync still follows the install manifest |
+| `GameMetadata` | One per record: descriptions, notes, engine, release date, store URL, website, a `Taxonomy` JSON column (developers, publishers, genres, tags, platforms, collections, categories), a `Protection` JSON column (DRM, anti-cheat, the store's notice) and the `Source` it came from. A server writes it; a store page (`IGameMetadataStore.SaveAsync`) only fills gaps |
+| `GameArtwork` | Pictures: `Kind` (Poster, Hero, Logo, Header, Icon, Screenshot, Video), the SDK `MediaType`, `LocalPath` (cached file) and `RemoteUrl`. A server's media keep `ServerMediaId`, `FileId` and `Crc32`; a file cached as `{FileId}-{Crc32}` in the media folder gets those too, so the game page's media code finds it |
+| `GameInstallations` | One per record: `State`, `InstallDirectory`, installed version (and id), date, `AutoUpdate`, `Options`, `RedistributableOptions`, `ExecutablePath`, `StateDetail` |
+| `ServerCatalogEntries` | A server's view of the game, per `(ServerKey, ServerGameId)`: type, install location, `ShowInLibrary`, base game, latest version (and id), option schema, `InLibrary`, external ids and redistributables (JSON), server dates, `ImportedOn` |
+| `ServerTools`, `GameToolInstalls` | A server's tools and which are installed for which game |
+| `TransferJobs` | `Core`'s `TransferJob`: kind, status, catalog key, record, source, steps, progress, log tail, error, the driver's own state. Active ones come back `Interrupted` after a restart |
+| `Lapis_KeyValues`, `Lapis_PendingUnlocks`, `Lapis_AchievementProgress`, `Lapis_ServerProfiles` | The launcher's key/value state (settings, capabilities, cached profiles, server users), achievement queues and server profiles, with `lapis.db`'s columns. `LapisStore` and `ServerProfileStore` use them with plain SQL (text columns, as before) |
 
 Canonical ids (`GameIdentity`) take the form `steam:{AppID}`, `gog:{id}` or `local:{slug}`. Namespaces are
 lowercase. A record's canonical id may change (a `local:` id becomes `steam:70`), with the old one kept as an
@@ -41,20 +49,29 @@ already has a game from the same provider and scope, which gets a `local:` id; e
 moves to its store identity once known, keeping an alias), `TouchBinding`, `ApplyBaseLayer` (removed only when
 still at the folder the source put there), `ReplaceSource` and `SaveAsync`.
 
-## Adoption from `LANCommander.db` (`LegacyGameAdopter`)
+## Server catalog (`ServerCatalogWriter`)
 
-The adopter is idempotent and keyed by binding, never by title. It reads `LANCommander.db` and never writes to
-it. The launcher runs it as the server's library provider (`Custom/Library/LapisServerProvider.cs`, through
-`LibrarySyncCoordinator`) after upstream's startup has migrated `LANCommander.db`, and again after installs,
-uninstalls, sign-ins and a change of active server.
+The library sync (`ImportService` through the launcher's `LauncherGameStore`) and the one-time import write a
+server's games through the same code, so a game reads the same however it arrived:
 
-- **Which games:** main games, plus games that install to their own folder and show in the library.
-- **Order:** games are taken in ordinal title order, then id, so `-2`/`-3` suffixes are stable.
-- **Canonical id:** Steam id, else GOG, else a free `local:` slug. If a store id is already held by a record
-  with a game from the same server, the new game gets a `local:` id instead. The same id from another server
-  links to the existing record.
-- **The base layer** follows the install. A changed folder or version clears its tree hash. It's removed on
-  uninstall only if it's still the folder the adopter put there.
-- **Manifest save paths** are replaced while the game is installed and kept when it isn't.
-- **Play time** (`ProgressionState`) is upstream's sessions plus the record's ended `LocalPlaySessions`: the same sum
-  ending a local session adds, so adopting again changes nothing.
+- **Identity:** a binding (`lapis-server`, server key, game GUID), then the store identity (Steam, else GOG; only
+  for games shown in the library), then a free `local:` slug. A store id already held by a record with a game from
+  the same server gives the new one a `local:` id; the same id from another server links to that record. A
+  `local:` record moves to its store id once known, keeping an alias.
+- **Hidden:** a game that isn't a library game (a mod into its base game's folder, an add-on not shown) is kept,
+  hidden, for its install state.
+- **Install** (`ApplyInstallAsync`): only the installation row and, for a game in its own folder, the base layer;
+  a changed folder or version clears the tree hash. A save from the launcher writes this group only, never the
+  catalog fields (`LauncherGameStore.SaveInstallAsync`), so a stale copy can't put old values back.
+- **Media:** rows follow the server's list; files are left in the media folder.
+- **Play time** (`ProgressionState`) is the sum of the record's sessions (a server's carry `ServerSessionId`).
+
+## One-time imports (`Import/`)
+
+- **`lapis.db`** (`LapisDbImporter`): run inside `GameRecordStore.MigrateAsync` once migrations are applied. Its
+  four tables are copied with `ATTACH`, rows already in records.db winning, then marked `migration:lapis.db`.
+- **`LANCommander.db`** (`LegacyDatabaseImporter.ImportOnceAsync`): read only, through plain SQL (its EF model is
+  gone), under the server key it was a copy of. Games, metadata, taxonomy, media (cached files found in the media
+  folder), install state, the install manifest's save paths, play sessions, library membership, tools and server
+  users, in ordinal title order (so `-2`/`-3` suffixes are stable). Marked `migration:LANCommander.db` when no game
+  failed. Run at startup when a server is set, and by `LapisServerProvider` when the active server changes.

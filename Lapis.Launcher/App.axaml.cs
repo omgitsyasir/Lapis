@@ -233,7 +233,6 @@ public partial class App : Application
             using (var scope = Services!.CreateScope())
             {
                 var settingsProvider = scope.ServiceProvider.GetRequiredService<SettingsProvider<Settings.Settings>>();
-                var databaseContext = scope.ServiceProvider.GetRequiredService<Data.DatabaseContext>();
 
                 // Set default install directory if not configured
                 if (settingsProvider.CurrentValue.Games.InstallDirectories.Length == 0)
@@ -250,8 +249,8 @@ public partial class App : Application
 
                 // Run database migrations
                 _logger?.LogInformation("Running database migrations...");
-                await databaseContext.Database.MigrateAsync().ConfigureAwait(false);
-                await databaseContext.EnableWalModeAsync().ConfigureAwait(false);
+                // records.db is the only database (LANCommander.db is imported once, in InitializeLANCommander)
+                await scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Records.GameRecordStore>().MigrateAsync().ConfigureAwait(false);
                 _logger?.LogInformation("Database migrations complete");
             }
 

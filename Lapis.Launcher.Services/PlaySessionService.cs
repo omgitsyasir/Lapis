@@ -1,21 +1,23 @@
-﻿using Lapis.Launcher.Data;
-using Lapis.Launcher.Data.Models;
+using Lapis.Launcher.Legacy;
+using Lapis.Launcher.Services.Catalog;
 using Lapis.SDK.Extensions;
 using Lapis.SDK.Services;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Lapis.Launcher.Services
 {
+    /// <summary>
+    /// Play sessions, kept as the record's <c>LocalPlaySessions</c> in <c>records.db</c> (each ended one adds to
+    /// its playtime), and reported to the server when connected.
+    /// </summary>
     public class PlaySessionService(
         ILogger<PlaySessionService> logger,
-        DatabaseContext dbContext,
-        GameClient gameClient) : BaseDatabaseService<PlaySession>(dbContext, logger)
+        LauncherGameStore store,
+        GameClient gameClient) : BaseService(logger)
     {
-        public async Task<PlaySession> GetLatestSession(Guid gameId, Guid userId)
-        {
-            return await Query(ps => ps.GameId == gameId && ps.UserId == userId).OrderByDescending(ps => ps.End).FirstOrDefaultAsync();
-        }
+        public Task<PlaySession?> GetLatestSession(Guid gameId, Guid userId) => store.GetLatestSessionAsync(gameId, userId);
+
+        public Task<List<PlaySession>> GetSessionsAsync(Guid gameId) => store.ListSessionsAsync(gameId);
 
         /// <param name="serverId">The game server the player is joining, when known.</param>
         /// <param name="alias">The name the player plays under.</param>
@@ -25,30 +27,18 @@ namespace Lapis.Launcher.Services
             {
                 op.Enrich("GameId", gameId);
                 op.Enrich("UserId", userId);
-                
+
                 try
                 {
-                    var existingSession = Query(ps => ps.GameId == gameId && ps.UserId == userId && ps.End == null).FirstOrDefault();
+                    await store.StartSessionAsync(gameId, userId, deviceId: null);
 
-                    if (existingSession != null)
-                        await DeleteAsync(existingSession);
-
-                    var session = new PlaySession()
-                    {
-                        GameId = gameId,
-                        UserId = userId,
-                        Start = DateTime.UtcNow
-                    };
-
-                    await AddAsync(session);
-                
                     await gameClient.StartedAsync(gameId, serverId, alias);
                 }
                 catch (Exception ex)
                 {
                     Logger?.LogError(ex, "An unknown error occurred while trying to start session recording for game with ID {GameId}", gameId);
                 }
-                
+
                 op.Complete();
             }
         }
@@ -59,17 +49,10 @@ namespace Lapis.Launcher.Services
             {
                 op.Enrich("GameId", gameId);
                 op.Enrich("UserId", userId);
-                
+
                 try
                 {
-                    var existingSession = Query(ps => ps.GameId == gameId && ps.UserId == userId && ps.End == null).FirstOrDefault();
-
-                    if (existingSession != null)
-                    {
-                        existingSession.End = DateTime.UtcNow;
-
-                        await UpdateAsync(existingSession);
-                    }
+                    await store.EndSessionAsync(gameId, userId);
                 }
                 catch (Exception ex)
                 {
@@ -79,7 +62,7 @@ namespace Lapis.Launcher.Services
                 {
                     await gameClient.StoppedAsync(gameId);
                 }
-                
+
                 op.Complete();
             }
         }

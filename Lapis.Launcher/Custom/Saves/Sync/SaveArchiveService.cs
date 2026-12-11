@@ -1,3 +1,4 @@
+using Lapis.Launcher.Core.Saves;
 using System;
 using System.IO;
 using System.IO.Compression;
@@ -35,7 +36,7 @@ public sealed class SaveArchiveService
     /// <summary>Packs <paramref name="target"/>'s saves to <paramref name="destination"/>; null when it has none on disk.</summary>
     public async Task<PackedSave?> PackAsync(SaveSyncTarget target, string destination)
     {
-        var savePaths = target.Manifest.SavePaths?.Where(p => EnvironmentHelper.SupportsCurrentRuntime(p.Platforms)).ToList() ?? [];
+        var savePaths = SaveTargetManifest.Read(target).SavePaths?.Where(p => EnvironmentHelper.SupportsCurrentRuntime(p.Platforms)).ToList() ?? [];
 
         if (savePaths.Count == 0)
             return null;
@@ -46,7 +47,7 @@ public sealed class SaveArchiveService
         if (!packer.HasEntries())
             return null;
 
-        await packer.AddManifestAsync(target.Manifest);
+        await packer.AddManifestAsync(SaveTargetManifest.Read(target));
 
         var stream = await packer.PackAsync();
         stream.Position = 0;

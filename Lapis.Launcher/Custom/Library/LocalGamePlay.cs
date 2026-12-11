@@ -8,7 +8,7 @@ namespace Lapis.Launcher.Custom.Library;
 
 /// <summary>
 /// The Play button's way into <see cref="LocalGameRunner"/>, hooked at the top of
-/// <c>GameActionBarViewModel.PlayAsync</c>: a game id that names a record and no <c>LANCommander.db</c> game is
+/// <c>GameActionBarViewModel.PlayAsync</c>: a game id that names a record no server holds is
 /// run from its record. Anything else (and any launcher without Lapis services, such as the fixtures) is left to
 /// upstream's flow.
 /// </summary>
@@ -29,14 +29,15 @@ public static class LocalGamePlay
         {
             using (var scope = services.CreateScope())
             {
-                if (scope.ServiceProvider.GetService<GameService>() is { } upstream && await upstream.GetAsync(gameId) != null)
+                // A server's game plays through the server's flow; a record no server holds plays here
+                if (scope.ServiceProvider.GetService<GameService>() is { } games && await games.GetAsync(gameId) is { FromServer: true })
                     return false;
             }
         }
         catch (Exception ex)
         {
-            // LANCommander.db unreadable: still try the record
-            logger?.LogDebug(ex, "[Launch] LANCommander.db couldn't be checked for {GameId}", gameId);
+            // The game couldn't be read: still try the record
+            logger?.LogDebug(ex, "[Launch] {GameId} couldn't be checked for a server", gameId);
         }
 
         LocalGameLaunch? launch;

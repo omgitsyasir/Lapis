@@ -1,27 +1,29 @@
-﻿using Lapis.Launcher.Data;
 using Lapis.Launcher.Models;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Lapis.Launcher.Services.Catalog;
 using Lapis.Launcher.Services.Import;
-using Lapis.Launcher.Services.Import.Factories;
 using Lapis.SDK;
 using Lapis.SDK.Services;
 
 namespace Lapis.Launcher.Services
 {
+    /// <summary>
+    /// The library sync with the active server: each changed game's manifest is written into its record in
+    /// <c>records.db</c> (<see cref="LauncherGameStore.ImportServerGameAsync"/>), its media cached, the player's
+    /// library membership and play sessions brought over, and installed games' config refreshed.
+    /// </summary>
     public class ImportService(
         ILogger<ImportService> logger,
-        ImportContextFactory importContextFactory,
+        LauncherGameStore store,
+        MediaService mediaService,
         GameClient gameClient,
         ToolClient toolClient,
         RedistributableClient redistributableClient,
         LibraryClient libraryClient,
-        PlaySessionClient playSessionClient,
-        DatabaseContext dbContext,
-        GameService gameService,
-        AuthenticationService authenticationService) : BaseService(logger)
+        PlaySessionClient playSessionClient) : BaseService(logger)
     {
         private const int MaxConcurrentManifestFetches = 8;
+        private const int MaxConcurrentMediaDownloads = 4;
 
         private ImportProgress _importProgress = new();
         public ImportProgress Progress => _importProgress;
@@ -38,23 +40,14 @@ namespace Lapis.Launcher.Services
 
         public async Task ImportLibraryAsync()
         {
-            var remoteLibrary = await libraryClient.GetAsync();
+            var remoteLibrary = (await libraryClient.GetAsync())?.ToList() ?? [];
 
             Logger?.LogInformation("Starting library import");
 
-            var importContext = importContextFactory.Create();
+            var gameIds = remoteLibrary.Select(g => g.Id).ToList();
+            var importedOnMap = await store.GetImportedOnAsync(gameIds);
+            var missingLatestVersionId = await store.GetMissingLatestVersionIdAsync(gameIds);
 
-            importContext.OnImportStarted = OnImportStarted;
-            importContext.OnImportComplete = OnImportComplete;
-            importContext.OnImportError = OnImportError;
-            importContext.OnImportStatusUpdate = OnImportStatusUpdate;
-
-            // Pre-fetch all local import timestamps in a single query
-            var gameIds = remoteLibrary.Select(g => g.Id);
-            var importedOnMap = await gameService.GetImportedOnMapAsync(gameIds);
-            var missingLatestVersionId = await gameService.GetIdsMissingLatestVersionIdAsync(gameIds);
-
-            // Filter to only games that need importing
             var gamesToImport = remoteLibrary.Where(game =>
             {
                 if (NeedsImport(game, importedOnMap, missingLatestVersionId))
@@ -65,23 +58,19 @@ namespace Lapis.Launcher.Services
             }).ToList();
 
             Logger?.LogInformation("Importing {Count} games ({Skipped} skipped as unchanged)",
-                gamesToImport.Count, remoteLibrary.Count() - gamesToImport.Count);
+                gamesToImport.Count, remoteLibrary.Count - gamesToImport.Count);
 
-            // Fetch manifests concurrently
+            // Fetch manifests concurrently, then write them one at a time in library order
             var semaphore = new SemaphoreSlim(MaxConcurrentManifestFetches);
-            var addLock = new object();
+            var manifests = new SDK.Models.Manifest.Game?[gamesToImport.Count];
 
-            var tasks = gamesToImport.Select(async game =>
+            await Task.WhenAll(gamesToImport.Select(async (game, index) =>
             {
                 await semaphore.WaitAsync();
+
                 try
                 {
-                    var manifest = await gameClient.GetManifestAsync(game.Id);
-
-                    lock (addLock)
-                    {
-                        importContext.AddAsync(manifest).GetAwaiter().GetResult();
-                    }
+                    manifests[index] = await gameClient.GetManifestAsync(game.Id);
                 }
                 catch (Exception ex)
                 {
@@ -91,21 +80,94 @@ namespace Lapis.Launcher.Services
                 {
                     semaphore.Release();
                 }
-            });
+            }));
 
-            await Task.WhenAll(tasks);
-
-            await importContext.ImportQueueAsync();
-            await importContext.DownloadPendingMediaAsync();
-            await importContext.ReconcileMediaAsync();
+            await ImportManifestsAsync(manifests.Where(m => m != null).Select(m => m!).ToList(), inLibrary: true);
 
             // Make the local library membership match the remote library exactly
-            await ReconcileLibraryMembershipAsync(remoteLibrary.Select(g => g.Id).ToList());
+            await ReconcileLibraryMembershipAsync(gameIds);
 
-            await RefreshInstalledGamesAsync(remoteLibrary.Select(g => g.Id).ToList());
+            await RefreshInstalledGamesAsync(gameIds);
 
             // Sync play sessions for all library games
-            await SyncPlaySessionsAsync(remoteLibrary.Select(g => g.Id));
+            await SyncPlaySessionsAsync(gameIds);
+        }
+
+        /// <summary>
+        /// Writes manifests into records.db, raising the import events per game, then downloads the media that
+        /// isn't cached yet.
+        /// </summary>
+        internal async Task ImportManifestsAsync(IReadOnlyList<SDK.Models.Manifest.Game> manifests, bool? inLibrary)
+        {
+            var total = manifests.Count;
+            var pendingMedia = new List<Legacy.Media>();
+            var storage = mediaService.GetStoragePath();
+
+            await OnImportStarted.InvokeAsync(new ImportStatusUpdate { Index = 0, Total = total });
+
+            for (var index = 0; index < total; index++)
+            {
+                var manifest = manifests[index];
+                var item = new ImportItemInfo<SDK.Models.Manifest.Game>
+                {
+                    Key = $"Game/{manifest.Id}",
+                    Name = manifest.Title,
+                    Type = "Game",
+                    Manifest = manifest,
+                    Record = manifest,
+                    GameId = manifest.Id,
+                };
+
+                await OnImportStatusUpdate.InvokeAsync(new ImportStatusUpdate { CurrentItem = item, Index = index, Total = total });
+
+                try
+                {
+                    pendingMedia.AddRange(await store.ImportServerGameAsync(manifest, inLibrary, storage));
+
+                    if (manifest.Tools is { Count: > 0 } tools)
+                        await store.LinkToolsAsync(manifest.Id, tools);
+
+                    item.Processed = true;
+                }
+                catch (Exception ex)
+                {
+                    Logger?.LogError(ex, "Error importing game {GameTitle} ({GameId})", manifest.Title, manifest.Id);
+
+                    await OnImportError.InvokeAsync(new ImportStatusUpdate { CurrentItem = item, Index = index, Total = total, Error = ex.Message });
+                }
+            }
+
+            await OnImportComplete.InvokeAsync(new ImportStatusUpdate { Index = total, Total = total });
+
+            await DownloadMediaAsync(pendingMedia);
+        }
+
+        private async Task DownloadMediaAsync(IReadOnlyCollection<Legacy.Media> media)
+        {
+            if (media.Count == 0)
+                return;
+
+            Logger?.LogInformation("Downloading {Count} media files", media.Count);
+
+            var semaphore = new SemaphoreSlim(MaxConcurrentMediaDownloads);
+
+            await Task.WhenAll(media.Select(async item =>
+            {
+                await semaphore.WaitAsync();
+
+                try
+                {
+                    await mediaService.DownloadAsync(item);
+                }
+                catch (Exception ex)
+                {
+                    Logger?.LogError(ex, "Failed to download media {MediaId}", item.Id);
+                }
+                finally
+                {
+                    semaphore.Release();
+                }
+            }));
         }
 
         /// <summary>
@@ -123,67 +185,21 @@ namespace Lapis.Launcher.Services
 
         internal async Task ReconcileLibraryMembershipAsync(IReadOnlyCollection<Guid> remoteGameIds)
         {
-            // The library endpoint returns an empty list both when the library is genuinely
-            // empty and when it fails server-side. Treating an empty result as authoritative
-            // would wipe the entire local library on a transient error, so skip reconciliation
-            // in that case.
+            // The library endpoint returns an empty list both when the library is genuinely empty and when it
+            // fails server-side, so an empty result is never taken as authoritative
             if (remoteGameIds.Count == 0)
             {
                 Logger?.LogDebug("Skipping library reconciliation because the remote library returned no games");
                 return;
             }
 
-            var userId = authenticationService.GetUserId();
+            var (added, removed) = await store.ReconcileLibraryAsync(remoteGameIds);
 
-            var library = await dbContext.Libraries
-                .Include(l => l.Games)
-                .FirstOrDefaultAsync(l => l.UserId == userId);
+            if (removed > 0)
+                Logger?.LogInformation("Removed {Count} game(s) from the local library that are no longer present on the server", removed);
 
-            if (library == null)
-                return;
-
-            var remoteGameIdSet = remoteGameIds.ToHashSet();
-
-            // Remove games that are no longer present in the remote library.
-            var staleGames = library.Games
-                .Where(g => !remoteGameIdSet.Contains(g.Id))
-                .ToList();
-
-            foreach (var staleGame in staleGames)
-                library.Games.Remove(staleGame);
-
-            // Add games that belong in the remote library and already exist locally but are
-            // missing from the local library. The import above skips games whose cached records
-            // are unchanged, so toggling "Enable User Libraries" off on the server (which makes
-            // the endpoint return every game) would otherwise leave previously-dropped games
-            // hidden from the library view.
-            var localGameIds = library.Games
-                .Select(g => g.Id)
-                .ToHashSet();
-
-            var missingGameIds = remoteGameIdSet
-                .Where(id => !localGameIds.Contains(id))
-                .ToList();
-
-            var gamesToAdd = missingGameIds.Count == 0
-                ? new List<Data.Models.Game>()
-                : await dbContext.Games
-                    .Where(g => missingGameIds.Contains(g.Id))
-                    .ToListAsync();
-
-            foreach (var game in gamesToAdd)
-                library.Games.Add(game);
-
-            if (staleGames.Count == 0 && gamesToAdd.Count == 0)
-                return;
-
-            await dbContext.SaveChangesAsync();
-
-            if (staleGames.Count > 0)
-                Logger?.LogInformation("Removed {Count} game(s) from the local library that are no longer present on the server", staleGames.Count);
-
-            if (gamesToAdd.Count > 0)
-                Logger?.LogInformation("Added {Count} game(s) to the local library that were already cached locally", gamesToAdd.Count);
+            if (added > 0)
+                Logger?.LogInformation("Added {Count} game(s) to the local library that were already cached locally", added);
         }
 
         /// <summary>
@@ -197,15 +213,14 @@ namespace Lapis.Launcher.Services
             if (libraryGameIds.Count == 0)
                 return;
 
-            List<Data.Models.Game> installedGames;
+            List<Legacy.Game> installedGames;
 
             try
             {
-                installedGames = await dbContext.Games
-                    .AsNoTracking()
-                    .Where(g => g.Installed && g.InstallDirectory != null)
-                    .Where(g => libraryGameIds.Contains(g.Id) || (g.BaseGameId != null && libraryGameIds.Contains(g.BaseGameId.Value)))
-                    .ToListAsync();
+                var ids = libraryGameIds.ToHashSet();
+
+                installedGames = await store.ListAsync(g => g.FromServer && g.Installed && g.InstallDirectory != null
+                    && (ids.Contains(g.Id) || (g.BaseGameId != null && ids.Contains(g.BaseGameId.Value))));
             }
             catch (Exception ex)
             {
@@ -243,7 +258,7 @@ namespace Lapis.Launcher.Services
         /// Groups installed games by install: an installed addon goes with its installed base game, whose
         /// redistributables it shares; anything else stands alone.
         /// </summary>
-        internal static List<(Guid RootId, List<Data.Models.Game> Games)> GroupByInstall(IEnumerable<Data.Models.Game> installedGames)
+        internal static List<(Guid RootId, List<Legacy.Game> Games)> GroupByInstall(IEnumerable<Legacy.Game> installedGames)
         {
             var games = installedGames.ToList();
             var installedIds = games.Select(g => g.Id).ToHashSet();
@@ -261,7 +276,7 @@ namespace Lapis.Launcher.Services
         /// refreshing the config of the rest) and the installed tools. An install whose game is running is left
         /// alone, so nothing is installed or removed under it.
         /// </summary>
-        private async Task RefreshInstallAsync(Guid rootId, List<Data.Models.Game> games, SemaphoreSlim redistributableLock)
+        private async Task RefreshInstallAsync(Guid rootId, List<Legacy.Game> games, SemaphoreSlim redistributableLock)
         {
             if (games.FirstOrDefault(g => gameClient.IsRunning(g.Id)) is { } running)
             {
@@ -377,7 +392,7 @@ namespace Lapis.Launcher.Services
             }
         }
 
-        private async Task<List<Guid>> GetRedistributableIdsAsync(Data.Models.Game game)
+        private async Task<List<Guid>> GetRedistributableIdsAsync(Legacy.Game game)
         {
             try
             {
@@ -397,7 +412,7 @@ namespace Lapis.Launcher.Services
         }
 
         /// <returns>Whether the game's config was refreshed from its installed version.</returns>
-        private async Task<bool> RefreshInstalledGameAsync(Data.Models.Game game)
+        private async Task<bool> RefreshInstalledGameAsync(Legacy.Game game)
         {
             if (!SDK.Helpers.ManifestHelper.Exists(game.InstallDirectory!, game.Id))
             {
@@ -438,7 +453,7 @@ namespace Lapis.Launcher.Services
         /// otherwise (installs from before versions were tracked) the latest's, but only when the install's
         /// version label says it's on the latest, so an older install never takes a newer version's config.
         /// </summary>
-        internal static RefreshTarget ResolveRefreshTarget(Data.Models.Game game, Guid? installedVersionId)
+        internal static RefreshTarget ResolveRefreshTarget(Legacy.Game game, Guid? installedVersionId)
         {
             if (installedVersionId is Guid id && id != Guid.Empty)
                 return RefreshTarget.InstalledVersion;
@@ -453,77 +468,37 @@ namespace Lapis.Launcher.Services
 
         public async Task ImportGameAsync(Guid gameId)
         {
-            var importContext = importContextFactory.Create();
-
             var manifest = await gameClient.GetManifestAsync(gameId);
 
-            await importContext.AddAsync(manifest);
-            await importContext.ImportQueueAsync();
-            await importContext.DownloadPendingMediaAsync();
-            await importContext.ReconcileMediaAsync();
+            await ImportManifestsAsync([manifest], inLibrary: null);
 
             await SyncPlaySessionsAsync([gameId]);
         }
 
         private async Task SyncPlaySessionsAsync(IEnumerable<Guid> gameIds)
         {
-            try
+            foreach (var gameId in gameIds)
             {
-                var localSessionIds = (await dbContext.Set<Data.Models.PlaySession>()
-                    .Select(ps => ps.Id)
-                    .ToListAsync())
-                    .ToHashSet();
-
-                foreach (var gameId in gameIds)
+                try
                 {
-                    try
-                    {
-                        var remoteSessions = await playSessionClient.GetAsync(gameId);
+                    var remoteSessions = await playSessionClient.GetAsync(gameId);
 
-                        if (remoteSessions == null)
-                            continue;
-
-                        foreach (var remote in remoteSessions)
-                        {
-                            if (!localSessionIds.Contains(remote.Id))
-                            {
-                                dbContext.Set<Data.Models.PlaySession>().Add(new Data.Models.PlaySession
-                                {
-                                    Id = remote.Id,
-                                    GameId = remote.GameId,
-                                    UserId = remote.UserId,
-                                    Start = remote.Start,
-                                    End = remote.End,
-                                    CreatedOn = remote.CreatedOn,
-                                    UpdatedOn = remote.UpdatedOn,
-                                });
-
-                                localSessionIds.Add(remote.Id);
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger?.LogError(ex, "Failed to sync play sessions for game {GameId}", gameId);
-                    }
+                    if (remoteSessions != null)
+                        await store.ImportServerSessionsAsync(gameId, remoteSessions);
                 }
-
-                await dbContext.SaveChangesAsync();
-            }
-            catch (Exception ex)
-            {
-                Logger?.LogError(ex, "Failed to sync play sessions");
+                catch (Exception ex)
+                {
+                    Logger?.LogError(ex, "Failed to sync play sessions for game {GameId}", gameId);
+                }
             }
         }
 
         public async Task ImportToolAsync(Guid toolId)
         {
-            var importContext = importContextFactory.Create();
-            
             var manifest = await toolClient.GetManifestAsync(toolId);
-            
-            await importContext.AddAsync(manifest);
-            await importContext.ImportQueueAsync();
+
+            if (manifest != null)
+                await store.ImportToolAsync(manifest);
         }
     }
 }
