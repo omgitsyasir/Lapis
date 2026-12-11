@@ -41,6 +41,9 @@ public class LapisRecordsContext : DbContext
     public DbSet<TransferJobEntry> TransferJobs => Set<TransferJobEntry>();
     public DbSet<SaveLineageRow> SaveLineage => Set<SaveLineageRow>();
     public DbSet<KeyValueEntry> KeyValues => Set<KeyValueEntry>();
+    public DbSet<InstalledExtensionEntry> Extensions => Set<InstalledExtensionEntry>();
+    public DbSet<ExtensionApprovalEntry> ExtensionApprovals => Set<ExtensionApprovalEntry>();
+    public DbSet<TrustedPublisherEntry> TrustedPublishers => Set<TrustedPublisherEntry>();
     public DbSet<PendingUnlockEntry> PendingUnlocks => Set<PendingUnlockEntry>();
     public DbSet<AchievementProgressEntry> AchievementProgress => Set<AchievementProgressEntry>();
     public DbSet<ServerProfileEntry> ServerProfiles => Set<ServerProfileEntry>();

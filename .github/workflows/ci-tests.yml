@@ -116,6 +116,9 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Launcher core
         run: bash .github/scripts/run-tests.sh Lapis.Launcher.Core.Tests/Lapis.Launcher.Core.Tests.csproj core
+      - name: Launcher drivers
+        if: success() || failure()
+        run: bash .github/scripts/run-tests.sh Lapis.Launcher.Drivers.Tests/Lapis.Launcher.Drivers.Tests.csproj drivers
       - name: Launcher services
         if: success() || failure()
         run: bash .github/scripts/run-tests.sh Lapis.Launcher.Services.Tests/Lapis.Launcher.Services.Tests.csproj services

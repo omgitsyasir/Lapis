@@ -52,6 +52,23 @@ namespace Lapis.Launcher.Records.Migrations
                     b.ToTable("Lapis_AchievementProgress");
                 });
 
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.ExtensionApprovalEntry", b =>
+                {
+                    b.Property<string>("ApprovalKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ApprovedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PublisherKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ApprovalKey");
+
+                    b.ToTable("Lapis_ExtensionApprovals");
+                });
+
             modelBuilder.Entity("Lapis.Launcher.Records.Models.GameArtwork", b =>
                 {
                     b.Property<Guid>("Id")
@@ -487,6 +504,48 @@ namespace Lapis.Launcher.Records.Migrations
                     b.ToTable("GameToolInstalls");
                 });
 
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.InstalledExtensionEntry", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Folder")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("InstalledOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsExecutable")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PublisherKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Lapis_Extensions");
+                });
+
             modelBuilder.Entity("Lapis.Launcher.Records.Models.KeyValueEntry", b =>
                 {
                     b.Property<string>("Key")
@@ -915,6 +974,23 @@ namespace Lapis.Launcher.Records.Migrations
                     b.HasIndex("GameRecordId");
 
                     b.ToTable("TransferJobs");
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.TrustedPublisherEntry", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AddedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("Lapis_TrustedPublishers");
                 });
 
             modelBuilder.Entity("Lapis.Launcher.Records.Models.GameArtwork", b =>

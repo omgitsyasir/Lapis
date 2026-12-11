@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="coverlet.collector">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Blake3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lapis.Launcher.Core\Lapis.Launcher.Core.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.P2P\Lapis.Launcher.Drivers.P2P.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Discord\Lapis.Launcher.Drivers.Discord.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Depot\Lapis.Launcher.Drivers.Depot.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Steam\Lapis.Launcher.Drivers.Steam.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Extensions\Lapis.Launcher.Drivers.Extensions.csproj" />
+  </ItemGroup>
+
+</Project>

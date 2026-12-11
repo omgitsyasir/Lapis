@@ -48,6 +48,9 @@ public interface IExtensionSource
 {
     string Key { get; }
 
+    /// <summary>Where it comes from; a peer's executable packages never install without the player's approval.</summary>
+    ExtensionOrigin Origin { get; }
+
     string DisplayName { get; }
 
     Task<IReadOnlyList<ExtensionManifest>> ListAsync(CancellationToken cancellationToken = default);

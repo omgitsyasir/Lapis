@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Extension catalogs and signatures: the Ed25519 publisher-signature verifier (BouncyCastle, managed), a folder
+    source and a Lapis server source for IExtensionSource, and the packager that hashes and signs a package. The
+    install, trust and approval logic is Core's ExtensionManager. Depends on Lapis.Launcher.Core only.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lapis.Launcher.Core\Lapis.Launcher.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lapis.Launcher.Drivers.Tests" />
+  </ItemGroup>
+
+</Project>

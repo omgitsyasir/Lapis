@@ -7,10 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Lapis.Launcher.Core.Acquisition;
 using Lapis.Launcher.Core.Catalog;
-using Lapis.Launcher.Custom.Sources;
 using Microsoft.Extensions.Logging;
 
-namespace Lapis.Launcher.Custom.Transfers;
+namespace Lapis.Launcher.Drivers.Depot;
 
 /// <summary>What a depot transfer keeps in <see cref="TransferJob.DriverState"/> so a resume needs nothing else.</summary>
 public sealed record DepotJobState(ExternalTool Tool, int AppId, string InstallRoot, int? ExitCode = null);
@@ -19,9 +18,9 @@ public sealed record DepotJobState(ExternalTool Tool, int AppId, string InstallR
 /// The depot acquisition driver: runs the external tool the player chose (Settings → Sources) for a Steam game
 /// and reports its output and progress. It only delivers files into <see cref="TransferJob.Destination"/>:
 /// the record, the post-acquisition steps and the state changes are the <see cref="TransferManager"/>'s.
-/// (It moves to <c>Lapis.Launcher.Drivers.Depot</c> with the tool types in Phase 3.)
+/// 
 /// </summary>
-public sealed class DepotAcquisitionDriver(ExternalToolStore tools, ILogger<DepotAcquisitionDriver>? logger = null) : IAcquisitionDriver
+public sealed class DepotAcquisitionDriver(IExternalToolSource tools, ILogger<DepotAcquisitionDriver>? logger = null) : IAcquisitionDriver
 {
     public const string DriverKey = "depot";
 
@@ -85,7 +84,7 @@ public sealed class DepotAcquisitionDriver(ExternalToolStore tools, ILogger<Depo
             if (string.IsNullOrWhiteSpace(tool.WorkingDirectory))
                 System.IO.Directory.CreateDirectory(context.InstallDir);
 
-            process = new Process { StartInfo = ExternalToolRunner.StartInfo(tool, context), EnableRaisingEvents = true };
+            process = new Process { StartInfo = ExternalToolProcess.StartInfo(tool, context), EnableRaisingEvents = true };
 
             var lines = new List<string>();
             double? percent = null;
@@ -102,10 +101,10 @@ public sealed class DepotAcquisitionDriver(ExternalToolStore tools, ILogger<Depo
                     if (!string.IsNullOrWhiteSpace(data))
                         lastLine = data.Trim();
 
-                    if (ExternalToolRunner.ReadProgress(data) is { } value)
+                    if (ExternalToolProcess.ReadProgress(data) is { } value)
                         percent = value;
 
-                    if (lines.Count > ExternalToolRun.MaxLogLines)
+                    if (lines.Count > ExternalToolProcess.MaxLogLines)
                         lines.RemoveAt(0);
                 }
 

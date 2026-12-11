@@ -6,6 +6,11 @@
     <Project Path="Lapis.Custom.WinePipeRelay/Lapis.Custom.WinePipeRelay.csproj" />
     <Project Path="Lapis.Launcher.Core\Lapis.Launcher.Core.csproj" />
     <Project Path="Lapis.Launcher.Drivers.Gbe\Lapis.Launcher.Drivers.Gbe.csproj" />
+    <Project Path="Lapis.Launcher.Drivers.Depot\Lapis.Launcher.Drivers.Depot.csproj" />
+    <Project Path="Lapis.Launcher.Drivers.Steam\Lapis.Launcher.Drivers.Steam.csproj" />
+    <Project Path="Lapis.Launcher.Drivers.P2P\Lapis.Launcher.Drivers.P2P.csproj" />
+    <Project Path="Lapis.Launcher.Drivers.Discord\Lapis.Launcher.Drivers.Discord.csproj" />
+    <Project Path="Lapis.Launcher.Drivers.Extensions\Lapis.Launcher.Drivers.Extensions.csproj" />
     <Project Path="Lapis.Launcher.Models\Lapis.Launcher.Models.csproj" />
     <Project Path="Lapis.Launcher.Plugins\Lapis.Launcher.Plugins.csproj" />
     <Project Path="Lapis.Launcher.Records\Lapis.Launcher.Records.csproj" />
@@ -31,6 +36,7 @@
   </Folder>
   <Folder Name="/Lapis.Tests/">
     <Project Path="Lapis.Launcher.Core.Tests\Lapis.Launcher.Core.Tests.csproj" />
+    <Project Path="Lapis.Launcher.Drivers.Tests\Lapis.Launcher.Drivers.Tests.csproj" />
     <Project Path="Lapis.Launcher.IntegrationTests\Lapis.Launcher.IntegrationTests.csproj" />
     <Project Path="Lapis.Launcher.Records.Tests\Lapis.Launcher.Records.Tests.csproj" />
     <Project Path="Lapis.Launcher.Services.Tests\Lapis.Launcher.Services.Tests.csproj" />

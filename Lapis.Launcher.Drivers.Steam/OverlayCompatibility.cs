@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Lapis.Launcher.Custom.Discover;
+namespace Lapis.Launcher.Drivers.Steam;
 
 /// <summary>
 /// What Lapis's runtime can do for a Steam game, read from its store page: <c>appdetails</c> categories for the

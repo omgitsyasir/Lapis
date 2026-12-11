@@ -86,7 +86,17 @@
     <ProjectReference Include="..\Lapis.Launcher.Plugins\Lapis.Launcher.Plugins.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Services\Lapis.Launcher.Services.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Drivers.Gbe\Lapis.Launcher.Drivers.Gbe.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Depot\Lapis.Launcher.Drivers.Depot.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Steam\Lapis.Launcher.Drivers.Steam.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.P2P\Lapis.Launcher.Drivers.P2P.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Discord\Lapis.Launcher.Drivers.Discord.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Extensions\Lapis.Launcher.Drivers.Extensions.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Settings\Lapis.Launcher.Settings.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Lapis.Launcher.Drivers.Depot" />
+    <Using Include="Lapis.Launcher.Drivers.Steam" />
   </ItemGroup>
 
   <ItemGroup>

@@ -141,13 +141,12 @@ public static class CustomServices
 
         // Discover (Steam's store, artwork streamed from Valve's CDN) and the player's external tools
         // (Settings → Sources), run from a Discover game's page with their output in Downloads
-        services.AddSingleton<Discover.SteamStore>();
         services.AddSingleton<Discover.DiscoverLibrary>();
         // Artwork for games no server holds, saved beside upstream's media so the library and game page work offline
         services.AddSingleton(sp => new RecordArtwork(
             sp.GetRequiredService<System.Net.Http.IHttpClientFactory>(),
             () => Lapis.SDK.AppPaths.ResolveStorageLocationPath(sp.GetRequiredService<ISettingsProvider>().CurrentValue.Media.StoragePath),
-            sp.GetService<Discover.SteamStore>(),
+            sp.GetService<SteamStore>(),
             sp.GetService<ILogger<RecordArtwork>>(),
             sp.GetService<Lapis.Launcher.Core.Catalog.ICatalogService>(),
             sp.GetService<Lapis.Launcher.Core.Catalog.IGameMetadataStore>()));
@@ -155,6 +154,7 @@ public static class CustomServices
         services.AddSingleton<Sources.ExternalToolStore>();
         services.AddSingleton<Sources.ExternalToolRunHistory>();
         services.AddLapisTransfers();
+        Drivers.LapisDriverServices.AddLapisDrivers(services);
         services.AddSingleton<Sources.ExternalToolRunner>();
         services.AddSingleton<ISettingsPageExtension, Sources.SourcesSettingsExtension>();
         services.AddSingleton<IGameManageSectionExtension, GameSaveBackupManageSection>();
@@ -289,6 +289,8 @@ public static class CustomServices
         {
             services.GetService<ILogger<OverlayCoordinator>>()?.LogError(ex, "[Overlay] The in-game overlay couldn't start");
         }
+
+        Drivers.LapisDriverServices.StartLapisDrivers(services);
 
         // Off the startup path: a delayed check whose failures (offline) are only logged
         try

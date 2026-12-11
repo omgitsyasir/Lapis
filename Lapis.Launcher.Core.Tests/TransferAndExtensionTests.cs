@@ -95,10 +95,10 @@ public class PresenceTests
         var state = new PresenceState(Guid.NewGuid(), "Quake III Arena", DateTime.UtcNow, "Deathmatch", "q3dm17", 3, 8);
 
         state.For(PresencePrivacy.Off).ShouldBeNull();
-        state.For(PresencePrivacy.GameOnly)!.ShouldSatisfyAllConditions(
+        state.For(PresencePrivacy.GameNameOnly)!.ShouldSatisfyAllConditions(
             s => s.Title.ShouldBe("Quake III Arena"),
             s => s.Details.ShouldBeNull(),
             s => s.PartySize.ShouldBeNull());
-        state.For(PresencePrivacy.Full).ShouldBe(state);
+        state.For(PresencePrivacy.FullDetailsWithCoop).ShouldBe(state);
     }
 }

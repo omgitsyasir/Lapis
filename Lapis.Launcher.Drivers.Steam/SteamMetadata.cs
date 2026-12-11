@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Lapis.Launcher.Core.Catalog;
 
-namespace Lapis.Launcher.Custom.Discover;
+namespace Lapis.Launcher.Drivers.Steam;
 
 /// <summary>
 /// A Steam store page (<c>appdetails</c>) as a game's metadata, cached in records.db so a game from Steam opens

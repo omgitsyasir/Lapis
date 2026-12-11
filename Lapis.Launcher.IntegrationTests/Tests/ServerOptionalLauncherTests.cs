@@ -145,7 +145,7 @@ public sealed class ServerOptionalLauncherTests : IDisposable
     /// store included), and every service Lapis registers resolves.
     /// </summary>
     [Fact]
-    public void Every_Lapis_service_resolves_on_records_db_alone()
+    public async Task Every_Lapis_service_resolves_on_records_db_alone()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -159,8 +159,8 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         services.AddCustomClient();
         var lapis = services.Where(d => !before.Contains(d) && !d.ServiceType.ContainsGenericParameters).ToList();
 
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
 
         var records = scope.ServiceProvider.GetRequiredService<GameRecordStore>();
         records.DatabasePath.ShouldBe(Path.Combine(_folder, "Data", LapisRecordsContext.FileName));
@@ -181,6 +181,14 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         }
 
         failures.ShouldBeEmpty();
+
+        // The Phase 3 drivers are all there, under their keys
+        scope.ServiceProvider.GetServices<Lapis.Launcher.Core.Presence.IPresenceSink>().Select(s => s.Key).ShouldContain("discord");
+        scope.ServiceProvider.GetServices<Lapis.Launcher.Core.Discover.IDiscoverProvider>().Select(s => s.Key).ShouldContain("steam");
+        scope.ServiceProvider.GetServices<Lapis.Launcher.Core.Acquisition.IAcquisitionDriver>().Select(s => s.Key).ShouldContain("depot");
+        scope.ServiceProvider.GetServices<Lapis.Launcher.Core.Acquisition.IAcquisitionDriver>().Select(s => s.Key).ShouldContain("p2p");
+        scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Core.P2P.IP2PService>().ShouldNotBeNull();
+        scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Core.Extensions.ExtensionManager>().ShouldNotBeNull();
     }
 
     /// <summary>The launcher's registrations as <c>App.ConfigureServices</c> makes them (records.db in the test's data folder).</summary>

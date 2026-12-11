@@ -1,6 +1,7 @@
 using System.Linq;
 using Lapis.Launcher.Core.Acquisition;
 using Lapis.Launcher.Core.Catalog;
+using Lapis.Launcher.Core.Extensions;
 using Lapis.Launcher.Core.Launching;
 using Lapis.Launcher.Core.Saves;
 using Lapis.Launcher.Records.Import;
@@ -45,6 +46,7 @@ public static class RecordsServiceCollectionExtensions
         services.AddSingleton<IPlayTracker, RecordPlayTracker>();
         services.AddSingleton<ISaveLineageStore, SaveLineageStore>();
         services.AddSingleton<ISavePathSource, RecordSavePathSource>();
+        services.AddSingleton<IExtensionStateStore, ExtensionStateStore>();
 
         return services;
     }

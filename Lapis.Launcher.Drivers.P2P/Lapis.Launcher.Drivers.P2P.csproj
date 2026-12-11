@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The lapis-p2p sidecar (a Go process, v0.1.0, standard tier) as a driver: a supervised child process spoken to
+    over versioned JSON-RPC 2.0 (NDJSON) on its local control socket. Pairing, peers and roles, game shares keyed
+    on base tree hashes, incoming offers, multi-source swarm acquisition, LAN co-op bridging and peer save sync.
+    Optional: without the binary every call returns empty. Depends on Lapis.Launcher.Core only.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lapis.Launcher.Core\Lapis.Launcher.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lapis.Launcher.Drivers.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -24,6 +24,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Lapis.Launcher\Lapis.Launcher.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Depot\Lapis.Launcher.Drivers.Depot.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Steam\Lapis.Launcher.Drivers.Steam.csproj" />
+    <Using Include="Lapis.Launcher.Drivers.Depot" />
+    <Using Include="Lapis.Launcher.Drivers.Steam" />
   </ItemGroup>
 
 

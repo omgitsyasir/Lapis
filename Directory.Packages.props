@@ -31,6 +31,7 @@
   <ItemGroup Label="Blazor">
     <!-- BLAKE3 for the launcher's tree hashes (official Rust implementation, native per RID) -->
     <PackageVersion Include="Blake3" Version="3.0.2" />
+    <PackageVersion Include="BouncyCastle.Cryptography" Version="2.6.2" />
     <PackageVersion Include="BlazorMonaco" Version="3.4.0" />
     <PackageVersion Include="BootstrapBlazor.PdfReader" Version="9.0.1" />
     <PackageVersion Include="PSC.Blazor.Components.MarkdownEditor" Version="8.0.8" />

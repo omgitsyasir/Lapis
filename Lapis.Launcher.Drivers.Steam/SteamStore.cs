@@ -11,7 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 
-namespace Lapis.Launcher.Custom.Discover;
+namespace Lapis.Launcher.Drivers.Steam;
 
 /// <summary>A game on a Discover shelf or in search results, with its artwork as Steam names it.</summary>
 public sealed record DiscoverItem(int AppId, string Name, string? Cover = null, string? Hero = null, string? Header = null)

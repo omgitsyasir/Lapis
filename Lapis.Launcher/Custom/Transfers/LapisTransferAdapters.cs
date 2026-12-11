@@ -114,16 +114,9 @@ public static class LapisTransferServices
         services.AddSingleton<IInstallVerifier, LocalTreeVerifier>();
         services.AddSingleton<InstallVerificationService>();
 
-        // Lapis GBE's files live in the Lapis data folder (Overlays/lapis-gbe/); without them it's not configured
-        services.AddSingleton<IGbeBinarySource>(_ => new FolderGbeBinarySource(() => AppPaths.GetConfigPath("Overlays", "lapis-gbe")));
-        services.AddSingleton<LapisGbeOverlayProvider>();
-        services.AddSingleton<IOverlayProvider>(sp => sp.GetRequiredService<LapisGbeOverlayProvider>());
         services.AddSingleton<LapisOverlayPreferences>();
         services.AddSingleton<IOverlayPreferences>(sp => sp.GetRequiredService<LapisOverlayPreferences>());
         services.AddSingleton<IMetadataCacher, SteamMetadataCacher>();
-
-        services.AddSingleton<DepotAcquisitionDriver>();
-        services.AddSingleton<IAcquisitionDriver>(sp => sp.GetRequiredService<DepotAcquisitionDriver>());
 
         services.AddSingleton(sp => PipelineSteps.Default(
             sp.GetRequiredService<IGameRecordRegistrar>(),
