@@ -137,6 +137,9 @@ $PublishDir = (Resolve-Path $PublishDir).Path
 if (-not (Test-Path (Join-Path $PublishDir 'Lapis.Launcher.exe'))) { throw "No Lapis.Launcher.exe in $PublishDir" }
 Get-ChildItem -LiteralPath $PublishDir -Recurse -Filter '*.pdb' | Remove-Item -Force
 
+# The pinned lapis-p2p sidecar goes in the install beside the other bundled binaries (skipped when already there)
+& (Join-Path $root 'Scripts' 'fetch-lapis-p2p.ps1') -Runtime win-x64 -PublishDir $PublishDir
+
 # --- Installer, or a portable zip ----------------------------------------------------------------
 
 $compiler = Find-Iscc

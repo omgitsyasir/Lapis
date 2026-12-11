@@ -18,7 +18,8 @@ public sealed record GitHubRelease(
     bool Prerelease,
     bool Draft,
     DateTimeOffset? PublishedAt,
-    IReadOnlyList<GitHubReleaseAsset> Assets)
+    IReadOnlyList<GitHubReleaseAsset> Assets,
+    string? TargetCommitish = null)
 {
     /// <summary>The tag's version (<c>lapis-v0.2.0</c> → 0.2.0), or null for a tag that isn't one.</summary>
     public LapisSemVer? Version => LapisSemVer.TryParse(TagName);
@@ -69,7 +70,7 @@ public static class GitHubReleaseParser
         DateTimeOffset? published = String(root, "published_at") is { } text && DateTimeOffset.TryParse(text, out var when) ? when : null;
 
         return new GitHubRelease(tag, String(root, "name"), String(root, "body"), String(root, "html_url"),
-            Bool(root, "prerelease"), Bool(root, "draft"), published, assets);
+            Bool(root, "prerelease"), Bool(root, "draft"), published, assets, String(root, "target_commitish"));
     }
 
     private static string? String(JsonElement element, string name)

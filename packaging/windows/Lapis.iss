@@ -98,6 +98,14 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignorevers
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; AppUserModelID: "{#AppUserModelId}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; AppUserModelID: "{#AppUserModelId}"; Tasks: desktopicon
 
+[Registry]
+; lapis:// links (lapis://game/{id}, /play, /join) open this install. HKA is HKCU for the per-user default and HKLM for
+; /ALLUSERS; the launcher re-registers the same keys itself on startup, so a moved install heals. Removed on uninstall.
+Root: HKA; Subkey: "Software\Classes\lapis"; ValueType: string; ValueData: "URL:Lapis"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\lapis"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\lapis\DefaultIcon"; ValueType: string; ValueData: """{app}\{#AppExeName}"",0"
+Root: HKA; Subkey: "Software\Classes\lapis\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1"""
+
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 ; The updater's silent upgrade: start the new launcher (the old one exited before setup replaced it)

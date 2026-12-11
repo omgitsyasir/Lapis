@@ -10,6 +10,15 @@ namespace Lapis.Launcher.Custom.Updates;
 /// Settings → About → Lapis Updates: which GitHub repository releases come from (<c>owner/name</c>, default
 /// Lapis's own) and whether the launcher looks for one on startup. Kept in lapis.db (<c>updates:settings</c>).
 /// </summary>
+public enum UpdateChannel
+{
+    /// <summary>The latest non-prerelease GitHub release.</summary>
+    Stable = 0,
+
+    /// <summary>The rolling <c>dev-latest</c> pre-release built from the <c>dev</c> branch.</summary>
+    Dev = 1,
+}
+
 public sealed partial class LapisUpdateSettings(LapisStore store, ILogger<LapisUpdateSettings>? logger = null)
 {
     public const string StoreKey = "updates:settings";
@@ -19,7 +28,8 @@ public sealed partial class LapisUpdateSettings(LapisStore store, ILogger<LapisU
     [GeneratedRegex(@"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")]
     private static partial Regex RepositoryPattern();
 
-    public sealed record Values(string? Repository = null, bool CheckOnStartup = true);
+    /// <summary>Which builds the updater offers: the latest tagged release, or the rolling <c>dev-latest</c> pre-release.</summary>
+    public sealed record Values(string? Repository = null, bool CheckOnStartup = true, UpdateChannel Channel = UpdateChannel.Stable);
 
     public Values Current
     {
@@ -43,6 +53,11 @@ public sealed partial class LapisUpdateSettings(LapisStore store, ILogger<LapisU
     public string Repository => Normalize(Current.Repository) ?? DefaultRepository;
 
     public bool CheckOnStartup => Current.CheckOnStartup;
+
+    /// <summary>Stable unless the player opted into development builds (an unknown saved value reads as Stable).</summary>
+    public UpdateChannel Channel => Enum.IsDefined(Current.Channel) ? Current.Channel : UpdateChannel.Stable;
+
+    public void SetChannel(UpdateChannel channel) => Save(Current with { Channel = channel });
 
     /// <summary>Saves the repository; empty means the default. False (nothing saved) for one that isn't <c>owner/name</c>.</summary>
     public bool SetRepository(string? repository)

@@ -124,6 +124,7 @@ public static class CustomServices
         services.AddSingleton<ISettingsPageExtension, SaveBackupSettingsExtension>();
         services.AddSingleton<ISettingsPageExtension, Servers.ServerSettingsExtension>();
         services.AddSingleton<ISettingsPageExtension, Settings.StorageSettingsExtension>();
+        services.AddSingleton<ISettingsPageExtension, Settings.UpdateChannelSettingsExtension>();
         services.AddSingleton<Features.GameDetail.IGameActions, Features.GameDetail.LauncherGameActions>();
         services.AddSingleton<ISettingsPageExtension, Features.Settings.P2PSettingsExtension>();
         services.AddSingleton<ISettingsPageExtension, Features.Settings.ExtensionStoreSettingsExtension>();

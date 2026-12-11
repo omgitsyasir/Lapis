@@ -35,8 +35,12 @@ public sealed record UpdateCheckResult(
     LapisSemVer? Current = null,
     GitHubRelease? Release = null,
     GitHubReleaseAsset? Installer = null,
-    DateTimeOffset? CheckedAt = null)
+    DateTimeOffset? CheckedAt = null,
+    string? BuildLabel = null)
 {
+    /// <summary>What was found, for the card: <c>v0.3.0</c>, or <c>dev 6219656e</c> on the Dev channel.</summary>
+    public string AvailableLabel => BuildLabel ?? (Release?.Version is { } v ? $"v{v}" : Release?.TagName ?? string.Empty);
+
     public static readonly UpdateCheckResult NotChecked = new(UpdateCheckStatus.Unknown, string.Empty);
 
     /// <summary>A newer release with a Windows installer this launcher can run.</summary>
@@ -151,6 +155,7 @@ public sealed class GitHubReleaseUpdateService
     {
         var current = CurrentVersion;
         var repository = Repository;
+        var dev = _settings.Channel == UpdateChannel.Dev;
 
         try
         {
@@ -158,7 +163,7 @@ public sealed class GitHubReleaseUpdateService
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(CheckTimeout);
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repository}/releases/latest");
+            using var request = new HttpRequestMessage(HttpMethod.Get, dev ? $"https://api.github.com/repos/{repository}/releases/tags/{DevBuilds.Tag}" : $"https://api.github.com/repos/{repository}/releases/latest");
             using var response = await _http().SendAsync(request, timeout.Token);
 
             if (response.StatusCode == HttpStatusCode.NotFound)
@@ -171,6 +176,9 @@ public sealed class GitHubReleaseUpdateService
             }
 
             var release = GitHubReleaseParser.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+
+            if (dev)
+                return CheckDev(release, current);
 
             if (release == null || release.Draft || release.Version is not { } available)
                 return new(UpdateCheckStatus.NoRelease, "The latest release isn't a Lapis version.", current, release);
@@ -194,6 +202,28 @@ public sealed class GitHubReleaseUpdateService
             _logger?.LogDebug(ex, "[Updates] Could not reach GitHub for {Repository}", repository);
             return new(UpdateCheckStatus.Failed, "Could not check for updates (offline?).", current);
         }
+    }
+
+    /// <summary>
+    /// The Dev channel: <c>dev-latest</c> keeps one tag, so it's offered whenever its commit isn't the one this build
+    /// was made from (a build that doesn't know its commit is offered it too).
+    /// </summary>
+    private UpdateCheckResult CheckDev(GitHubRelease? release, LapisSemVer? current)
+    {
+        if (release == null || release.Draft || !string.Equals(release.TagName, DevBuilds.Tag, StringComparison.OrdinalIgnoreCase))
+            return new(UpdateCheckStatus.NoRelease, $"{Repository} has no {DevBuilds.Tag} build yet.", current, release);
+
+        var commit = DevBuilds.CommitOfRelease(release);
+        var label = DevBuilds.Label(commit);
+
+        if (!DevBuilds.IsDifferent(DevBuilds.CommitOfVersion(_currentVersion), commit))
+            return new(UpdateCheckStatus.UpToDate, $"Lapis is up to date ({label}).", current, release, BuildLabel: label);
+
+        var installer = UpdateAssetSelector.SelectInstaller(release);
+
+        return new(UpdateCheckStatus.Available,
+            installer != null ? $"Lapis {label} is available." : $"Lapis {label} is available, but the build has no Windows installer.",
+            current, release, installer, BuildLabel: label);
     }
 
     /// <summary>

@@ -143,6 +143,8 @@ if (-not $SkipLauncher) {
 
         $publishArgs = @($launcherProject, '-c', $Configuration, '--self-contained', '--runtime', $rid) + $versionArgs + $singleFile + @('-o', $publish)
 
+        $fetchP2P = { & (Join-Path $PSScriptRoot 'fetch-lapis-p2p.ps1') -Runtime $rid -PublishDir $publish }
+
         if ($rid -eq 'win-x64') {
             # The launcher's build publishes its x86 packaging worker itself (Windows only). It is Native
             # AOT, which needs the MSVC build tools; without them, fall back to a self-contained worker.
@@ -157,6 +159,8 @@ if (-not $SkipLauncher) {
                 Write-Warning 'No x86 packaging worker in the win-x64 build (workers only build on Windows); game packaging will not work for 32-bit installers.'
             }
 
+            & $fetchP2P
+
             $zip = Join-Path $Output "Lapis-win-x64-v$lapis.zip"
             Remove-Item -Force $zip -ErrorAction SilentlyContinue
             [IO.Compression.ZipFile]::CreateFromDirectory($publish, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
@@ -164,6 +168,7 @@ if (-not $SkipLauncher) {
         }
         else {
             Invoke-Native "Publish launcher ($rid)" { dotnet publish @publishArgs }
+            & $fetchP2P
 
             $tarGz = Join-Path $Output "Lapis-linux-x64-v$lapis.tar.gz"
             New-TarGz $publish $tarGz 'Lapis'

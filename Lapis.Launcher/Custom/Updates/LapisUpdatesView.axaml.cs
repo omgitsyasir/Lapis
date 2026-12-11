@@ -99,7 +99,7 @@ public sealed partial class LapisUpdatesViewModel : ObservableObject
     public bool ShowPortableNotice => Latest.CanInstall && !_updates.IsInstalledCopy;
 
     public string AvailableTitle => Latest.Release is { } release
-        ? $"Lapis v{release.Version} · {release.Name ?? release.TagName}" + (release.PublishedAt is { } when ? $" · {when.LocalDateTime:d}" : "")
+        ? $"Lapis {Latest.AvailableLabel} · {release.Name ?? release.TagName}" + (release.PublishedAt is { } when ? $" · {when.LocalDateTime:d}" : "")
         : string.Empty;
 
     public string ReleaseNotes => ReleaseNotesSummary.Summarize(Latest.Release?.Body);
@@ -201,7 +201,7 @@ public sealed partial class LapisUpdatesViewModel : ObservableObject
         IsBusy = true;
         IsDownloading = true;
         DownloadPercent = 0;
-        StatusText = $"Downloading Lapis v{result.Release?.Version}...";
+        StatusText = $"Downloading Lapis {result.AvailableLabel}...";
 
         string installer;
 
@@ -212,7 +212,7 @@ public sealed partial class LapisUpdatesViewModel : ObservableObject
                 if (p.Total > 0)
                 {
                     DownloadPercent = 100d * p.Received / p.Total;
-                    StatusText = $"Downloading Lapis v{result.Release?.Version} ({p.Received / 1_048_576d:0.0} of {p.Total / 1_048_576d:0.0} MB)...";
+                    StatusText = $"Downloading Lapis {result.AvailableLabel} ({p.Received / 1_048_576d:0.0} of {p.Total / 1_048_576d:0.0} MB)...";
                 }
             }));
         }

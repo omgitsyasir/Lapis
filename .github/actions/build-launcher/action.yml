@@ -53,6 +53,12 @@ runs:
           -p:DebugType=embedded \
           -o "${{ steps.paths.outputs.publish }}"
 
+    # The pinned lapis-p2p sidecar (standard tier), verified against its release's SHA256SUMS, beside the other bundled
+    # binaries where Lapis.Launcher.Drivers.P2P looks (Data/Libraries/lapis-p2p[.exe] + .sha256)
+    - name: Bundle lapis-p2p
+      shell: pwsh
+      run: ./Scripts/fetch-lapis-p2p.ps1 -Runtime '${{ inputs.runtime }}' -PublishDir '${{ steps.paths.outputs.publish }}'
+
     # Fail rather than ship a launcher that can't start games under the Interposer or package installers
     - name: Verify Data/Libraries (Windows)
       if: runner.os == 'Windows'
@@ -65,6 +71,16 @@ runs:
           test -f "$LIBRARIES/Interposer/$ARCH/LANCommander.Interposer.Injector.exe"
         done
         test -n "$(find "$LIBRARIES/Packaging" -name 'Lapis.Packaging.Worker*.exe')"
+        test -f "$LIBRARIES/lapis-p2p.exe"
+        test -f "$LIBRARIES/lapis-p2p.exe.sha256"
+
+    - name: Verify lapis-p2p (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -f "${{ steps.paths.outputs.publish }}/Data/Libraries/lapis-p2p"
+        test -f "${{ steps.paths.outputs.publish }}/Data/Libraries/lapis-p2p.sha256"
 
     - name: Bundle libvlc (Linux)
       if: runner.os == 'Linux'
