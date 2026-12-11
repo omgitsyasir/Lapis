@@ -221,7 +221,7 @@ public sealed record DiscoverSource(string Key, string Label, ExternalTool? Tool
     public static DiscoverSource For(ExternalTool tool) => new(tool.Id.ToString("N"), tool.Name, tool);
 }
 
-/// <summary>A line of the Lapis Overlay card: a feature, and whether the store page says the game has what it needs.</summary>
+/// <summary>A line of the Compatibility &amp; Features card: a feature, and whether the store page says the game has what it needs.</summary>
 public sealed record DiscoverFeatureRow(string Label, bool Supported)
 {
     public string Mark => Supported ? "✓" : "–";
@@ -230,7 +230,7 @@ public sealed record DiscoverFeatureRow(string Label, bool Supported)
 /// <summary>
 /// A game's store page, laid out like Lapis's own game page: <c>appdetails</c>, whether it's in My Library, the
 /// Source button (Steam's <c>steam://install</c> or an external tool; the last one picked is kept in lapis.db) and
-/// the Lapis Overlay card.
+/// the Compatibility &amp; Features card.
 /// </summary>
 public sealed partial class DiscoverDetailViewModel : ViewModelBase
 {
@@ -304,11 +304,23 @@ public sealed partial class DiscoverDetailViewModel : ViewModelBase
     [ObservableProperty] private bool _isOverlayReady;
     [ObservableProperty] private string? _statusMessage;
 
+    /// <summary>The newest external tool run for this game (live while it runs, its outcome after), if any.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveRun), nameof(IsToolRunning))]
+    private ExternalToolRun? _activeRun;
+
+    public bool HasActiveRun => ActiveRun != null;
+
+    /// <summary>Whether a tool is getting the game now (the Source button waits).</summary>
+    public bool IsToolRunning => ActiveRun?.IsRunning == true;
+
+    private LibrarySyncCoordinator? _followedLibrary;
+
     public bool HasRequirements => MinimumRequirements != null || RecommendedRequirements != null;
 
     public bool HasScreenshots => Screenshots.Count > 0;
 
-    public string OverlayStatus => IsOverlayReady ? "OVERLAY READY" : "CHECK FIRST";
+    public string OverlayStatus => IsOverlayReady ? "READY" : "CHECK FIRST";
 
     partial void OnIsOverlayReadyChanged(bool value) => OnPropertyChanged(nameof(OverlayStatus));
 
@@ -326,6 +338,82 @@ public sealed partial class DiscoverDetailViewModel : ViewModelBase
         {
             _logger?.LogWarning(ex, "[Discover] The chosen source couldn't be kept");
         }
+    }
+
+    partial void OnActiveRunChanged(ExternalToolRun? oldValue, ExternalToolRun? newValue)
+    {
+        if (oldValue != null)
+            oldValue.PropertyChanged -= OnRunChanged;
+
+        if (newValue != null)
+            newValue.PropertyChanged += OnRunChanged;
+    }
+
+    private void OnRunChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ExternalToolRun.Status))
+            OnPropertyChanged(nameof(IsToolRunning));
+    }
+
+    /// <summary>
+    /// Follows this game's tool runs and the library while the page is shown (the view calls it), so the status
+    /// stays live and Open in My Library appears once a finished run's folder is recorded.
+    /// </summary>
+    public void Attach()
+    {
+        if (_services.GetService<ExternalToolRunner>() is { } runner)
+        {
+            runner.Runs.CollectionChanged -= OnRunsChanged;
+            runner.Runs.CollectionChanged += OnRunsChanged;
+            ActiveRun = runner.LatestFor(AppId);
+        }
+
+        if (_followedLibrary == null && _services.GetService<LibrarySyncCoordinator>() is { } coordinator)
+        {
+            _followedLibrary = coordinator;
+            coordinator.Synced += OnLibrarySynced;
+        }
+    }
+
+    public void Detach()
+    {
+        if (_services.GetService<ExternalToolRunner>() is { } runner)
+            runner.Runs.CollectionChanged -= OnRunsChanged;
+
+        if (_followedLibrary != null)
+        {
+            _followedLibrary.Synced -= OnLibrarySynced;
+            _followedLibrary = null;
+        }
+
+        ActiveRun = null;
+    }
+
+    private void OnRunsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (_services.GetService<ExternalToolRunner>() is { } runner)
+            ActiveRun = runner.LatestFor(AppId);
+    }
+
+    private void OnLibrarySynced(LibrarySyncResult result)
+        => Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+        {
+            try
+            {
+                InLibrary = await _library.ContainsAsync(AppId);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug(ex, "[Discover] Library check failed");
+            }
+        });
+
+    /// <summary>Downloads, where the run's full output is.</summary>
+    [RelayCommand]
+    private void ShowDownloads()
+    {
+        if (_services.GetService<MainWindowViewModel>()?.ShellViewModel is { } shell && shell.ShowDownloadQueueCommand.CanExecute(null))
+            shell.ShowDownloadQueueCommand.Execute(null);
     }
 
     public async Task LoadAsync()
@@ -454,11 +542,12 @@ public sealed partial class DiscoverDetailViewModel : ViewModelBase
         {
             var installDirectories = _services.GetService<ISettingsProvider>()?.CurrentValue.Games?.InstallDirectories;
             var run = runner.Start(tool, runner.ContextFor(AppId, Name, installDirectories));
+            ActiveRun = run;
+            StatusMessage = null;
 
             // Its artwork is saved now, so the game shows with it in My Library however long the tool takes
             if (_services.GetService<RecordArtwork>() is { } artwork)
                 _ = artwork.CacheSteamAsync(AppId, Item);
-            StatusMessage = $"{tool.Name} is running; follow it in Downloads. The game shows in My Library once it's in {run.Context.InstallDir}.";
         }
         catch (Exception ex)
         {

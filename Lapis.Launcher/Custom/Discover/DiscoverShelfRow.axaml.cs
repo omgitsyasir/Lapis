@@ -2,6 +2,7 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace Lapis.Launcher.Custom.Discover;
 
@@ -16,7 +17,15 @@ public partial class DiscoverShelfRow : UserControl
     }
 
     /// <summary>How far one arrow press moves: the visible width less a card, so the next page starts with the last one seen.</summary>
-    internal double Step => Math.Max(164, Row.Viewport.Width - 164);
+    /// <summary>A page: the visible width less one card, so the card at the edge stays in view.</summary>
+    internal double Step
+    {
+        get
+        {
+            var card = (this.FindAncestorOfType<DiscoverView>()?.TileWidth ?? PosterGrid.MinWidth) + PosterGrid.Spacing;
+            return Math.Max(card, Row.Viewport.Width - card);
+        }
+    }
 
     private void OnPrevious(object? sender, RoutedEventArgs e) => ScrollBy(-Step);
 

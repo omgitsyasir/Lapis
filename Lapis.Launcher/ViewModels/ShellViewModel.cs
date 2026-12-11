@@ -178,6 +178,8 @@ public partial class ShellViewModel : ViewModelBase
     public bool IsLibraryActive => !IsDepotActive;
     public bool CanGoOnline => IsOfflineMode && !IsCheckingConnection;
 
+    public bool ShowsUpstreamConnection => Custom.Boot.LapisBoot.Current == null; // CUSTOM: Lapis's ConnectionStatusView replaces the offline pill and footer icon (Custom/Boot/)
+
     [ObservableProperty]
     private bool _areUserLibrariesEnabled = true;
 

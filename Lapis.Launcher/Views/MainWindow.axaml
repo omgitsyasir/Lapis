@@ -94,14 +94,22 @@
 
                 <!-- Offline Mode indicator: the whole button reconnects when clicked.
                      Only shown while offline. -->
+                <!-- CUSTOM: Lapis's server status (Custom/Boot/ConnectionStatusView); hidden without Lapis -->
+                <lapisBoot:ConnectionStatusView />
+
                 <Button Command="{Binding ShellViewModel.TryGoOnlineCommand}"
                         IsEnabled="{Binding ShellViewModel.CanGoOnline}"
-                        IsVisible="{Binding ShellViewModel.IsOfflineMode}"
                         Background="#4A2D00"
                         BorderThickness="0"
                         Padding="10,4"
                         VerticalAlignment="Center"
                         ToolTip.Tip="Offline Mode — click to reconnect">
+                    <Button.IsVisible> <!-- CUSTOM: hidden while Lapis's status shows (was ShellViewModel.IsOfflineMode) -->
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="ShellViewModel.IsOfflineMode" />
+                            <Binding Path="ShellViewModel.ShowsUpstreamConnection" />
+                        </MultiBinding>
+                    </Button.IsVisible>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Icon Type="Regular" Value="Warning" Width="14" Height="14" Foreground="#FFA500" VerticalAlignment="Center" />
                         <TextBlock Text="Offline Mode" Foreground="#FFA500" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" VerticalAlignment="Center" />

@@ -4,10 +4,5 @@
              xmlns:components="using:Lapis.Launcher.Views.Components"
              x:Class="Lapis.Launcher.Custom.Discover.DiscoverRail"
              Width="250">
-    <components:NavRail ActivePage="Discover">
-        <components:NavRail.RailContent>
-            <TextBlock Margin="16,0" TextWrapping="Wrap" Opacity="0.5" FontSize="{DynamicResource FontSizeCaption}"
-                       Text="Discover shows the Steam store. Install a game with Steam, or with a tool you set up in Settings → Sources; once its folder is one of your library folders it shows in My Library." />
-        </components:NavRail.RailContent>
-    </components:NavRail>
+    <components:NavRail ActivePage="Discover" />
 </UserControl>

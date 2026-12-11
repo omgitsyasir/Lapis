@@ -1,7 +1,10 @@
-<!-- Downloads → External tools: the runs started from Discover this session (hooked in DownloadQueuePageView). -->
+<!-- Downloads → the external tool runs started from Discover, kept across restarts (hooked in DownloadQueuePageView).
+     Each card is laid out like a server download: the game's 2:3 cover, its title with the tool as a source badge,
+     progress, the tool's last line, and its output behind an expander. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:sources="using:Lapis.Launcher.Custom.Sources"
+             xmlns:components="using:Lapis.Launcher.Views.Components"
              x:Class="Lapis.Launcher.Custom.Sources.ExternalToolRunsView"
              x:DataType="sources:ExternalToolRunsViewModel"
              IsVisible="{Binding HasRuns}">
@@ -9,7 +12,7 @@
     <StackPanel Margin="32,0,32,18" Spacing="10">
         <DockPanel>
             <Button DockPanel.Dock="Right" Classes="Text" Content="Clear Finished" Padding="8,4" Command="{Binding ClearFinishedCommand}" />
-            <TextBlock Text="EXTERNAL TOOLS" Classes="Kicker" VerticalAlignment="Center" />
+            <TextBlock Text="FROM YOUR SOURCES" Classes="Kicker" VerticalAlignment="Center" />
         </DockPanel>
 
         <ItemsControl ItemsSource="{Binding Runs}">
@@ -18,33 +21,67 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="sources:ExternalToolRun">
-                    <Border Classes="Card" Padding="14,10">
-                        <StackPanel Spacing="6">
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Classes="Secondary" Content="Stop" Padding="10,4" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}" />
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding StatusText}" Classes="Kicker" />
+                    <Border Classes="Card" Padding="18,16">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <!-- The game's cover, from the art saved when the run started -->
+                            <Border Grid.Column="0" Width="48" Height="72" VerticalAlignment="Top"
+                                    CornerRadius="{DynamicResource RadiusMedium}" ClipToBounds="True">
+                                <Panel>
+                                    <Border Background="{DynamicResource SurfaceRaisedBrush}" IsVisible="{Binding !HasPoster}">
+                                        <Icon Type="Regular" Value="GameController" Width="20" Height="20"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Foreground="{DynamicResource TextTertiaryBrush}" />
+                                    </Border>
+                                    <components:Cover Source="{Binding PosterPath}" Title="{Binding Title}" IsVisible="{Binding HasPoster}" />
+                                </Panel>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Margin="14,0" Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <Border Classes="CountPill" VerticalAlignment="Center" ToolTip.Tip="Where the game is coming from">
+                                        <TextBlock Text="{Binding SourceLabel}" />
+                                    </Border>
+                                    <TextBlock Text="{Binding StatusText}" Classes="Kicker" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource AccentTextBrush}" IsVisible="{Binding !HasError}" />
+                                    <TextBlock Text="{Binding StatusText}" Classes="Kicker" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource ErrorTextBrush}" IsVisible="{Binding HasError}" />
                                 </StackPanel>
-                            </DockPanel>
-                            <ProgressBar Height="3" Minimum="0" Maximum="100" Value="{Binding Progress}" IsVisible="{Binding IsRunning}">
-                                <ProgressBar.IsIndeterminate>
-                                    <Binding Path="!HasProgress" />
-                                </ProgressBar.IsIndeterminate>
-                            </ProgressBar>
-                            <TextBlock Text="{Binding LastLine}" Classes="Mono" Opacity="0.7" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource FontSizeCaption}" />
-                            <Expander Header="Output">
-                                <ScrollViewer MaxHeight="220" HorizontalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding Log}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="x:String">
-                                                <SelectableTextBlock Text="{Binding}" Classes="Mono" FontSize="{DynamicResource FontSizeCaption}" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                            </Expander>
-                        </StackPanel>
+
+                                <ProgressBar Height="6" MinHeight="6" Minimum="0" Maximum="100" Value="{Binding Progress}"
+                                             Background="{DynamicResource SurfaceCanvasBrush}" IsVisible="{Binding IsRunning}">
+                                    <ProgressBar.IsIndeterminate>
+                                        <Binding Path="!HasProgress" />
+                                    </ProgressBar.IsIndeterminate>
+                                </ProgressBar>
+
+                                <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" Foreground="{DynamicResource ErrorTextBrush}"
+                                           FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding HasError}" />
+                                <TextBlock Text="{Binding LastLine}" Classes="Mono" Opacity="0.7" TextTrimming="CharacterEllipsis"
+                                           FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding !HasError}" />
+
+                                <Expander Header="Output">
+                                    <ScrollViewer MaxHeight="220" HorizontalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding Log}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <SelectableTextBlock Text="{Binding}" Classes="Mono" FontSize="{DynamicResource FontSizeCaption}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Expander>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                                <Button Classes="Secondary" Content="Stop" Padding="10,4" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}" />
+                                <Button Classes="Primary" Content="{Binding RetryLabel}" Padding="10,4" Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}" />
+                                <Button Classes="Primary" Content="Open" Padding="10,4" IsVisible="{Binding IsDone}"
+                                        Command="{Binding $parent[sources:ExternalToolRunsView].((sources:ExternalToolRunsViewModel)DataContext).OpenGameCommand}"
+                                        CommandParameter="{Binding}" ToolTip.Tip="Its page in My Library" />
+                            </StackPanel>
+                        </Grid>
                     </Border>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>

@@ -6,15 +6,17 @@
              x:DataType="discover:DiscoverViewModel">
 
     <UserControl.Resources>
-        <!-- A portrait card; when a game has no library art its header shows whole, with the title under it -->
+        <!-- A 2:3 poster card sized like the library's grid (DiscoverView.TileWidth: 4 to 7 a row); when a game has no
+             library art its header shows whole, with the title under it -->
         <DataTemplate x:Key="Tile" x:DataType="discover:DiscoverItemViewModel">
-            <Button Classes="Glass" Padding="0" Margin="0,0,14,14" Width="150" VerticalAlignment="Top"
+            <Button Classes="Glass" Padding="0" Margin="0,0,12,12" Width="{Binding $parent[discover:DiscoverView].TileWidth}" VerticalAlignment="Top"
                     Command="{Binding $parent[discover:DiscoverView].((discover:DiscoverViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
                     ToolTip.Tip="{Binding Name}">
                 <StackPanel Spacing="6">
-                    <Border Width="150" Height="225" CornerRadius="{DynamicResource RadiusMedium}" ClipToBounds="True" Background="{DynamicResource SurfaceRaisedBrush}">
+                    <Border Width="{Binding $parent[discover:DiscoverView].TileWidth}" Height="{Binding $parent[discover:DiscoverView].TileHeight}"
+                            CornerRadius="{DynamicResource RadiusMedium}" ClipToBounds="True" Background="{DynamicResource SurfaceRaisedBrush}">
                         <Panel>
-                            <discover:SteamImage x:Name="Art" Url="{Binding CoverUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="300"
+                            <discover:SteamImage x:Name="Art" Url="{Binding CoverUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="400"
                                                  Stretch="UniformToFill" FallbackStretch="Uniform" />
                             <TextBlock Text="{Binding Name}" TextWrapping="Wrap" TextAlignment="Center" FontWeight="SemiBold"
                                        VerticalAlignment="Bottom" Margin="10,0,10,18" MaxLines="3"
@@ -42,7 +44,7 @@
         </Grid>
 
         <Panel>
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" SizeChanged="OnContentSizeChanged">
                 <StackPanel Margin="24,0,24,24" Spacing="24">
                     <TextBlock Text="{Binding Message}" Opacity="0.6" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
 

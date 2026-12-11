@@ -1,0 +1,56 @@
+<!-- The launcher's server status (ConnectionStatusView.axaml.cs): a pill in the title bar, or an icon in the footer
+     (Compact). Local is calm and neutral, Server Connected quiet, and only Server Offline is amber. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:boot="using:Lapis.Launcher.Custom.Boot"
+             x:Class="Lapis.Launcher.Custom.Boot.ConnectionStatusView"
+             x:Name="Root"
+             x:DataType="boot:ConnectionStatusViewModel">
+
+    <Panel>
+        <!-- Title bar: a pill with the status's name -->
+        <Button x:Name="Pill" Command="{Binding ActCommand}" IsVisible="{Binding !#Root.Compact}"
+                IsEnabled="{Binding !IsChecking}" ToolTip.Tip="{Binding ToolTip}"
+                BorderThickness="0" Padding="10,4" VerticalAlignment="Center"
+                Classes.Warning="{Binding IsServerOffline}">
+            <Button.Styles>
+                <Style Selector="Button#Pill">
+                    <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+                </Style>
+                <Style Selector="Button#Pill.Warning">
+                    <Setter Property="Background" Value="#4A2D00" />
+                </Style>
+            </Button.Styles>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Icon Type="Regular" Value="Desktop" Width="14" Height="14" VerticalAlignment="Center"
+                      Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsLocal}" />
+                <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsConnected}" />
+                <Icon Type="Regular" Value="UserCircleMinus" Width="14" Height="14" VerticalAlignment="Center"
+                      Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsSignedOut}" />
+                <Icon Type="Regular" Value="Warning" Width="14" Height="14" VerticalAlignment="Center"
+                      Foreground="#FFA500" IsVisible="{Binding IsServerOffline}" />
+                <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !IsServerOffline}" />
+                <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="#FFA500" IsVisible="{Binding IsServerOffline}" />
+            </StackPanel>
+        </Button>
+
+        <!-- Footer: an icon where upstream's refresh / cloud icon was; the import ring takes its place while syncing -->
+        <Button Classes="Text" Width="36" Height="36" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                Command="{Binding ActCommand}" IsEnabled="{Binding !IsChecking}" ToolTip.Tip="{Binding ToolTip}">
+            <Button.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="#Root.Compact" />
+                    <Binding Path="!IsSyncing" />
+                </MultiBinding>
+            </Button.IsVisible>
+            <Panel>
+                <Icon Type="Regular" Value="Desktop" Width="18" Height="18" IsVisible="{Binding IsLocal}" />
+                <Icon Type="Regular" Value="ArrowsClockwise" Width="18" Height="18" IsVisible="{Binding IsConnected}" />
+                <Icon Type="Regular" Value="UserCircleMinus" Width="18" Height="18" IsVisible="{Binding IsSignedOut}" />
+                <Icon Type="Regular" Value="CloudSlash" Width="18" Height="18" Foreground="{DynamicResource WarningTextBrush}" IsVisible="{Binding IsServerOffline}" />
+            </Panel>
+        </Button>
+    </Panel>
+</UserControl>

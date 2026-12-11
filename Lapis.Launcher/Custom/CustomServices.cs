@@ -133,6 +133,7 @@ public static class CustomServices
             sp.GetService<ILogger<RecordArtwork>>()));
         services.AddSingleton<Discover.DiscoverViewModel>();
         services.AddSingleton<Sources.ExternalToolStore>();
+        services.AddSingleton<Sources.ExternalToolRunHistory>();
         services.AddSingleton<Sources.ExternalToolRunner>();
         services.AddSingleton<ISettingsPageExtension, Sources.SourcesSettingsExtension>();
         services.AddSingleton<IGameManageSectionExtension, GameSaveBackupManageSection>();

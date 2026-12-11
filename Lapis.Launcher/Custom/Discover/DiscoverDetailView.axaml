@@ -98,7 +98,7 @@
                                     Command="{Binding OpenInLibraryCommand}" ToolTip.Tip="Its page in My Library">
                                 <TextBlock Text="Open in My Library" FontWeight="SemiBold" />
                             </Button>
-                            <SplitButton x:Name="SourceButton" Classes="Primary Large Hero ActionInstall" IsVisible="{Binding !InLibrary}"
+                            <SplitButton x:Name="SourceButton" Classes="Primary Large Hero ActionInstall" IsVisible="{Binding !InLibrary}" IsEnabled="{Binding !IsToolRunning}"
                                          Command="{Binding GetCommand}" ToolTip.Tip="Where to get the game from">
                                 <TextBlock Text="{Binding SourceLabel}" FontWeight="SemiBold" />
                             </SplitButton>
@@ -133,6 +133,44 @@
                 <StackPanel Grid.Column="0" Spacing="18">
                     <Border BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="0,0,0,1">
                         <TextBlock Text="Overview" FontWeight="SemiBold" Margin="0,0,0,10" />
+                    </Border>
+
+                    <!-- The game's external tool run, live: progress and the tool's last line while it runs; a red
+                         banner with Retry (or Resume) when it failed, was interrupted or left nothing in the folder -->
+                    <Border Classes="Card" Padding="16,12" IsVisible="{Binding HasActiveRun}" x:Name="RunStatus">
+                        <StackPanel Spacing="8">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="Secondary" Content="Stop" Padding="10,4" Command="{Binding ActiveRun.StopCommand}" IsVisible="{Binding ActiveRun.IsRunning}" />
+                                    <Button Classes="Text" Content="Downloads" Padding="10,4" Command="{Binding ShowDownloadsCommand}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border Classes="CountPill" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding ActiveRun.SourceLabel}" />
+                                    </Border>
+                                    <TextBlock Text="{Binding ActiveRun.StatusText}" Classes="Kicker" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource AccentTextBrush}" IsVisible="{Binding !ActiveRun.HasError}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <ProgressBar Height="6" MinHeight="6" Minimum="0" Maximum="100" Value="{Binding ActiveRun.Progress}"
+                                         IsIndeterminate="{Binding !ActiveRun.HasProgress}" IsVisible="{Binding ActiveRun.IsRunning}" />
+                            <TextBlock Text="{Binding ActiveRun.LastLine}" Classes="Mono" Opacity="0.7" TextTrimming="CharacterEllipsis"
+                                       FontSize="{DynamicResource FontSizeCaption}" IsVisible="{Binding !ActiveRun.HasError}" />
+
+                            <Border Background="#33E5484D" BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1"
+                                    CornerRadius="{DynamicResource RadiusMedium}" Padding="12,10" IsVisible="{Binding ActiveRun.HasError}">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Icon Type="Regular" Value="WarningCircle" Width="18" Height="18" VerticalAlignment="Top" Margin="0,0,10,0"
+                                          Foreground="{DynamicResource ErrorTextBrush}" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="{Binding ActiveRun.StatusText}" Classes="Kicker" Foreground="{DynamicResource ErrorTextBrush}" />
+                                        <TextBlock Text="{Binding ActiveRun.ErrorText}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Classes="Primary" Content="{Binding ActiveRun.RetryLabel}" Padding="12,6" Margin="12,0,0,0"
+                                            VerticalAlignment="Center" Command="{Binding ActiveRun.RetryCommand}" IsVisible="{Binding ActiveRun.CanRetry}" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
                     </Border>
 
                     <TextBlock Text="{Binding StatusMessage}" Opacity="0.75" TextWrapping="Wrap"
@@ -173,7 +211,7 @@
 
                 <StackPanel Grid.Column="2" Spacing="14">
 
-                    <!-- Lapis Overlay: what Lapis's runtime can do for this game, from its store page -->
+                    <!-- Compatibility and Features: what Lapis's runtime can do for this game, from its store page -->
                     <Border x:Name="OverlayCard" Classes="Card" Padding="0" IsVisible="{Binding HasCompatibility}">
                         <StackPanel>
                             <Border Padding="16,13" BorderBrush="{DynamicResource HairlineDividerBrush}" BorderThickness="0,0,0,1">
@@ -181,7 +219,7 @@
                                     <Border DockPanel.Dock="Right" Classes="Status" Classes.Ready="{Binding IsOverlayReady}">
                                         <TextBlock Text="{Binding OverlayStatus}" />
                                     </Border>
-                                    <TextBlock Text="LAPIS OVERLAY" Classes="Kicker" VerticalAlignment="Center" />
+                                    <TextBlock Text="COMPATIBILITY &amp; FEATURES" Classes="Kicker" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
                             <StackPanel Margin="16,8,16,12" Spacing="2">

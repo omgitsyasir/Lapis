@@ -50,6 +50,10 @@ public sealed class RecordArtwork(
     public string PathFor(string canonicalId, MediaType type)
         => Path.Combine(storageFolder(), $"{FileId(canonicalId, type)}-{Crc}");
 
+    /// <summary>The saved file of <paramref name="type"/> for a canonical id, if any.</summary>
+    public string? FindFor(string canonicalId, MediaType type)
+        => PathFor(canonicalId, type) is var path && File.Exists(path) ? path : null;
+
     /// <summary>The saved file of <paramref name="type"/> for the record (its canonical id, then its aliases), if any.</summary>
     public string? Find(GameRecord record, MediaType type)
     {

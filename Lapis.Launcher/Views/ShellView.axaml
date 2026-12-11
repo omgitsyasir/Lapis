@@ -94,6 +94,7 @@
                             <MultiBinding Converter="{x:Static BoolConverters.And}">
                                 <Binding Path="!IsOfflineMode" />
                                 <Binding Path="!IsSyncing" />
+                                <Binding Path="ShowsUpstreamConnection" /> <!-- CUSTOM: Lapis's status replaces it -->
                             </MultiBinding>
                         </Button.IsVisible>
                         <Icon Type="Regular" Value="ArrowsClockwise" Width="18" Height="18" />
@@ -106,11 +107,18 @@
                             VerticalContentAlignment="Center"
                             Command="{Binding TryGoOnlineCommand}"
                             IsEnabled="{Binding CanGoOnline}"
-                            IsVisible="{Binding IsOfflineMode}"
                             ToolTip.Tip="Offline — click to reconnect">
+                        <Button.IsVisible> <!-- CUSTOM: hidden while Lapis's status shows (was IsOfflineMode) -->
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="IsOfflineMode" />
+                                <Binding Path="ShowsUpstreamConnection" />
+                            </MultiBinding>
+                        </Button.IsVisible>
                         <Icon Type="Regular" Value="CloudSlash" Width="18" Height="18"
                               Foreground="{DynamicResource WarningTextBrush}" />
                     </Button>
+
+                    <lapisBoot:ConnectionStatusView Compact="True" /> <!-- CUSTOM: Lapis's server status (Custom/Boot/) -->
 
                     <ProgressBar Classes="Ring"
                                  Value="{Binding ImportProgress}"

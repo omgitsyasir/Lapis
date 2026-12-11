@@ -147,8 +147,101 @@ public sealed class ExternalToolTests : IDisposable
         if (exitCode == 0)
         {
             Assert.Equal("DONE · NOTHING IN THE GAME'S FOLDER", run.StatusText);
-            Assert.Contains(run.Log, l => l.Contains("is empty"));
+            Assert.True(run.HasError);
+            Assert.Contains("nothing is in", run.ErrorText);
         }
+    }
+
+    private static ExternalTool EchoTool(int exitCode = 0) => OperatingSystem.IsWindows()
+        ? new ExternalTool { Name = "Lapis Depot", Command = "cmd.exe", Arguments = $"/c echo Manifest not found for AppID {{appId}} & exit {exitCode}" }
+        : new ExternalTool { Name = "Lapis Depot", Command = "/bin/sh", Arguments = $"-c \"echo Manifest not found for AppID {{appId}}; exit {exitCode}\"" };
+
+    [Fact]
+    public void A_run_shows_the_game_title_with_the_tool_as_its_source()
+    {
+        var run = new ExternalToolRun(EchoTool(), new ExternalToolContext(620, "Portal 2", _folder), _ => { });
+
+        Assert.Equal("Portal 2", run.Title);
+        Assert.Equal("Lapis Depot", run.SourceLabel);
+        Assert.False(run.CanRetry); // no runner to start it again
+    }
+
+    [Fact]
+    public async Task A_failed_run_says_why_and_retry_starts_it_again_in_its_place()
+    {
+        var runner = new ExternalToolRunner(new LocalLibrarySettings(_store)) { Dispatch = action => { lock (this) action(); } };
+        var finished = new TaskCompletionSource<ExternalToolRun>();
+        runner.Finished += run => finished.TrySetResult(run);
+
+        var failed = runner.Start(EchoTool(exitCode: 2), new ExternalToolContext(620, "Portal 2", Path.Combine(_folder, "Installs")));
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.True(failed.HasError);
+        Assert.True(failed.CanRetry);
+        Assert.Equal("Retry", failed.RetryLabel);
+        Assert.Equal("Lapis Depot failed (exit 2): Manifest not found for AppID 620", failed.ErrorText);
+
+        finished = new TaskCompletionSource<ExternalToolRun>();
+        var again = runner.Retry(failed)!;
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.NotSame(failed, again);
+        Assert.Same(again, Assert.Single(runner.Runs));
+        Assert.Equal(failed.Context, again.Context);
+        Assert.Same(again, runner.LatestFor(620));
+    }
+
+    [Fact]
+    public async Task Runs_outlive_the_launcher_and_one_it_closed_under_can_be_resumed()
+    {
+        var history = new ExternalToolRunHistory(_store);
+        var settings = new LocalLibrarySettings(_store);
+        var context = new ExternalToolContext(620, "Portal 2", Path.Combine(_folder, "Installs"));
+
+        // A finished run, saved as the runner goes
+        var runner = new ExternalToolRunner(settings, history: history) { Dispatch = action => { lock (this) action(); } };
+        var finished = new TaskCompletionSource<ExternalToolRun>();
+        runner.Finished += run => finished.TrySetResult(run);
+        runner.Start(EchoTool(exitCode: 1), context);
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(20));
+
+        var restored = Assert.Single(new ExternalToolRunner(settings, history: history).Runs);
+        Assert.Equal(ExternalToolRunStatus.Failed, restored.Status);
+        Assert.Equal("Portal 2", restored.Title);
+        Assert.Contains(restored.Log, l => l.Contains("Manifest not found"));
+
+        // One still running when the launcher closed comes back interrupted, to resume
+        var running = new ExternalToolRun(EchoTool(), context, _ => { }) { Progress = 40 };
+        running.Append("Downloading depot 621 40%");
+        history.Save([running]);
+
+        var interrupted = Assert.Single(new ExternalToolRunner(settings, history: history).Runs);
+        Assert.Equal(running.Id, interrupted.Id);
+        Assert.Equal(ExternalToolRunStatus.Interrupted, interrupted.Status);
+        Assert.Equal(40, interrupted.Progress);
+        Assert.True(interrupted.HasError);
+        Assert.True(interrupted.CanRetry);
+        Assert.Equal("Resume", interrupted.RetryLabel);
+    }
+
+    [Fact]
+    public void The_history_keeps_the_newest_runs_and_the_end_of_their_output()
+    {
+        var history = new ExternalToolRunHistory(_store);
+        var runs = Enumerable.Range(0, ExternalToolRunHistory.MaxRuns + 5)
+            .Select(i => new ExternalToolRun(EchoTool(), new ExternalToolContext(i + 1, $"Game {i}", _folder), _ => { }))
+            .ToList();
+
+        for (var i = 0; i < 80; i++)
+            runs[0].Append($"line {i}");
+
+        history.Save(runs);
+
+        var saved = history.Load();
+        Assert.Equal(ExternalToolRunHistory.MaxRuns, saved.Count);
+        Assert.Equal("Game 0", saved[0].Title);
+        Assert.Equal(ExternalToolRunHistory.KeptLogLines, saved[0].Log.Count);
+        Assert.Equal("line 79", saved[0].Log[^1]);
     }
 
     [Fact]

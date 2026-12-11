@@ -14,12 +14,25 @@ public partial class DiscoverDetailView : UserControl
         InitializeComponent();
     }
 
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _model?.Attach();
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _model?.Detach();
+    }
+
     protected override void OnDataContextChanged(System.EventArgs e)
     {
         base.OnDataContextChanged(e);
 
         if (_model != null)
         {
+            _model.Detach();
             _model.Sources.CollectionChanged -= OnSourcesChanged;
             _model.PropertyChanged -= OnModelChanged;
         }
@@ -30,6 +43,9 @@ public partial class DiscoverDetailView : UserControl
         {
             _model.Sources.CollectionChanged += OnSourcesChanged;
             _model.PropertyChanged += OnModelChanged;
+
+            if (Avalonia.VisualTree.VisualExtensions.GetVisualRoot(this) != null)
+                _model.Attach();
         }
 
         BuildSourceMenu();
