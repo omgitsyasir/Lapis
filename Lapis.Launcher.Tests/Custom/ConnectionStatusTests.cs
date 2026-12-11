@@ -36,13 +36,13 @@ public sealed class ConnectionStatusTests
     [InlineData(1214, 6)]
     [InlineData(1400, 7)]
     [InlineData(3000, 7)]
-    public void Discover_posters_fill_the_row_like_the_librarys(double width, int columns)
+    public void Catalog_posters_fill_the_row(double width, int columns)
     {
-        var (count, cardWidth, cardHeight) = PosterGrid.Measure(width);
+        var (count, cardWidth, cardHeight) = Lapis.Launcher.Features.Catalog.PosterGrid.Measure(width);
 
         Assert.Equal(columns, count);
-        Assert.True(cardWidth >= PosterGrid.MinWidth - 1);
+        Assert.True(cardWidth >= Lapis.Launcher.Features.Catalog.PosterGrid.MinWidth - 1);
         Assert.Equal(System.Math.Floor(cardWidth * 1.5), cardHeight);
-        Assert.True(count * cardWidth + (count - 1) * PosterGrid.Spacing <= System.Math.Max(width - PosterGrid.Padding, PosterGrid.MinColumns * (PosterGrid.MinWidth + PosterGrid.Spacing)));
+        Assert.True(count * cardWidth + (count - 1) * Lapis.Launcher.Features.Catalog.PosterGrid.Spacing <= System.Math.Max(width - Lapis.Launcher.Features.Catalog.PosterGrid.Padding, Lapis.Launcher.Features.Catalog.PosterGrid.MinColumns * (Lapis.Launcher.Features.Catalog.PosterGrid.MinWidth + Lapis.Launcher.Features.Catalog.PosterGrid.Spacing)));
     }
 }

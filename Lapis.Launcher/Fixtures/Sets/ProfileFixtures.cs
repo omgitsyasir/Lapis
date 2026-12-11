@@ -51,7 +51,7 @@ public static class ProfileFixtures
 
             configure(profile);
 
-            return context.ShellWindow(GameDetailFixtures.Installed(context));
+            return context.ShellWindow(ShellFixtures.Library(context));
         })
         {
             Prepare = (context, window) =>

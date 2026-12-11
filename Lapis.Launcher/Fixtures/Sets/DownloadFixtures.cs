@@ -20,20 +20,20 @@ public static class DownloadFixtures
     public static IReadOnlyList<ViewFixture> All { get; } =
     [
         new("Downloads.Empty", "Nothing queued", context =>
-            context.ShellWindow(context.Shell.DownloadQueue)),
+            context.ShellWindow(Page(context))),
 
         new("Downloads.Queue", "One download running, others waiting, some finished", context =>
         {
             SeedQueue(context.Shell.DownloadQueue, expanded: false);
 
-            return context.ShellWindow(context.Shell.DownloadQueue);
+            return context.ShellWindow(Page(context));
         }),
 
         new("Downloads.Expanded", "The running download expanded to its task timeline", context =>
         {
             SeedQueue(context.Shell.DownloadQueue, expanded: true);
 
-            return context.ShellWindow(context.Shell.DownloadQueue);
+            return context.ShellWindow(Page(context));
         }) { Height = 1000 },
 
         new("Downloads.Finished", "Only finished installs left, one of them failed", context =>
@@ -45,31 +45,14 @@ public static class DownloadFixtures
                 Item(FixtureGames.StarCraft, InstallStatus.Failed, 920_000_000),
             ]);
 
-            return context.ShellWindow(context.Shell.DownloadQueue);
+            return context.ShellWindow(Page(context));
         }),
 
-        new("Shell.Downloading", "The library, with the footer showing a download's progress", context =>
-        {
-            SeedQueue(context.Shell.DownloadQueue, expanded: false);
-
-            var library = context.Shell.LibraryViewModel;
-            library.SelectedViewType = Settings.Enums.GameViewType.Grid;
-            library.SeedFixture(FixtureGames.Library.Select(g => g.ToItem(libraryBadge: false)));
-
-            return context.ShellWindow(library);
-        }),
-
-        new("Shell.Verifying", "The library, with the footer showing an install verifying files already on disk", context =>
-        {
-            SeedQueue(context.Shell.DownloadQueue, expanded: false, status: InstallStatus.VerifyingFiles);
-
-            var library = context.Shell.LibraryViewModel;
-            library.SelectedViewType = Settings.Enums.GameViewType.Grid;
-            library.SeedFixture(FixtureGames.Library.Select(g => g.ToItem(libraryBadge: false)));
-
-            return context.ShellWindow(library);
-        }),
     ];
+
+    /// <summary>The Downloads page over the seeded server queue.</summary>
+    private static Features.Transfers.TransfersViewModel Page(FixtureContext context)
+        => new(null, null, [new Features.Transfers.ServerTransferFeed(context.Shell.DownloadQueue)], () => "");
 
     internal static void SeedQueue(DownloadQueueViewModel queue, bool expanded, InstallStatus status = InstallStatus.Downloading)
     {

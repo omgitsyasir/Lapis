@@ -31,7 +31,7 @@ public class SettingsSidebarTests
         Assert.Equal(LapisSettingsCategories.General, SettingsSidebar.CategoryOf(new StorageSettingsExtension(null!)));
         Assert.Equal(LapisSettingsCategories.General, SettingsSidebar.CategoryOf(new Plain()));
         Assert.Equal(
-            ["General & Storage", "Servers", "Sources", "Overlays & Emulators", "Save Backups", "About"],
+            ["General & Library", "Lapis GBE & Overlays", "Sources & Extensions", "P2P Mesh & Peers", "Server & Cloud Sync", "Social & Diagnostics"],
             LapisSettingsCategories.All);
     }
 
@@ -66,7 +66,7 @@ public class SettingsSidebarTests
         var layout = Assert.IsType<Grid>(Assert.Single(grid.Children));
         Assert.Equal(1, Grid.GetRow(layout));
         var list = layout.Children.OfType<Border>().Select(b => b.Child).OfType<ListBox>().Single();
-        Assert.Equal(["General & Storage", "Sources", "About"], list.ItemsSource!.Cast<string>());
+        Assert.Equal(["General & Library", "Sources & Extensions", "Social & Diagnostics"], list.ItemsSource!.Cast<string>());
 
         Assert.True(groups[LapisSettingsCategories.General].IsVisible);
         Assert.False(groups[LapisSettingsCategories.Sources].IsVisible);
@@ -74,13 +74,6 @@ public class SettingsSidebarTests
         list.SelectedItem = LapisSettingsCategories.Sources;
         Assert.True(groups[LapisSettingsCategories.Sources].IsVisible);
         Assert.False(groups[LapisSettingsCategories.General].IsVisible);
-    }
-
-    [Fact]
-    public void Discover_pages_are_told_apart()
-    {
-        Assert.False(DiscoverRail.IsDiscoverPage(null));
-        Assert.False(DiscoverRail.IsDiscoverPage("Library"));
     }
 
     [Theory]

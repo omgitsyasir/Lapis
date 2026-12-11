@@ -62,7 +62,7 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         File.WriteAllText(Path.Combine(game, "game.exe"), "MZ");
 
         var network = new CountingHandler();
-        using var services = BuildLauncher(s =>
+        await using var services = BuildLauncher(s =>
         {
             s.AddOptions<Settings.Settings>().Configure(o => o.Games.InstallDirectories = [installs]);
             s.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => network));
@@ -79,7 +79,7 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         server.State.ShouldBe(LibraryProviderState.Unavailable);
 
         // The library reads records.db through the same service the library page uses
-        using var scope = services.CreateScope();
+        await using var scope = services.CreateAsyncScope();
         var items = await scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Services.LibraryService>().GetItemsAsync();
         var item = items.ShouldHaveSingleItem();
         item.Name.ShouldBe("Packed Game");
@@ -96,7 +96,7 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         var byIp = new Uri($"http://127.0.0.1:{server.Port}/");
         var byName = new Uri($"http://localhost:{server.Port}/");
 
-        using var services = BuildLauncher(s =>
+        await using var services = BuildLauncher(s =>
             s.AddOptions<Settings.Settings>().Configure(o => o.Authentication.ServerAddress = byIp));
 
         var profiles = services.GetRequiredService<ServerProfileService>();
@@ -189,6 +189,7 @@ public sealed class ServerOptionalLauncherTests : IDisposable
         scope.ServiceProvider.GetServices<Lapis.Launcher.Core.Acquisition.IAcquisitionDriver>().Select(s => s.Key).ShouldContain("p2p");
         scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Core.P2P.IP2PService>().ShouldNotBeNull();
         scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Core.Extensions.ExtensionManager>().ShouldNotBeNull();
+        scope.ServiceProvider.GetRequiredService<Lapis.Launcher.Features.GameDetail.IGameActions>().ShouldNotBeNull();
     }
 
     /// <summary>The launcher's registrations as <c>App.ConfigureServices</c> makes them (records.db in the test's data folder).</summary>

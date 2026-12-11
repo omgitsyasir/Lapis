@@ -1,0 +1,30 @@
+<!-- A catalog shelf: its title, back/forward arrows and one horizontally scrolled row of poster cards. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:catalog="using:Lapis.Launcher.Features.Catalog"
+             x:Class="Lapis.Launcher.Features.Catalog.CatalogShelfRow"
+             x:DataType="catalog:CatalogShelfViewModel">
+    <StackPanel Spacing="10">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                <Button x:Name="Previous" Classes="Glass" Padding="10,4" Click="OnPrevious" ToolTip.Tip="Back">
+                    <Icon Type="Regular" Value="CaretLeft" Width="14" Height="14" />
+                </Button>
+                <Button x:Name="Next" Classes="Glass" Padding="10,4" Click="OnNext" ToolTip.Tip="More">
+                    <Icon Type="Regular" Value="CaretRight" Width="14" Height="14" />
+                </Button>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeSection}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Border Classes="CountPill"><TextBlock Text="{Binding Count}" /></Border>
+            </StackPanel>
+        </DockPanel>
+        <ScrollViewer x:Name="Row" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{DynamicResource Tile}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </ScrollViewer>
+    </StackPanel>
+</UserControl>

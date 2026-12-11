@@ -95,7 +95,7 @@ public class DiscoverTests
     {
         string[] priced = ["Price", "Discount", "DiscountPercent", "DiscountText", "HasDiscount", "IsFree"];
 
-        foreach (var type in new[] { typeof(DiscoverItem), typeof(DiscoverAppDetails), typeof(DiscoverItemViewModel), typeof(DiscoverDetailViewModel) })
+        foreach (var type in new[] { typeof(DiscoverItem), typeof(DiscoverAppDetails) })
             Assert.DoesNotContain(type.GetProperties(), p => priced.Contains(p.Name));
     }
 

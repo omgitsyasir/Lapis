@@ -12,10 +12,7 @@ public static class FixtureCatalog
     public static IReadOnlyList<ViewFixture> All { get; } =
     [
         .. StartupFixtures.All,
-        .. LibraryFixtures.All,
         .. ShellFixtures.All,
-        .. DepotFixtures.All,
-        .. GameDetailFixtures.All,
         .. OverlayFixtures.All,
         .. DownloadFixtures.All,
         .. VerifyFixtures.All,

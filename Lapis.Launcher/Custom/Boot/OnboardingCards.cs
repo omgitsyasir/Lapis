@@ -101,7 +101,7 @@ public sealed class OnboardingCards : StackPanel
 
     private void Refresh()
     {
-        IsVisible = _boot != null && DataContext is LibraryViewModel;
+        IsVisible = _boot != null && DataContext is Features.Catalog.CatalogViewModel { Mode: Features.Catalog.CatalogMode.Library };
 
         var candidates = _folders?.Candidates.Count ?? 0;
         _found.IsVisible = _addFound.IsVisible = candidates > 0;

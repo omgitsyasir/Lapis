@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:Lapis.Launcher.Features.Settings"
+             x:Class="Lapis.Launcher.Features.Settings.GbeSettingsView"
+             x:DataType="s:GbeSettingsViewModel">
+    <StackPanel Spacing="8">
+        <ToggleSwitch x:Name="UseGbeToggle" Content="Use Lapis GBE as the default overlay" IsChecked="{Binding UseGbe}" />
+        <ToggleSwitch x:Name="AutoApplyToggle" Content="Apply it when a game finishes downloading" IsChecked="{Binding AutoApply}" />
+        <TextBlock x:Name="BinariesText" Text="{Binding BinariesText}" TextWrapping="Wrap" Opacity="0.75" />
+        <TextBlock Text="{Binding Guard}" TextWrapping="Wrap" Opacity="0.55" />
+    </StackPanel>
+</UserControl>

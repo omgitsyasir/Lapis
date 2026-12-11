@@ -1,0 +1,119 @@
+<!-- The Catalog browser archetype (Depot's layout): a hero carousel, genre pills, search, and shelves of uniform
+     2:3 poster cards. Library, Discover, a server's Depot and peer shares are all this one view. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:catalog="using:Lapis.Launcher.Features.Catalog"
+             xmlns:boot="using:Lapis.Launcher.Custom.Boot"
+             x:Class="Lapis.Launcher.Features.Catalog.CatalogView"
+             x:DataType="catalog:CatalogViewModel">
+
+    <UserControl.Resources>
+        <!-- The poster card: a local file first, the provider's URL second; a game without art shows its title -->
+        <DataTemplate x:Key="Tile" x:DataType="catalog:CatalogCardViewModel">
+            <Button Classes="Glass" Padding="0" Margin="0,0,12,12" Width="{Binding $parent[catalog:CatalogView].TileWidth}" VerticalAlignment="Top"
+                    Command="{Binding $parent[catalog:CatalogView].((catalog:CatalogViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
+                    ToolTip.Tip="{Binding Title}">
+                <StackPanel Spacing="6">
+                    <Border Width="{Binding $parent[catalog:CatalogView].TileWidth}" Height="{Binding $parent[catalog:CatalogView].TileHeight}"
+                            CornerRadius="{DynamicResource RadiusMedium}" ClipToBounds="True" Background="{DynamicResource SurfaceRaisedBrush}">
+                        <Panel>
+                            <catalog:ArtImage x:Name="Art" Url="{Binding PosterUrl}" Fallback="{Binding HeaderUrl}" DecodeWidth="400"
+                                              Stretch="UniformToFill" FallbackStretch="Uniform" />
+                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center" FontWeight="SemiBold"
+                                       VerticalAlignment="Bottom" Margin="10,0,10,18" MaxLines="3"
+                                       IsVisible="{Binding !HasPoster}" />
+                            <Border Classes="CountPill" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" IsVisible="{Binding HasBadge}">
+                                <TextBlock Text="{Binding Badge}" />
+                            </Border>
+                        </Panel>
+                    </Border>
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Margin="4,0,4,8" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="24,56,24,12">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                <TextBlock Text="{Binding PageTitle}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold" />
+                <TextBlock Text="{Binding Kicker}" Classes="Kicker" />
+            </StackPanel>
+            <TextBox Grid.Column="1" Text="{Binding SearchText}" Watermark="{Binding SearchWatermark}" MaxWidth="520" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+            <Button Grid.Column="2" Classes="Secondary" Content="Refresh" Padding="12,6" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RefreshCommand}" />
+        </Grid>
+
+        <Panel>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" SizeChanged="OnContentSizeChanged">
+                <StackPanel Margin="24,0,24,24" Spacing="20">
+                    <TextBlock x:Name="MessageText" Text="{Binding Message}" Opacity="0.6" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+
+                    <!-- Hero carousel -->
+                    <Border x:Name="HeroCard" Height="260" CornerRadius="{DynamicResource RadiusLarge}" ClipToBounds="True"
+                            Background="{DynamicResource SurfaceRaisedBrush}" IsVisible="{Binding HasHeroes}">
+                        <Panel>
+                            <catalog:ArtImage Url="{Binding Hero.HeroUrl}" Stretch="UniformToFill" DecodeWidth="1280" />
+                            <Border Background="#99000000" VerticalAlignment="Bottom" Padding="20,14">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Button Classes="Glass" Padding="10,4" Command="{Binding PreviousHeroCommand}"><Icon Type="Regular" Value="CaretLeft" Width="14" Height="14" /></Button>
+                                        <Button Classes="Glass" Padding="10,4" Command="{Binding NextHeroCommand}"><Icon Type="Regular" Value="CaretRight" Width="14" Height="14" /></Button>
+                                        <Button Classes="Primary" Content="View" Padding="16,6" Command="{Binding OpenCommand}" CommandParameter="{Binding Hero}" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Hero.Title}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold" />
+                                        <TextBlock Text="{Binding Hero.Badge}" Classes="Kicker" IsVisible="{Binding Hero.HasBadge}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </Panel>
+                    </Border>
+
+                    <!-- Genre pills -->
+                    <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasGenres}">
+                        <ItemsControl ItemsSource="{Binding Genres}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Button Classes="Glass" Padding="12,4" Content="{Binding}"
+                                            Command="{Binding $parent[catalog:CatalogView].((catalog:CatalogViewModel)DataContext).ToggleGenreCommand}" CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <!-- Shelves: one row each -->
+                    <ItemsControl ItemsSource="{Binding Shelves}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Spacing="24" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="catalog:CatalogShelfViewModel">
+                                <catalog:CatalogShelfRow />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Search / filter results wrap -->
+                    <ItemsControl ItemsSource="{Binding Results}" ItemTemplate="{StaticResource Tile}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+
+                    <!-- Nothing to show: what to do about it -->
+                    <StackPanel x:Name="EmptyState" Spacing="8" Margin="0,40" HorizontalAlignment="Center" MaxWidth="520" IsVisible="{Binding IsEmpty}">
+                        <TextBlock Text="{Binding EmptyText}" TextWrapping="Wrap" TextAlignment="Center" Opacity="0.7" />
+                        <!-- First run: add a folder of games, or connect a server (Lapis only; hides itself outside the Library page) -->
+                        <boot:OnboardingCards />
+                        <boot:DepotConnectPrompt IsVisible="{Binding IsDepotMode}" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ProgressBar IsIndeterminate="True" Width="120" Height="3" VerticalAlignment="Top" HorizontalAlignment="Center" IsVisible="{Binding IsLoading}" />
+        </Panel>
+    </DockPanel>
+</UserControl>

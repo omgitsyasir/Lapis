@@ -109,7 +109,8 @@ public static class CustomServices
         services.Replace(ServiceDescriptor.Singleton<Lapis.Launcher.Core.Catalog.ICapabilityContextSource>(sp => new Boot.LapisCapabilityContext(
             sp.GetRequiredService<Lapis.Launcher.Services.Catalog.IServerKeySource>(),
             sp.GetService<Boot.LapisBoot>(),
-            sp.GetService<LocalSaveFolderSettings>())));
+            sp.GetService<LocalSaveFolderSettings>(),
+            sp.GetService<Lapis.Launcher.Core.P2P.IP2PService>())));
 
         // Save sync beyond the SDK's server sync: providers a game's SaveSyncPolicy names (a save folder, the
         // server for games the SDK doesn't sync), restored before launch and backed up after exit
@@ -123,6 +124,11 @@ public static class CustomServices
         services.AddSingleton<ISettingsPageExtension, SaveBackupSettingsExtension>();
         services.AddSingleton<ISettingsPageExtension, Servers.ServerSettingsExtension>();
         services.AddSingleton<ISettingsPageExtension, Settings.StorageSettingsExtension>();
+        services.AddSingleton<Features.GameDetail.IGameActions, Features.GameDetail.LauncherGameActions>();
+        services.AddSingleton<ISettingsPageExtension, Features.Settings.P2PSettingsExtension>();
+        services.AddSingleton<ISettingsPageExtension, Features.Settings.ExtensionStoreSettingsExtension>();
+        services.AddSingleton<ISettingsPageExtension, Features.Settings.SocialSettingsExtension>();
+        services.AddSingleton<ISettingsPageExtension, Features.Settings.GbeSettingsExtension>();
 
         // Lapis's own updates: the latest GitHub release of the configured repository, installed in place by
         // its Windows installer (Settings → About → Lapis Updates, and a quiet check after startup)
@@ -150,7 +156,6 @@ public static class CustomServices
             sp.GetService<ILogger<RecordArtwork>>(),
             sp.GetService<Lapis.Launcher.Core.Catalog.ICatalogService>(),
             sp.GetService<Lapis.Launcher.Core.Catalog.IGameMetadataStore>()));
-        services.AddSingleton<Discover.DiscoverViewModel>();
         services.AddSingleton<Sources.ExternalToolStore>();
         services.AddSingleton<Sources.ExternalToolRunHistory>();
         services.AddLapisTransfers();
@@ -233,13 +238,6 @@ public static class CustomServices
     /// <summary>Starts what has to run from launch on. Called once the service provider is built.</summary>
     public static void StartCustomClient(IServiceProvider services)
     {
-        // Discover's pages, for the shell's content host
-        if (services.GetService<IViewRegistry>() is { } views)
-        {
-            views.Register<Discover.DiscoverViewModel>(() => new Discover.DiscoverView());
-            views.Register<Discover.DiscoverDetailViewModel>(() => new Discover.DiscoverDetailView());
-        }
-
         // First: the rest ask it which server is active
         try
         {

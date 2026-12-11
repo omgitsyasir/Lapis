@@ -142,9 +142,9 @@ public static class GameContextMenu
         
         while (current != null)
         {
-            if (current is StyledElement { DataContext: GamesCollectionViewModel collection })
+            if (current is StyledElement { DataContext: Features.Catalog.CatalogViewModel catalog })
             {
-                _ = collection.LoadGamesAsync();
+                _ = catalog.LoadAsync();
                 return;
             }
             

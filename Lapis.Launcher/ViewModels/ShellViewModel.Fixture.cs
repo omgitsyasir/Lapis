@@ -12,17 +12,7 @@ public partial class ShellViewModel
     /// </summary>
     internal void InitializeForFixture()
     {
-        DepotViewModel           = new DepotViewModel(_serviceProvider);
-        DepotBrowseViewModel     = new DepotBrowseViewModel(_serviceProvider);
-        DepotGameDetailViewModel = new DepotGameDetailViewModel(_serviceProvider);
-        GamesListViewModel       = new GamesListViewModel(_serviceProvider);
-        LibraryViewModel         = new LibraryViewModel(_serviceProvider);
-        GameDetailViewModel      = new GameDetailViewModel(_serviceProvider);
-        _otherGameDetailViewModel = new GameDetailViewModel(_serviceProvider);
-        DownloadQueue            = new DownloadQueueViewModel(_serviceProvider);
-        SettingsViewModel        = new SettingsViewModel(_serviceProvider);
-        EditProfileViewModel     = new EditProfileViewModel(_serviceProvider, Profile);
-        PackagingWizardViewModel = new PackagingWizardViewModel(_serviceProvider);
+        InitializeChildren();
         Chat                     = new ChatWindowViewModel(_serviceProvider);
     }
 }

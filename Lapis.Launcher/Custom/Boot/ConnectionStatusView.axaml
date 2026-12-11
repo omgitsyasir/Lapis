@@ -24,6 +24,8 @@
             <StackPanel Orientation="Horizontal" Spacing="6">
                 <Icon Type="Regular" Value="Desktop" Width="14" Height="14" VerticalAlignment="Center"
                       Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsLocal}" />
+                <Icon Type="Regular" Value="ShareNetwork" Width="14" Height="14" VerticalAlignment="Center"
+                      Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsPeers}" />
                 <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsConnected}" />
                 <Icon Type="Regular" Value="UserCircleMinus" Width="14" Height="14" VerticalAlignment="Center"
                       Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsSignedOut}" />
@@ -47,6 +49,7 @@
             </Button.IsVisible>
             <Panel>
                 <Icon Type="Regular" Value="Desktop" Width="18" Height="18" IsVisible="{Binding IsLocal}" />
+                <Icon Type="Regular" Value="ShareNetwork" Width="18" Height="18" IsVisible="{Binding IsPeers}" />
                 <Icon Type="Regular" Value="ArrowsClockwise" Width="18" Height="18" IsVisible="{Binding IsConnected}" />
                 <Icon Type="Regular" Value="UserCircleMinus" Width="18" Height="18" IsVisible="{Binding IsSignedOut}" />
                 <Icon Type="Regular" Value="CloudSlash" Width="18" Height="18" Foreground="{DynamicResource WarningTextBrush}" IsVisible="{Binding IsServerOffline}" />

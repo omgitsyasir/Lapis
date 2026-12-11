@@ -12,16 +12,16 @@ namespace Lapis.Launcher.Custom.Views;
 
 /// <summary>
 /// Base for the game page's achievement views. They sit inside <c>GameDetailView</c> and take its
-/// <see cref="GameDetailViewModel"/> as their DataContext, following its <c>Id</c> as the page moves
+/// the game page as their DataContext, following its <c>Id</c> as the page moves
 /// between games; their inner <see cref="Root"/> gets an <see cref="AchievementsViewModel"/>. In fixtures,
 /// which don't register Lapis services, there's no <see cref="AchievementService"/> and the views stay hidden.
 /// </summary>
 public abstract class AchievementsHost : UserControl
 {
     private AchievementsViewModel? _viewModel;
-    private GameDetailViewModel? _detail;
+    private Features.GameDetail.GameDetailPageViewModel? _detail;
 
-    /// <summary>The game to show while no <see cref="GameDetailViewModel"/> is the DataContext.</summary>
+    /// <summary>The game to show while no the game page is the DataContext.</summary>
     public Guid FallbackGameId { get; set; }
 
     protected abstract Control Root { get; }
@@ -51,7 +51,7 @@ public abstract class AchievementsHost : UserControl
 
     private void Rebind()
     {
-        var detail = DataContext as GameDetailViewModel;
+        var detail = DataContext as Features.GameDetail.GameDetailPageViewModel;
 
         if (detail != _detail)
         {
@@ -79,7 +79,7 @@ public abstract class AchievementsHost : UserControl
 
     private void OnDetailChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(GameDetailViewModel.Id))
+        if (e.PropertyName == nameof(Features.GameDetail.GameDetailPageViewModel.Game))
             Load();
     }
 
@@ -91,7 +91,7 @@ public abstract class AchievementsHost : UserControl
 
     private void Load()
     {
-        var gameId = _detail?.Id is { } id && id != Guid.Empty ? id : FallbackGameId;
+        var gameId = _detail?.Game.Id is { } id && id != Guid.Empty ? id : FallbackGameId;
 
         if (_viewModel != null && (gameId != _viewModel.GameId || !_viewModel.HasAchievements))
             _ = _viewModel.LoadAsync(gameId);

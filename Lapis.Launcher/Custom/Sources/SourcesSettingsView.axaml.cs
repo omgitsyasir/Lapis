@@ -58,7 +58,7 @@ public sealed partial class SourcesSettingsViewModel : ObservableObject
 
     public string EditorTitle => _editing == null ? "Add an external tool" : $"Edit {_editing.Name}";
 
-    public string PlaceholderHelp => $"Placeholders: {string.Join(", ", ExternalToolArguments.Placeholders)}. {{installDir}} is the game's own folder in the default install folder (Settings → General & Storage); it's created before the tool runs. Quote anything that may hold spaces. The tool also gets them as LAPIS_APP_ID, LAPIS_TITLE, LAPIS_INSTALL_DIR and LAPIS_INSTALL_ROOT, and its output is read for percentages to show progress.";
+    public string PlaceholderHelp => $"Placeholders: {string.Join(", ", ExternalToolArguments.Placeholders)}. {{installDir}} is the game's own folder in the default install folder (Settings → General & Library); it's created before the tool runs. Quote anything that may hold spaces. The tool also gets them as LAPIS_APP_ID, LAPIS_TITLE, LAPIS_INSTALL_DIR and LAPIS_INSTALL_ROOT, and its output is read for percentages to show progress.";
 
     public void Reload()
     {

@@ -57,15 +57,9 @@ public static class ShellFixtures
         },
     ];
 
-    private static LibraryViewModel Library(FixtureContext context)
-    {
-        var library = context.Shell.LibraryViewModel;
-
-        library.SelectedViewType = GameViewType.Grid;
-        library.SeedFixture(FixtureGames.Library.Select(g => g.ToItem(libraryBadge: false)));
-
-        return library;
-    }
+    /// <summary>The page the shell shows behind the chrome: an empty Downloads page needs no services.</summary>
+    internal static ViewModelBase Library(FixtureContext context)
+        => new Features.Transfers.TransfersViewModel(null, null, [], () => "");
 
     private static ViewFixture OverLibrary(string name, string description, System.Action<ShellViewModel> configure) =>
         new(name, description, context => context.ShellWindow(Library(context), configure));

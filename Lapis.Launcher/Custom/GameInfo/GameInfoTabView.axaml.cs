@@ -8,13 +8,13 @@ using Lapis.Launcher.ViewModels;
 namespace Lapis.Launcher.Custom.GameInfo;
 
 /// <summary>
-/// The Info tab. Sits inside <c>GameDetailView</c> with its <see cref="GameDetailViewModel"/> as DataContext and
+/// The Info tab. Sits inside <c>GameDetailView</c> with its the game page as DataContext and
 /// follows its <c>Id</c> as the page moves between games; reloads each time it's shown.
 /// </summary>
 public partial class GameInfoTabView : UserControl
 {
     private readonly GameInfoViewModel _viewModel = new(App.Services);
-    private GameDetailViewModel? _detail;
+    private Features.GameDetail.GameDetailPageViewModel? _detail;
     private Guid _shown;
 
     public GameInfoTabView()
@@ -23,7 +23,7 @@ public partial class GameInfoTabView : UserControl
         RootPanel.DataContext = _viewModel;
     }
 
-    /// <summary>The game to show while no <see cref="GameDetailViewModel"/> is the DataContext.</summary>
+    /// <summary>The game to show while no the game page is the DataContext.</summary>
     public Guid FallbackGameId { get; set; }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -56,7 +56,7 @@ public partial class GameInfoTabView : UserControl
 
     private void Follow()
     {
-        var detail = DataContext as GameDetailViewModel;
+        var detail = DataContext as Features.GameDetail.GameDetailPageViewModel;
 
         if (detail == _detail)
             return;
@@ -72,13 +72,13 @@ public partial class GameInfoTabView : UserControl
 
     private void OnDetailChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(GameDetailViewModel.Id))
+        if (e.PropertyName == nameof(Features.GameDetail.GameDetailPageViewModel.Game))
             Load(force: false);
     }
 
     private void Load(bool force)
     {
-        var id = _detail?.Id is { } detailId && detailId != Guid.Empty ? detailId : FallbackGameId;
+        var id = _detail?.Game.Id is { } detailId && detailId != Guid.Empty ? detailId : FallbackGameId;
 
         if (!force && id == _shown)
             return;

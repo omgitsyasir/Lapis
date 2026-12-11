@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:Lapis.Launcher.Features.Settings"
+             x:Class="Lapis.Launcher.Features.Settings.SocialSettingsView"
+             x:DataType="s:SocialSettingsViewModel">
+    <StackPanel Spacing="8">
+        <ToggleSwitch x:Name="DiscordToggle" Content="Discord Rich Presence" IsChecked="{Binding DiscordEnabled}" />
+        <TextBlock Text="What Discord shows" Opacity="0.7" />
+        <ComboBox x:Name="PrivacyBox" ItemsSource="{x:Static s:SocialSettingsViewModel.Levels}" SelectedItem="{Binding Privacy}" MinWidth="240" />
+        <TextBlock Text="{Binding PrivacyText}" Opacity="0.55" TextWrapping="Wrap" />
+        <TextBlock Text="Discord application id" Opacity="0.7" />
+        <TextBox x:Name="ClientIdBox" Text="{Binding ClientId}" Watermark="From your Discord developer portal" />
+        <TextBlock Text="Presence clears when the game exits. It needs Discord running on this computer." Opacity="0.55" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,135 @@
+<!-- The one game page: hero, logo, poster, a state-driven action bar, tabs and the Compatibility & Features card. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gd="using:Lapis.Launcher.Features.GameDetail"
+             xmlns:catalog="using:Lapis.Launcher.Features.Catalog"
+             x:Class="Lapis.Launcher.Features.GameDetail.GameDetailPageView"
+             x:DataType="gd:GameDetailPageViewModel">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <!-- Hero with the logo, the title and the action bar -->
+            <Panel Height="360">
+                <Border Background="{DynamicResource SurfaceRaisedBrush}">
+                    <catalog:ArtImage x:Name="Hero" Url="{Binding HeroUrl}" Stretch="UniformToFill" DecodeWidth="1600" />
+                </Border>
+                <Border Background="#B0000000" VerticalAlignment="Bottom" Padding="32,16">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+                            <Button x:Name="PrimaryButton" Classes="Primary" Padding="28,10" FontWeight="Bold"
+                                    Content="{Binding PrimaryLabel}" IsEnabled="{Binding PrimaryEnabled}" Command="{Binding PrimaryCommand}" />
+                            <SplitButton x:Name="SourceMenu" Content="Source" IsVisible="{Binding HasManySources}">
+                                <SplitButton.Flyout>
+                                    <Flyout>
+                                        <ItemsControl ItemsSource="{Binding InstallSources}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Classes="Text" HorizontalAlignment="Stretch" Content="{Binding Label}"
+                                                            Command="{Binding $parent[gd:GameDetailPageView].((gd:GameDetailPageViewModel)DataContext).InstallCommand}" CommandParameter="{Binding}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Flyout>
+                                </SplitButton.Flyout>
+                            </SplitButton>
+                            <Button Classes="Secondary" Content="Verify Files" IsVisible="{Binding ShowVerify}" Command="{Binding VerifyCommand}" />
+                            <Button Classes="Secondary" Content="Share via P2P" IsVisible="{Binding ShowShare}" Command="{Binding ShareCommand}" />
+                            <Button Classes="Secondary" Content="Open Folder" IsVisible="{Binding ShowOpenFolder}" Command="{Binding OpenFolderCommand}" />
+                            <Button Classes="Secondary" Content="Report Issue" IsVisible="{Binding ShowReportIssue}" Command="{Binding ReportIssueCommand}" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Bottom" Spacing="4">
+                            <catalog:ArtImage x:Name="Logo" Url="{Binding LogoUrl}" MaxHeight="90" MaxWidth="360" HorizontalAlignment="Left" Stretch="Uniform" DecodeWidth="720" />
+                            <TextBlock Text="{Binding Game.Title}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Bold" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Border Classes="CountPill"><TextBlock x:Name="StateText" Text="{Binding StateLabel}" /></Border>
+                                <Border Classes="CountPill" IsVisible="{Binding ShowCloudStatus}"><TextBlock Text="CLOUD SAVES" /></Border>
+                                <TextBlock Text="{Binding PlaytimeText}" Opacity="0.7" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </Panel>
+
+            <TextBlock x:Name="StatusText" Text="{Binding Status}" Margin="32,12,32,0" TextWrapping="Wrap" IsVisible="{Binding HasStatus}" />
+            <TextBlock Text="{Binding StateDetail}" Margin="32,8,32,0" Opacity="0.7" TextWrapping="Wrap" IsVisible="{Binding StateDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+            <Grid ColumnDefinitions="*,320" Margin="32,16,32,32">
+                <!-- Tabs -->
+                <StackPanel Spacing="16" Margin="0,0,24,0">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button x:Name="TabOverview" Classes="Text" Content="Overview" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static gd:DetailTab.Overview}" Classes.active="{Binding IsOverview}" />
+                        <Button x:Name="TabAchievements" Classes="Text" Content="Achievements" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static gd:DetailTab.Achievements}" Classes.active="{Binding IsAchievements}" />
+                        <Button x:Name="TabSaves" Classes="Text" Content="Saves &amp; Sync" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static gd:DetailTab.Saves}" Classes.active="{Binding IsSaves}" />
+                        <Button x:Name="TabFiles" Classes="Text" Content="Files &amp; Packaging" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static gd:DetailTab.Files}" Classes.active="{Binding IsFiles}" />
+                    </StackPanel>
+
+                    <!-- Overview -->
+                    <StackPanel x:Name="OverviewPanel" Spacing="16" IsVisible="{Binding IsOverview}">
+                        <TextBlock x:Name="DescriptionText" Text="{Binding Description}" TextWrapping="Wrap" IsVisible="{Binding HasDescription}" />
+                        <TextBlock Text="No description yet. It is saved here once the game is fetched from a source." Opacity="0.6" TextWrapping="Wrap" IsVisible="{Binding !HasDescription}" />
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Screenshots}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Border Width="320" Height="180" CornerRadius="{DynamicResource RadiusMedium}" ClipToBounds="True" Background="{DynamicResource SurfaceRaisedBrush}">
+                                            <catalog:ArtImage Url="{Binding}" Stretch="UniformToFill" DecodeWidth="640" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+
+                    <!-- Achievements, Saves & Sync: Lapis's extension views, built in code-behind for the game's id -->
+                    <ContentControl x:Name="AchievementsHost" IsVisible="{Binding IsAchievements}" />
+                    <ContentControl x:Name="SavesHost" IsVisible="{Binding IsSaves}" />
+
+                    <!-- Files & Packaging -->
+                    <StackPanel x:Name="FilesPanel" Spacing="12" IsVisible="{Binding IsFiles}">
+                        <StackPanel IsVisible="{Binding HasInstall}" Spacing="6">
+                            <TextBlock Text="INSTALL FOLDER" Classes="Kicker" /><TextBlock Text="{Binding InstallFolder}" TextWrapping="Wrap" />
+                            <TextBlock Text="VERSION" Classes="Kicker" IsVisible="{Binding Version, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="{Binding Version}" IsVisible="{Binding Version, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="PROGRAM" Classes="Kicker" IsVisible="{Binding Executable, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="{Binding Executable}" TextWrapping="Wrap" IsVisible="{Binding Executable, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="BUILD HASH" Classes="Kicker" /><TextBlock x:Name="HashText" Text="{Binding TreeHash}" TextWrapping="Wrap" FontFamily="Consolas, monospace" FontSize="12" />
+                        </StackPanel>
+                        <TextBlock Text="The game isn't on this computer yet." Opacity="0.6" IsVisible="{Binding !HasInstall}" />
+                        <ContentControl x:Name="InfoHost" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Rail: Compatibility & Features, then details -->
+                <StackPanel Grid.Column="1" Spacing="16">
+                    <Border Classes="Card" Padding="16">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="COMPATIBILITY &amp; FEATURES" Classes="Kicker" />
+                            <ItemsControl x:Name="CompatibilityList" ItemsSource="{Binding Compatibility}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="gd:CompatibilityRow">
+                                        <StackPanel Margin="0,0,0,8">
+                                            <TextBlock Text="{Binding Label}" Opacity="0.6" FontSize="{DynamicResource FontSizeCaption}" />
+                                            <TextBlock Text="{Binding Value}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="Card" Padding="16">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="DETAILS" Classes="Kicker" />
+                            <TextBlock Text="{Binding Developers, StringFormat='Developer: {0}'}" TextWrapping="Wrap" IsVisible="{Binding Developers, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="{Binding Publishers, StringFormat='Publisher: {0}'}" TextWrapping="Wrap" IsVisible="{Binding Publishers, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="{Binding Released, StringFormat='Released: {0}'}" IsVisible="{Binding Released, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="{Binding Genres, StringFormat='Genres: {0}'}" TextWrapping="Wrap" IsVisible="{Binding Genres, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="{Binding Game.CatalogKey, StringFormat='ID: {0}'}" Opacity="0.6" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

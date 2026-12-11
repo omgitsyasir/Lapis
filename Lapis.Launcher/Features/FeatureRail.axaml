@@ -1,0 +1,52 @@
+<!-- The one rail beside every Phase 4 page: Library, Discover, Depot (only with a server), Peers and Downloads. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lapis.Launcher.ViewModels"
+             xmlns:f="using:Lapis.Launcher.Features"
+             x:Class="Lapis.Launcher.Features.FeatureRail"
+             x:DataType="vm:ShellViewModel">
+    <Border BorderBrush="{DynamicResource HairlineBorderBrush}" BorderThickness="0,0,1,0">
+        <StackPanel Margin="8,52,8,0" Spacing="2">
+            <Button x:Name="LibraryButton" Classes="RailNav" Command="{Binding ShowLibraryCommand}"
+                    Classes.active="{Binding ActiveNav, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static f:FeatureNav.Library}}">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Icon Type="Regular" Value="Books" Width="16" Height="16" VerticalAlignment="Center" />
+                    <TextBlock Text="Library" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="DiscoverButton" Classes="RailNav" Command="{Binding ShowDiscoverCommand}"
+                    Classes.active="{Binding ActiveNav, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static f:FeatureNav.Discover}}">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Icon Type="Regular" Value="Compass" Width="16" Height="16" VerticalAlignment="Center" />
+                    <TextBlock Text="Discover" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="DepotButton" Classes="RailNav" Command="{Binding ShowDepotCommand}" IsVisible="{Binding HasServer}"
+                    Classes.active="{Binding ActiveNav, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static f:FeatureNav.Depot}}">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Icon Type="Regular" Value="Storefront" Width="16" Height="16" VerticalAlignment="Center" />
+                    <TextBlock Text="Depot" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="PeersButton" Classes="RailNav" Command="{Binding ShowPeersCommand}"
+                    Classes.active="{Binding ActiveNav, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static f:FeatureNav.Peers}}">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Icon Type="Regular" Value="ShareNetwork" Width="16" Height="16" VerticalAlignment="Center" />
+                    <TextBlock Text="Shared Games" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="DownloadsButton" Classes="RailNav" Command="{Binding ShowDownloadQueueCommand}"
+                    Classes.active="{Binding ActiveNav, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static f:FeatureNav.Downloads}}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Classes="CountPill" IsVisible="{Binding DownloadQueue.HasPendingItems}">
+                        <TextBlock Text="{Binding DownloadQueue.ActiveCount}" />
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Icon Type="Regular" Value="DownloadSimple" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock Text="Downloads" VerticalAlignment="Center" />
+                    </StackPanel>
+                </DockPanel>
+            </Button>
+        </StackPanel>
+    </Border>
+</UserControl>

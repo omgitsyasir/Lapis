@@ -1,8 +1,0 @@
-<!-- The rail beside Discover's pages (hooked in ShellView.axaml): page navigation, Discover lit. -->
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:components="using:Lapis.Launcher.Views.Components"
-             x:Class="Lapis.Launcher.Custom.Discover.DiscoverRail"
-             Width="250">
-    <components:NavRail ActivePage="Discover" />
-</UserControl>

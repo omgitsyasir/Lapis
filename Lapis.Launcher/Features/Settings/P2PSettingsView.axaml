@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:Lapis.Launcher.Features.Settings"
+             xmlns:core="using:Lapis.Launcher.Core.P2P"
+             x:Class="Lapis.Launcher.Features.Settings.P2PSettingsView"
+             x:DataType="s:P2PSettingsViewModel">
+    <StackPanel Spacing="12">
+        <TextBlock x:Name="StatusText" Text="{Binding StatusText}" TextWrapping="Wrap" Opacity="0.8" />
+
+        <StackPanel Spacing="4" IsVisible="{Binding HasDeviceId}">
+            <TextBlock Text="THIS DEVICE" Classes="Kicker" />
+            <SelectableTextBlock x:Name="DeviceIdText" Text="{Binding DeviceId}" FontFamily="Consolas, monospace" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="8" IsVisible="{Binding IsRunning}">
+            <TextBlock Text="PAIR A DEVICE" Classes="Kicker" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <ComboBox ItemsSource="{x:Static s:P2PSettingsViewModel.Roles}" SelectedItem="{Binding InviteRole}" MinWidth="140" />
+                <Button Classes="Secondary" Content="Create Invite Link" Command="{Binding CreateInviteCommand}" />
+            </StackPanel>
+            <TextBlock Text="Restricted: only the games you share with it, each offer approved by it. Full and Admin are for your own devices." Opacity="0.55" TextWrapping="Wrap" />
+            <SelectableTextBlock x:Name="InviteText" Text="{Binding InviteLink}" TextWrapping="Wrap" FontFamily="Consolas, monospace" IsVisible="{Binding HasInvite}" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="Secondary" Content="Pair" Command="{Binding AcceptCommand}" Margin="8,0,0,0" />
+                <TextBox Text="{Binding AcceptLink}" Watermark="Paste a lapis://pair link from another device" />
+            </DockPanel>
+        </StackPanel>
+
+        <StackPanel Spacing="6" IsVisible="{Binding IsRunning}">
+            <TextBlock Text="PAIRED DEVICES" Classes="Kicker" />
+            <TextBlock Text="No paired devices yet." Opacity="0.55" IsVisible="{Binding !Peers.Count}" />
+            <ItemsControl ItemsSource="{Binding Peers}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="s:PeerRowViewModel">
+                        <DockPanel Margin="0,2">
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{x:Static s:PeerRowViewModel.Roles}" SelectedItem="{Binding Role}" MinWidth="130" />
+                            <TextBlock VerticalAlignment="Center"><Run Text="{Binding Name}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding OnlineText}" FontSize="11" /></TextBlock>
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+    </StackPanel>
+</UserControl>

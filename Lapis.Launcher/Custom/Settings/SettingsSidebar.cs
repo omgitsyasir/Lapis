@@ -11,17 +11,21 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Lapis.Launcher.Custom.Settings;
 
-/// <summary>The settings page's sections, in sidebar order.</summary>
+/// <summary>The settings page's six sections, in sidebar order.</summary>
 public static class LapisSettingsCategories
 {
-    public const string General = "General & Storage";
-    public const string Servers = "Servers";
-    public const string Sources = "Sources";
-    public const string Overlays = "Overlays & Emulators";
-    public const string SaveBackups = "Save Backups";
-    public const string About = "About";
+    public const string General = "General & Library";
+    public const string Overlays = "Lapis GBE & Overlays";
+    public const string Sources = "Sources & Extensions";
+    public const string Peers = "P2P Mesh & Peers";
+    public const string Servers = "Server & Cloud Sync";
+    public const string Social = "Social & Diagnostics";
 
-    public static readonly IReadOnlyList<string> All = [General, Servers, Sources, Overlays, SaveBackups, About];
+    /// <summary>Cloud saves live with the server; About with the diagnostics (the names older code used).</summary>
+    public const string SaveBackups = Servers;
+    public const string About = Social;
+
+    public static readonly IReadOnlyList<string> All = [General, Overlays, Sources, Peers, Servers, Social];
 }
 
 /// <summary>A settings card that says which sidebar section it belongs to. Cards that don't go in General.</summary>
@@ -57,6 +61,7 @@ public static class SettingsSidebar
     {
         ["ServerSettingsExtension"] = LapisSettingsCategories.Servers,
         ["IntegrationsSettingsExtension"] = LapisSettingsCategories.Servers,
+        ["SourcesSettingsExtension"] = LapisSettingsCategories.Sources,
         ["OverlaySettingsExtension"] = LapisSettingsCategories.Overlays,
         ["PlayerIdentitySettingsExtension"] = LapisSettingsCategories.Overlays,
         ["CompatibilitySettingsExtension"] = LapisSettingsCategories.Overlays,

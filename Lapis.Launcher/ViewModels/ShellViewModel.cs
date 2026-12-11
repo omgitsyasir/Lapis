@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Lapis.Launcher.Features;
 using Lapis.Launcher.Services;
 using Lapis.Launcher.ViewModels.Packaging;
 using Lapis.Launcher.ViewModels.Components;
@@ -43,12 +44,7 @@ public partial class ShellViewModel : ViewModelBase
 
     public string ContentViewTitle => ContentView switch
     {
-        DepotViewModel _         => "Depot",
-        DepotBrowseViewModel db  => db.BrowseTitle,
-        GamesListViewModel _     => "Depot",
-        LibraryViewModel _       => "My Library",
-        DepotGameDetailViewModel gd => !string.IsNullOrEmpty(gd.Title) ? gd.Title : string.Empty,
-        GameDetailViewModel gd   => !string.IsNullOrEmpty(gd.Title) ? gd.Title : string.Empty,
+        FeaturePageViewModel page => page.PageTitle,
         SettingsViewModel _      => "Settings",
         PluginsViewModel _       => "Plugins",
         DownloadQueueViewModel _ => "Downloads",
@@ -56,94 +52,42 @@ public partial class ShellViewModel : ViewModelBase
         PackagingWizardViewModel _ => "Package a Game",
         _ => string.Empty
     };
-
     public bool IsTitlebarTinted => true;
 
     /// <summary>
-    /// Which left rail sits beside the content. The rail lives in the shell rather than in each page,
-    /// so it stays put while the content beside it changes, such as when a game's details open.
+    /// Which left rail sits beside the content: the one feature rail (Library, Discover, Depot, Peers, Downloads)
+    /// beside every page of the six archetypes, so it stays put while the content beside it changes.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRailVisible))]
-    [NotifyPropertyChangedFor(nameof(IsLibraryRail))]
-    [NotifyPropertyChangedFor(nameof(IsDepotRail))]
-    [NotifyPropertyChangedFor(nameof(IsDepotBrowseRail))]
     private ShellRail _rail;
 
-    public bool IsRailVisible     => Rail != ShellRail.None;
-    public bool IsLibraryRail     => Rail == ShellRail.Library;
-    public bool IsDepotRail       => Rail == ShellRail.Depot;
-    public bool IsDepotBrowseRail => Rail == ShellRail.DepotBrowse;
+    /// <summary>The rail entry that's lit (a game's page keeps the entry it was opened from).</summary>
+    [ObservableProperty]
+    private FeatureNav _activeNav = FeatureNav.Library;
 
-    /// <summary>
-    /// The rail for <paramref name="view"/>. Game details keep the rail of the page they were opened
-    /// from, so only the content beside it changes.
-    /// </summary>
-    private ShellRail ResolveRail(ViewModelBase? view) => view switch
-    {
-        // (Discards, since this class has properties named after these types)
-        LibraryViewModel _           => ShellRail.Library,
-        DepotViewModel _             => ShellRail.Depot,
-        DepotBrowseViewModel _       => ShellRail.DepotBrowse,
-        DepotGameDetailViewModel _   => Rail is ShellRail.Depot or ShellRail.DepotBrowse ? Rail : ShellRail.Depot,
-        GameDetailViewModel { FromLibrary: true } => ShellRail.Library,
-        GameDetailViewModel _       => Rail is ShellRail.Depot or ShellRail.DepotBrowse ? Rail : ShellRail.None,
-        _                            => ShellRail.None,
-    };
+    public bool IsRailVisible => Rail != ShellRail.None;
 
-    /// <summary>Highlights the open game in the library rail's title list.</summary>
-    private void SelectInLibraryRail(Guid gameId)
-    {
-        var item = LibraryViewModel?.Games.FirstOrDefault(g => g.Id == gameId);
+    /// <summary>The Depot entry is offered only once a server is added: Local is a complete state without one.</summary>
+    public bool HasServer => Custom.Servers.ServerProfileService.ActiveAddressOf(_serviceProvider) != null;
 
-        if (item != null)
-            LibraryViewModel!.SelectedGame = item;
-    }
+    /// <summary>The page navigation, routing and the one game page (Phase 4).</summary>
+    public FeatureNavigator Features { get; private set; } = null!;
+
+    private ShellRail ResolveRail(ViewModelBase? view) => view is FeaturePageViewModel ? ShellRail.Features : ShellRail.None;
 
     partial void OnContentViewChanged(ViewModelBase? oldValue, ViewModelBase? newValue)
     {
         Rail = ResolveRail(newValue);
 
-        if (oldValue is GameDetailViewModel oldDetail)
-        {
-            oldDetail.PropertyChanged -= OnGameDetailPropertyChanged;
-
-            // Leaving a game's page any way other than its Back button (the rail, Escape) must still
-            // stop it polling for the running game
-            oldDetail.ActionBar.StopRunningCheck();
-
-            // A page nothing can go back to is loaded afresh before it's shown again, so its
-            // screenshots can go now. One still in the history (left for Settings, say) keeps them.
-            if (!ReferenceEquals(newValue, oldDetail) && !_navigationService.IsInHistory(oldDetail))
-                oldDetail.ReleaseMedia();
-        }
-        if (newValue is GameDetailViewModel newDetail)
-            newDetail.PropertyChanged += OnGameDetailPropertyChanged;
-
-        if (oldValue is DepotBrowseViewModel oldBrowse)
-            oldBrowse.PropertyChanged -= OnDepotBrowsePropertyChanged;
-        if (newValue is DepotBrowseViewModel newBrowse)
-            newBrowse.PropertyChanged += OnDepotBrowsePropertyChanged;
+        if (newValue is FeaturePageViewModel page)
+            ActiveNav = page.Nav;
 
         // Navigating away from the wizard ends any capture in progress. A forgotten session
         // would otherwise keep workers injecting into the user's machine indefinitely.
         // This only fires when the view actually changed, so the new view is never the wizard.
         if (oldValue is PackagingWizardViewModel wizard)
             _ = wizard.ShutdownAsync();
-    }
-
-    private void OnGameDetailPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(GameDetailViewModel.Title))
-            OnPropertyChanged(nameof(ContentViewTitle));
-        else if (e.PropertyName == nameof(GameDetailViewModel.FromLibrary))
-            Rail = ResolveRail(ContentView);
-    }
-
-    private void OnDepotBrowsePropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(DepotBrowseViewModel.BrowseTitle))
-            OnPropertyChanged(nameof(ContentViewTitle));
     }
 
     [ObservableProperty]
@@ -170,12 +114,6 @@ public partial class ShellViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _isCheckingConnection;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLibraryActive))]
-    private bool _isDepotActive = true;
-
-    public bool IsLibraryActive => !IsDepotActive;
     public bool CanGoOnline => IsOfflineMode && !IsCheckingConnection;
 
     public bool ShowsUpstreamConnection => Custom.Boot.LapisBoot.Current == null; // CUSTOM: Lapis's ConnectionStatusView replaces the offline pill and footer icon (Custom/Boot/)
@@ -207,21 +145,7 @@ public partial class ShellViewModel : ViewModelBase
     }
 
     // Child view models
-    public DepotViewModel           DepotViewModel           { get; private set; } = null!;
-    public DepotBrowseViewModel     DepotBrowseViewModel     { get; private set; } = null!;
-    public DepotGameDetailViewModel DepotGameDetailViewModel { get; private set; } = null!;
-    public GamesListViewModel       GamesListViewModel       { get; private set; } = null!;
-    public LibraryViewModel         LibraryViewModel         { get; private set; } = null!;
-    public GameDetailViewModel      GameDetailViewModel      { get; private set; } = null!;
-
-    /// <summary>
-    /// The library's other game page. Library game pages alternate between this and
-    /// <see cref="GameDetailViewModel"/> (the one most recently opened), so switching games from the
-    /// rail can load the next game off screen and fade it in.
-    /// </summary>
-    private GameDetailViewModel _otherGameDetailViewModel = null!;
-
-    private GameDetailViewModel[] LibraryGameDetails => [GameDetailViewModel, _otherGameDetailViewModel];
+    // Child view models
     public DownloadQueueViewModel   DownloadQueue            { get; private set; } = null!;
     public SettingsViewModel        SettingsViewModel        { get; private set; } = null!;
     public ProfileViewModel         Profile                  { get; private set; } = null!;
@@ -262,6 +186,9 @@ public partial class ShellViewModel : ViewModelBase
         _navigationService = serviceProvider.GetRequiredService<INavigationService>();
 
         _navigationService.PropertyChanged += OnNavigationPropertyChanged;
+
+        if (Custom.Boot.LapisBoot.For(serviceProvider) is { } boot)
+            boot.Changed += () => Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(HasServer)));
 
         // Initialize Profile early so titlebar bindings never hit null
         Profile = new ProfileViewModel(serviceProvider);
@@ -348,23 +275,12 @@ public partial class ShellViewModel : ViewModelBase
         _logger.LogInformation("Offline mode set to: {IsOffline}", offline);
     }
 
+
     public async Task InitializeAsync()
     {
         _logger.LogInformation("ShellViewModel initializing... (Offline: {IsOffline})", IsOfflineMode);
 
-        DepotViewModel           = new DepotViewModel(_serviceProvider);
-        DepotBrowseViewModel     = new DepotBrowseViewModel(_serviceProvider);
-        DepotGameDetailViewModel = new DepotGameDetailViewModel(_serviceProvider);
-        GamesListViewModel       = new GamesListViewModel(_serviceProvider);
-        LibraryViewModel         = new LibraryViewModel(_serviceProvider);
-        GameDetailViewModel      = new GameDetailViewModel(_serviceProvider);
-        _otherGameDetailViewModel = new GameDetailViewModel(_serviceProvider);
-        DownloadQueue            = new DownloadQueueViewModel(_serviceProvider);
-        SettingsViewModel        = new SettingsViewModel(_serviceProvider);
-        EditProfileViewModel     = new EditProfileViewModel(_serviceProvider, Profile);
-        PackagingWizardViewModel = new PackagingWizardViewModel(_serviceProvider);
-
-        SettingsViewModel.SettingsSaved += OnSettingsSaved;
+        InitializeChildren();
 
         var authenticationService = _serviceProvider.GetRequiredService<AuthenticationService>();
 
@@ -372,12 +288,11 @@ public partial class ShellViewModel : ViewModelBase
             PackagingWizardViewModel.Session.IsSupported &&
             !IsOfflineMode &&
             authenticationService.CanManageGames();
-        // Profile is already created in the constructor; reuse it here
 
         Chat = new ChatWindowViewModel(_serviceProvider);
-        
+
         await Chat.InitializeAsync();
-        
+
         Chat.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ChatWindowViewModel.TotalUnreadCount))
@@ -391,38 +306,6 @@ public partial class ShellViewModel : ViewModelBase
         // counted and notified while the user is elsewhere in the launcher
         if (!IsOfflineMode)
             _ = Chat.LoadThreadsAsync();
-
-        DepotViewModel.IsOfflineMode           = IsOfflineMode;
-        DepotBrowseViewModel.IsOfflineMode     = IsOfflineMode;
-        DepotGameDetailViewModel.IsOfflineMode = IsOfflineMode;
-        GamesListViewModel.IsOfflineMode       = IsOfflineMode;
-        LibraryViewModel.IsOfflineMode         = IsOfflineMode;
-        foreach (var detail in LibraryGameDetails)
-            detail.IsOfflineMode = IsOfflineMode;
-
-        DepotViewModel.GameSelected                += OnDepotGameSelected;
-        DepotViewModel.SearchRequested             += OnSearchRequested;
-        DepotViewModel.BrowseByGenreRequested      += OnDepotBrowseByGenre;
-        DepotViewModel.BrowseByTagRequested        += OnDepotBrowseByTag;
-        DepotViewModel.BrowseByCollectionRequested += OnDepotBrowseByCollection;
-        DepotViewModel.BrowseAllRequested          += OnDepotBrowseAll;
-        DepotViewModel.BrowsePresetRequested       += OnDepotBrowsePreset;
-
-        DepotBrowseViewModel.GameSelected += OnDepotGameSelected;
-
-        GamesListViewModel.GameSelected  += OnGameSelected;
-        LibraryViewModel.GameSelected    += OnGameSelected;
-
-        DepotGameDetailViewModel.LibraryChanged   += OnLibraryChanged;
-        DepotGameDetailViewModel.InstallRequested += OnInstallRequested;
-        DepotGameDetailViewModel.SearchRequested  += OnSearchRequested;
-
-        foreach (var detail in LibraryGameDetails)
-        {
-            detail.LibraryChanged   += OnLibraryChanged;
-            detail.InstallRequested += OnInstallRequested;
-            detail.SearchRequested  += OnSearchRequested;
-        }
 
         DownloadQueue.InstallCompleted += OnInstallCompleted;
         DownloadQueue.ToolInstallCompleted += OnToolInstallCompleted;
@@ -442,20 +325,33 @@ public partial class ShellViewModel : ViewModelBase
             }
         }
 
-        await ImportAndLoadAsync();
         _ = Profile.LoadAsync(IsOfflineMode);
 
         if (!IsOfflineMode)
+        {
+            _ = ImportInBackgroundAsync();
             _ = InstallRequiredPluginsAsync();
+        }
 
-        // Default to the library whenever user libraries are enabled; fall back to the depot only
-        // when libraries are turned off server-side.
-        if (AreUserLibrariesEnabled)
+        // The library is the home page; the depot (a server's games) only when libraries are off server-side
+        if (AreUserLibrariesEnabled || !HasServer)
             ShowLibrary();
         else
             ShowDepot();
 
         _logger.LogInformation("ShellViewModel initialization complete");
+    }
+
+    /// <summary>The page view models, built without connecting to anything (the fixtures call this too).</summary>
+    private void InitializeChildren()
+    {
+        DownloadQueue            = new DownloadQueueViewModel(_serviceProvider);
+        SettingsViewModel        = new SettingsViewModel(_serviceProvider);
+        EditProfileViewModel     = new EditProfileViewModel(_serviceProvider, Profile);
+        PackagingWizardViewModel = new PackagingWizardViewModel(_serviceProvider);
+        Features                 = new FeatureNavigator(_serviceProvider, _navigationService, _ => ShowSettings()) { ServerQueue = DownloadQueue };
+
+        SettingsViewModel.SettingsSaved += OnSettingsSaved;
     }
 
     /// <summary>
@@ -475,51 +371,6 @@ public partial class ShellViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not install the plugins the server requires");
-        }
-    }
-
-    private async Task ImportAndLoadAsync()
-    {
-        IsLoading = true;
-
-        // Load cached data from local DB first so the user sees games immediately
-        try
-        {
-            await LibraryViewModel.LoadGamesAsync();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to load cached library data");
-        }
-        finally
-        {
-            IsLoading = false;
-        }
-
-        // Fill the library instantly from the server (streaming media) so first-run and
-        // newly-added games appear before the slow import finishes caching them locally.
-        if (!IsOfflineMode)
-            _ = LibraryViewModel.LoadLibraryFromServerAsync();
-
-        // Load depot data in the background so the UI is not blocked by network calls
-        _ = LoadDepotInBackgroundAsync();
-
-        // Import in the background, then refresh
-        if (!IsOfflineMode)
-            _ = ImportInBackgroundAsync();
-    }
-
-    private async Task LoadDepotInBackgroundAsync()
-    {
-        try
-        {
-            // Load sequentially to avoid file access conflicts when downloading shared media
-            await GamesListViewModel.LoadGamesAsync();
-            await DepotViewModel.LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to load depot data");
         }
     }
 
@@ -603,12 +454,13 @@ public partial class ShellViewModel : ViewModelBase
         });
     }
 
+    /// <summary>After an import the page on screen reads what the library sync wrote.</summary>
     private async Task LoadViewModelsAsync()
     {
-        await GamesListViewModel.LoadGamesAsync();
-        await LibraryViewModel.LoadGamesAsync();
-        await DepotViewModel.LoadAsync();
+        if (ContentView is Features.Catalog.CatalogViewModel catalog)
+            await Dispatcher.UIThread.InvokeAsync(() => catalog.LoadAsync());
     }
+
 
     [RelayCommand]
     private async Task RefreshAsync()
@@ -616,6 +468,7 @@ public partial class ShellViewModel : ViewModelBase
         if (IsOfflineMode || IsSyncing) return;
         _ = ImportInBackgroundAsync();
     }
+
 
     [RelayCommand]
     private async Task TryGoOnlineAsync()
@@ -637,15 +490,8 @@ public partial class ShellViewModel : ViewModelBase
                 if (connectionClient.IsConnected())
                 {
                     IsOfflineMode = false;
-                    DepotViewModel.IsOfflineMode           = false;
-                    DepotBrowseViewModel.IsOfflineMode     = false;
-                    DepotGameDetailViewModel.IsOfflineMode = false;
-                    GamesListViewModel.IsOfflineMode       = false;
-                    LibraryViewModel.IsOfflineMode         = false;
-                    foreach (var detail in LibraryGameDetails)
-                        detail.IsOfflineMode = false;
-
-                    await ImportAndLoadAsync();
+                    OnPropertyChanged(nameof(HasServer));
+                    _ = ImportInBackgroundAsync();
                     return;
                 }
             }
@@ -669,14 +515,9 @@ public partial class ShellViewModel : ViewModelBase
             return;
 
         IsOfflineMode = true;
-        DepotViewModel.IsOfflineMode           = true;
-        DepotBrowseViewModel.IsOfflineMode     = true;
-        DepotGameDetailViewModel.IsOfflineMode = true;
-        GamesListViewModel.IsOfflineMode       = true;
-        LibraryViewModel.IsOfflineMode         = true;
-        foreach (var detail in LibraryGameDetails)
-            detail.IsOfflineMode = true;
+        OnPropertyChanged(nameof(HasServer));
     }
+
 
     [RelayCommand]
     private async Task LogoutAsync()
@@ -691,88 +532,24 @@ public partial class ShellViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ShowDownloadQueue() => _navigationService.NavigateTo(DownloadQueue);
+    private void ShowDownloadQueue() => Features.OpenDownloads();
 
     [RelayCommand]
-    private void ShowDepot()
-    {
-        IsDepotActive = true;
-        _navigationService.NavigateTo(DepotViewModel, clearHistory: true);
-    }
+    private void ShowDepot() => Features.OpenDepot();
 
     [RelayCommand]
-    private void ShowLibrary()
-    {
-        IsDepotActive = false;
-        _navigationService.NavigateTo(LibraryViewModel, clearHistory: true);
-    }
+    private void ShowLibrary() => Features.OpenLibrary();
 
-    /// <summary>Game selected from the depot context (DepotView or DepotBrowseView).</summary>
-    private void OnDepotGameSelected(object? sender, SDK.Models.Game game)
-    {
-        _navigationService.NavigateTo(DepotGameDetailViewModel,
-            initializeAsync: () => DepotGameDetailViewModel.LoadGameAsync(game));
-    }
+    [RelayCommand]
+    private void ShowDiscover() => Features.OpenDiscover();
 
-    /// <summary>Game selected from the library context.</summary>
-    internal void OnGameSelected(object? sender, SDK.Models.Game game)
-    {
-        // The game page on screen, if one is (the depot's derives from the same type, hence the
-        // explicit pair)
-        var shown = ContentView == GameDetailViewModel || ContentView == _otherGameDetailViewModel
-            ? (GameDetailViewModel)ContentView
-            : null;
+    [RelayCommand]
+    private void ShowPeers() => Features.OpenPeers();
 
-        // Choosing the open game again in the rail has nothing to change
-        if (shown?.Id == game.Id)
-            return;
+    /// <summary>Game selected from anywhere (the tray, a protocol link, an older caller): it opens the one game page.</summary>
+    internal void OnGameSelected(object? sender, SDK.Models.Game game) => _ = Features.OpenGameAsync(game.Id);
 
-        // Going from one game's page to another's (the rail), the new game loads into the page
-        // that isn't showing and then takes the shown one's place. The content changes identity, so
-        // it fades in like any other navigation instead of the shown page's art and text being
-        // replaced in front of the user.
-        var target = shown == null
-            ? GameDetailViewModel
-            : ReferenceEquals(shown, GameDetailViewModel) ? _otherGameDetailViewModel : GameDetailViewModel;
-
-        if (!ReferenceEquals(target, GameDetailViewModel))
-        {
-            _otherGameDetailViewModel = GameDetailViewModel;
-            GameDetailViewModel = target;
-        }
-
-        target.FromLibrary = !IsDepotActive;
-
-        if (!IsDepotActive)
-            SelectInLibraryRail(game.Id);
-
-        // Replacing rather than stacking: Back from either page returns to where the first was
-        // opened from, and the page being replaced is about to be reused
-        _navigationService.NavigateTo(target,
-            initializeAsync: () => target.LoadGameAsync(game),
-            replaceCurrent: shown != null);
-    }
-
-    public async Task NavigateToGameByIdAsync(Guid gameId)
-    {
-        try
-        {
-            using var scope = _serviceProvider.CreateScope();
-
-            var gameService = scope.ServiceProvider.GetRequiredService<GameService>();
-
-            var game = await gameService.GetDetailsAsync(gameId, IsOfflineMode);
-
-            if (game != null)
-                OnGameSelected(this, game);
-            else
-                _logger.LogWarning("No details available for game {GameId}", gameId);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to navigate to game {GameId}", gameId);
-        }
-    }
+    public Task NavigateToGameByIdAsync(Guid gameId) => Features.OpenGameAsync(gameId);
 
     /// <summary>
     /// Launches the game's primary action if it is installed. Used by the system tray
@@ -812,113 +589,11 @@ public partial class ShellViewModel : ViewModelBase
         }
     }
 
-    private void OnSearchRequested(object? sender, string term)
-    {
-        if (IsDepotActive)
-        {
-            var matchedGenre = GamesListViewModel.AvailableGenres
-                .FirstOrDefault(g => string.Equals(g.Name, term, StringComparison.OrdinalIgnoreCase));
 
-            if (matchedGenre != null)
-                NavigateToDepotBrowse(genre: matchedGenre.Name);
-            else
-                NavigateToDepotBrowse(search: term);
-        }
-        else
-        {
-            var matchedGenre = LibraryViewModel.AvailableGenres
-                .FirstOrDefault(g => string.Equals(g.Name, term, StringComparison.OrdinalIgnoreCase));
+    private async void OnInstallCompleted(object? sender, Guid gameId) => await LoadViewModelsAsync();
 
-            if (matchedGenre != null)
-            {
-                LibraryViewModel.SearchText = string.Empty;
-                LibraryViewModel.SelectedGenre = matchedGenre;
-            }
-            else
-            {
-                LibraryViewModel.SelectedGenre = null;
-                LibraryViewModel.SearchText = term;
-            }
+    private void OnToolInstallCompleted(object? sender, Guid gameId) { }
 
-            ShowLibrary();
-        }
-    }
-
-    private void OnDepotBrowseByGenre(object? sender, string genreName)
-    {
-        NavigateToDepotBrowse(genre: genreName);
-    }
-
-    private void OnDepotBrowseByTag(object? sender, string tagName)
-    {
-        NavigateToDepotBrowse(tag: tagName);
-    }
-
-    private void OnDepotBrowseByCollection(object? sender, string collectionName)
-    {
-        NavigateToDepotBrowse(collection: collectionName);
-    }
-
-    private void OnDepotBrowseAll(object? sender, EventArgs e)
-    {
-        NavigateToDepotBrowse();
-    }
-
-    private void OnDepotBrowsePreset(object? sender, DepotBrowsePreset preset)
-    {
-        NavigateToDepotBrowse(preset: preset);
-    }
-
-    /// <summary>Initialize and navigate to the depot-only browse grid with an optional pre-filter.</summary>
-    private void NavigateToDepotBrowse(string? genre = null, string? tag = null, string? collection = null, string? search = null,
-        DepotBrowsePreset preset = DepotBrowsePreset.None)
-    {
-        DepotBrowseViewModel.Initialize(GamesListViewModel.GetAllGames(), genre, tag, collection, search, preset);
-        IsDepotActive = true;
-        
-        _navigationService.NavigateTo(DepotBrowseViewModel);
-    }
-
-    private async void OnLibraryChanged(object? sender, EventArgs e)
-    {
-        await LibraryViewModel.LoadGamesAsync();
-        await GamesListViewModel.LoadGamesAsync();
-        await DepotViewModel.LoadAsync();
-        
-        // Re-initialize the browse view with fresh data so "in library" badges update
-        if (_navigationService.CurrentView == DepotBrowseViewModel)
-            DepotBrowseViewModel.Reload(GamesListViewModel.GetAllGames());
-    }
-
-    private void OnInstallRequested(object? sender, EventArgs e) => DownloadQueue.Show();
-
-    private async void OnInstallCompleted(object? sender, Guid gameId)
-    {
-        await LibraryViewModel.LoadGamesAsync();
-        await GamesListViewModel.LoadGamesAsync();
-        await DepotViewModel.LoadAsync();
-
-        // Re-initialize the browse view with fresh data so install status updates
-        if (_navigationService.CurrentView == DepotBrowseViewModel)
-            DepotBrowseViewModel.Reload(GamesListViewModel.GetAllGames());
-
-        if (DepotGameDetailViewModel.Id == gameId)
-            await DepotGameDetailViewModel.RefreshInstallStatusAsync();
-
-        foreach (var detail in LibraryGameDetails)
-            if (detail.Id == gameId)
-                await detail.RefreshInstallStatusAsync();
-    }
-    
-    private async void OnToolInstallCompleted(object? sender, Guid gameId)
-    {
-        if (DepotGameDetailViewModel.Id == gameId)
-            await DepotGameDetailViewModel.RefreshInstallStatusAsync();
-
-        foreach (var detail in LibraryGameDetails)
-            if (detail.Id == gameId)
-                await detail.RefreshInstallStatusAsync();
-    }
 
     [RelayCommand]
     private void ShowSettings()
@@ -982,12 +657,6 @@ public enum ShellRail
 {
     None,
 
-    /// <summary>Page navigation over the library's title list.</summary>
-    Library,
-
-    /// <summary>Page navigation over the depot's browse links.</summary>
-    Depot,
-
-    /// <summary>Page navigation over the depot's browse links and the browse page's filters.</summary>
-    DepotBrowse,
+    /// <summary>The one rail: Library, Discover, Depot (with a server), Peers and Downloads.</summary>
+    Features,
 }

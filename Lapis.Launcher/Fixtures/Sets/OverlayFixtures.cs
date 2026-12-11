@@ -35,7 +35,7 @@ public static class OverlayFixtures
             () => Manage(1, compatibility: true)),
 
         new("Overlay.Manage.Compatibility.Advanced", "A game's advanced Interposer settings, one group open",
-            context => context.ShellWindow(GameDetailFixtures.Installed(context)))
+            context => context.ShellWindow(ShellFixtures.Library(context)))
         {
             Prepare = (_, window) =>
             {
@@ -54,7 +54,7 @@ public static class OverlayFixtures
         },
 
         new("Overlay.Manage.Compatibility.Devices", "Picking which network adapters, controllers and audio devices a game sees",
-            context => context.ShellWindow(GameDetailFixtures.Installed(context)))
+            context => context.ShellWindow(ShellFixtures.Library(context)))
         {
             Prepare = (_, window) =>
             {
@@ -133,11 +133,11 @@ public static class OverlayFixtures
             () => new GameActionsOverlay
             {
                 DataContext = new GameActionsOverlayViewModel(FixtureGames.UnrealTournament2004.Title,
-                    GameDetailFixtures.Actions("Play", "Play (Windowed)", "Play (Safe Mode)", "Instant Action: Onslaught")),
+                    Actions("Play", "Play (Windowed)", "Play (Safe Mode)", "Instant Action: Onslaught")),
             }),
 
         new("Overlay.Lightbox", "Screenshots open full screen, third of six",
-            context => context.ShellWindow(GameDetailFixtures.Installed(context)))
+            context => context.ShellWindow(ShellFixtures.Library(context)))
         {
             Prepare = (_, window) =>
             {
@@ -165,8 +165,13 @@ public static class OverlayFixtures
     /// An overlay over the installed game's page, added the way the app adds them: to the main
     /// window's overlay layer, sized to it.
     /// </summary>
+    internal static IEnumerable<GameActionViewModel> Actions(params string[] names) =>
+        names.Select(name => new GameActionViewModel(
+            new SDK.Models.Manifest.Action { Name = name, Path = "System/UT2004.exe" },
+            _ => System.Threading.Tasks.Task.CompletedTask));
+
     private static ViewFixture Over(string name, string description, Func<Control> overlay) =>
-        new(name, description, context => context.ShellWindow(GameDetailFixtures.Installed(context)))
+        new(name, description, context => context.ShellWindow(ShellFixtures.Library(context)))
         {
             Prepare = (_, window) => AddToOverlayLayer(window, overlay()),
         };

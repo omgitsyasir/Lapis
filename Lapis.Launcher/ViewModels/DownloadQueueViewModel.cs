@@ -597,7 +597,8 @@ public partial class DownloadQueueViewModel : ViewModelBase
         var shell = _serviceProvider.GetRequiredService<MainWindowViewModel>().ShellViewModel;
         
         await shell.NavigateToGameByIdAsync(item.Id);
-        await shell.GameDetailViewModel.ActionBar.PlayCommand.ExecuteAsync(null);
+        if (shell.Features.CurrentGame is { } page)
+            await page.PrimaryCommand.ExecuteAsync(null);
     }
 
     private static string GetDisplayName(InstallStatus status)

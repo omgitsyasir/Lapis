@@ -498,14 +498,11 @@ public partial class App : Application
         registry.Register<ShellViewModel>(() => new ShellView());
 
         // Shell content hosted in ShellView's TransitioningContentControl
-        registry.Register<DepotViewModel>(() => new DepotView());
-        registry.Register<DepotBrowseViewModel>(() => new DepotBrowseView());
-        registry.Register<DepotGameDetailViewModel>(() => new GameDetailView());
-        registry.Register<GamesListViewModel>(() => new GamesListView());
-        registry.Register<LibraryViewModel>(() => new GamesListView());
-        registry.Register<GameDetailViewModel>(() => new GameDetailView());
-        registry.Register<SettingsViewModel>(() => new SettingsView());        registry.Register<PluginsViewModel>(() => new PluginsView());
-        registry.Register<DownloadQueueViewModel>(() => new DownloadQueuePageView());
+        registry.Register<SettingsViewModel>(() => new SettingsView());
+        registry.Register<PluginsViewModel>(() => new PluginsView());
+        registry.Register<Features.Catalog.CatalogViewModel>(() => new Features.Catalog.CatalogView());
+        registry.Register<Features.GameDetail.GameDetailPageViewModel>(() => new Features.GameDetail.GameDetailPageView());
+        registry.Register<Features.Transfers.TransfersViewModel>(() => new Features.Transfers.TransfersView());
         registry.Register<VerifyFilesViewModel>(() => new VerifyFilesView());
 
         // Packaging wizard, plus each of its steps. Registering the steps in the same

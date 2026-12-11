@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:lapisDiscover="using:Lapis.Launcher.Custom.Discover"
+             xmlns:features="using:Lapis.Launcher.Features"
              xmlns:lapisBoot="using:Lapis.Launcher.Custom.Boot"
              xmlns:vm="using:Lapis.Launcher.ViewModels"
              xmlns:views="using:Lapis.Launcher.Views"
@@ -20,31 +20,7 @@
              Lives here rather than in each page so it stays put while the content beside it
              changes: a game's page opens next to the rail it was chosen from. Each rail is kept
              alive (only hidden) so its scroll position and selection survive navigation. -->
-        <Panel x:Name="RailHost"
-               Grid.Row="0" Grid.Column="0"
-               Width="250"
-               IsVisible="{Binding IsRailVisible}">
-            <components:NavRail ActivePage="Library" IsVisible="{Binding IsLibraryRail}">
-                <components:NavRail.RailContent>
-                    <components:LibraryRail x:Name="LibraryRail" DataContext="{Binding LibraryViewModel}" />
-                </components:NavRail.RailContent>
-            </components:NavRail>
-
-            <components:NavRail ActivePage="Depot" IsVisible="{Binding IsDepotRail}">
-                <components:NavRail.RailContent>
-                    <components:DepotBrowseLinks DataContext="{Binding DepotViewModel}" />
-                </components:NavRail.RailContent>
-            </components:NavRail>
-
-            <components:NavRail ActivePage="Depot" IsVisible="{Binding IsDepotBrowseRail}">
-                <components:NavRail.RailContent>
-                    <components:DepotBrowseRail DataContext="{Binding DepotBrowseViewModel}" />
-                </components:NavRail.RailContent>
-            </components:NavRail>
-        </Panel>
-
-        <!-- CUSTOM: the rail beside Lapis's Discover pages -->
-        <lapisDiscover:DiscoverRail Grid.Row="0" Grid.Column="0" />
+        <features:FeatureRail x:Name="RailHost" Grid.Row="0" Grid.Column="0" Width="250" IsVisible="{Binding IsRailVisible}" />
 
         <!-- ── Main Content ──────────────────────────────────────────────
              Data templates are supplied in code-behind from the IViewRegistry so plugins can

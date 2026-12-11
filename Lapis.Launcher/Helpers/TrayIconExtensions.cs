@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using System.Globalization;
 using System.Linq;
 using Avalonia;
@@ -121,6 +124,26 @@ public static class TrayIconExtensions
 
         var shell = mainViewModel.ShellViewModel;
 
+        IReadOnlyList<Lapis.Launcher.Core.Catalog.GameEntity> RecentGames()
+        {
+            try
+            {
+                var catalog = App.Services?.GetService<Lapis.Launcher.Core.Catalog.ICatalogService>();
+
+                if (catalog == null)
+                    return [];
+
+                var load = Task.Run(() => catalog.ListAsync());
+                var list = load.Wait(TimeSpan.FromSeconds(2)) ? load.Result : [];
+
+                return list.Where(g => g.Play.LastPlayedOn != null && !g.Hidden).OrderByDescending(g => g.Play.LastPlayedOn).Take(5).ToList();
+            }
+            catch (Exception)
+            {
+                return [];
+            }
+        }
+
         NativeMenu BuildTrayMenu()
         {
             var menu = new NativeMenu();
@@ -158,40 +181,33 @@ public static class TrayIconExtensions
             menu.Add(libraryItem);
             menu.Add(settingsItem);
 
-            // Last 5 recently played games (available once the shell/library is loaded)
-            var recentGames = shell.LibraryViewModel?.RecentlyPlayedGames;
-            
-            if (recentGames is { Count: > 0 })
+            // Last 5 recently played games, from the catalog (the records, whichever source a game came from)
+            var recentGames = RecentGames();
+
+            if (recentGames.Count > 0)
             {
                 menu.Add(new NativeMenuItemSeparator());
 
-                foreach (var game in recentGames.Take(5))
+                foreach (var game in recentGames)
                 {
-                    var gameId = game.Id;
-                    var isInstalled = game.IsInstalled;
-                    
-                    var recentItem = new NativeMenuItem(game.Title)
-                    {
-                        Icon = FilePathToBitmapConverter.Instance.Convert(
-                            game.IconPath, typeof(Bitmap), "h32", CultureInfo.CurrentCulture) as Bitmap,
-                    };
-                    
+                    var recentItem = new NativeMenuItem(game.Title);
+
                     recentItem.Click += async (_, _) =>
                     {
                         if (!mainViewModel.IsShellActive)
                             return;
 
-                        // Installed games launch directly; uninstalled ones open their
-                        // detail page so the user can install them.
-                        if (isInstalled)
-                            await shell.RunGameByIdAsync(gameId);
+                        // Installed games launch directly; others open their page so the player can get them.
+                        if (game.State == Lapis.Launcher.Core.Catalog.GameState.Installed
+                            && App.Services?.GetService<Features.GameDetail.IGameActions>() is { } actions)
+                            await actions.PlayAsync(game);
                         else
                         {
                             RestoreWindow();
-                            await shell.NavigateToGameByIdAsync(gameId);
+                            await shell.NavigateToGameByIdAsync(game.Id);
                         }
                     };
-                    
+
                     menu.Add(recentItem);
                 }
             }

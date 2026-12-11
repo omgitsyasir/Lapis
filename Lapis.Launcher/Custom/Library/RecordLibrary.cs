@@ -68,15 +68,15 @@ public static class RecordLibrary
     }
 
     /// <summary>
-    /// Reloads <paramref name="library"/> after a library sync changes records (a folder found or gone), hooked in
-    /// <c>LibraryViewModel</c>'s constructor. Holds the library weakly, so a replaced one is let go.
+    /// Reloads <paramref name="library"/> after a library sync changes records (a folder found or gone), hooked by the navigator when it
+    /// creates the library page. Holds the library weakly, so a replaced one is let go.
     /// </summary>
-    public static void Follow(ViewModels.LibraryViewModel library, IServiceProvider services)
+    public static void Follow(Features.Catalog.CatalogViewModel library, IServiceProvider services)
     {
         if (services.GetService<LibrarySyncCoordinator>() is not { } coordinator)
             return;
 
-        var weak = new WeakReference<ViewModels.LibraryViewModel>(library);
+        var weak = new WeakReference<Features.Catalog.CatalogViewModel>(library);
         Action<LibrarySyncResult>? handler = null;
 
         handler = result =>
@@ -90,7 +90,7 @@ public static class RecordLibrary
             if (result.Created + result.Linked + result.Updated == 0)
                 return;
 
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = target.LoadGamesAsync());
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = target.LoadAsync());
         };
 
         coordinator.Synced += handler;
@@ -103,7 +103,7 @@ public static class RecordLibrary
             artworkHandler = () =>
             {
                 if (weak.TryGetTarget(out var target))
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = target.LoadGamesAsync());
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = target.LoadAsync());
                 else
                     artwork.Changed -= artworkHandler;
             };

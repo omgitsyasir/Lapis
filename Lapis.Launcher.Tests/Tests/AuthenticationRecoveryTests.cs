@@ -47,7 +47,7 @@ public class AuthenticationRecoveryTests
 
         Assert.Same(fixture.ViewModel.ShellViewModel, fixture.ViewModel.CurrentView);
         Assert.True(fixture.ViewModel.ShellViewModel.IsOfflineMode);
-        Assert.True(fixture.ViewModel.ShellViewModel.LibraryViewModel.IsOfflineMode);
+        Assert.True(fixture.ViewModel.ShellViewModel.IsOfflineMode);
         Assert.True(fixture.Connection.IsOfflineMode());
         Assert.True(fixture.Connection.Disconnected);
         Assert.Equal(respondsToPing ? 1 : 0, fixture.Connection.DiscoveryAttempts);

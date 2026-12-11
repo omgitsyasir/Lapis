@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Lapis.Launcher.Custom.Servers;
 using Lapis.Launcher.ViewModels;
+using Lapis.Launcher.Core.P2P;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Lapis.Launcher.Custom.Boot;
@@ -16,6 +17,9 @@ public enum ConnectionStatusKind
 {
     /// <summary>No server added: playing from this computer. Normal, never a warning.</summary>
     Local,
+
+    /// <summary>No server, but paired peers are online: <c>P2P · N peers</c>. Calm and neutral, like Local.</summary>
+    Peers,
 
     /// <summary>Signed in to a reachable server.</summary>
     Connected,
@@ -34,15 +38,16 @@ public static class ConnectionStatusRules
     /// (upstream calls that offline mode; Lapis doesn't), else what the shell's own offline flag says, so the
     /// player's own "Switch to Offline Mode" shows as Server Offline too.
     /// </summary>
-    public static ConnectionStatusKind Classify(LapisConnectionState state, bool hasServer, bool shellOffline)
-        => !hasServer ? ConnectionStatusKind.Local
+    public static ConnectionStatusKind Classify(LapisConnectionState state, bool hasServer, bool shellOffline, int onlinePeers = 0)
+        => !hasServer ? (onlinePeers > 0 ? ConnectionStatusKind.Peers : ConnectionStatusKind.Local)
             : state == LapisConnectionState.SignedOut ? ConnectionStatusKind.SignedOut
             : !shellOffline ? ConnectionStatusKind.Connected
             : ConnectionStatusKind.ServerOffline;
 
-    public static string Label(ConnectionStatusKind kind) => kind switch
+    public static string Label(ConnectionStatusKind kind, int onlinePeers = 0) => kind switch
     {
         ConnectionStatusKind.Local => "Local",
+        ConnectionStatusKind.Peers => onlinePeers == 1 ? "P2P · 1 peer" : $"P2P · {onlinePeers} peers",
         ConnectionStatusKind.Connected => "Server Connected",
         ConnectionStatusKind.SignedOut => "Signed Out",
         _ => "Server Offline",
@@ -101,8 +106,12 @@ public sealed partial class ConnectionStatusViewModel : ObservableObject, IDispo
     private readonly IServiceProvider _services;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Label), nameof(IsLocal), nameof(IsConnected), nameof(IsSignedOut), nameof(IsServerOffline), nameof(ToolTip))]
+    [NotifyPropertyChangedFor(nameof(Label), nameof(IsLocal), nameof(IsPeers), nameof(IsConnected), nameof(IsSignedOut), nameof(IsServerOffline), nameof(ToolTip))]
     private ConnectionStatusKind _kind;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Label), nameof(ToolTip))]
+    private int _onlinePeers;
 
     [ObservableProperty]
     private bool _isChecking;
@@ -118,10 +127,44 @@ public sealed partial class ConnectionStatusViewModel : ObservableObject, IDispo
 
         _boot.Changed += Refresh;
         _shell.PropertyChanged += OnShellChanged;
+
+        _p2p = services.GetService<IP2PService>();
+
+        if (_p2p != null)
+        {
+            _p2p.PeersChanged += OnPeersChanged;
+            _p2p.StatusChanged += OnPeersChanged;
+            _ = CountPeersAsync();
+        }
+
         Refresh();
     }
 
-    public string Label => ConnectionStatusRules.Label(Kind);
+    private readonly IP2PService? _p2p;
+
+    private void OnPeersChanged(object? sender, EventArgs e) => _ = CountPeersAsync();
+
+    /// <summary>Peers online right now (none when the sidecar isn't running).</summary>
+    private async Task CountPeersAsync()
+    {
+        try
+        {
+            var count = _p2p is { Status: P2PStatus.Running } ? (await _p2p.ListPeersAsync()).Count(p => p.Online) : 0;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                OnlinePeers = count;
+                Refresh();
+            });
+        }
+        catch (Exception)
+        {
+            // Peers are a bonus: never a failure
+        }
+    }
+
+    public string Label => ConnectionStatusRules.Label(Kind, OnlinePeers);
+
+    public bool IsPeers => Kind == ConnectionStatusKind.Peers;
 
     public bool IsLocal => Kind == ConnectionStatusKind.Local;
 
@@ -140,6 +183,7 @@ public sealed partial class ConnectionStatusViewModel : ObservableObject, IDispo
             return Kind switch
             {
                 ConnectionStatusKind.Local => "Playing from this computer. Add a Lapis Server in Settings → Servers for its games and cloud saves.",
+                ConnectionStatusKind.Peers => $"{OnlinePeers} paired {(OnlinePeers == 1 ? "device is" : "devices are")} online. Click to open P2P Mesh & Peers.",
                 ConnectionStatusKind.Connected => $"Connected to {server}. Click to refresh its games.",
                 ConnectionStatusKind.SignedOut => $"Not signed in to {server}. Click to sign in.",
                 _ => $"{server} can't be reached. Your games on this computer still play. Click to reconnect.",
@@ -155,7 +199,7 @@ public sealed partial class ConnectionStatusViewModel : ObservableObject, IDispo
 
     private void Refresh()
     {
-        Kind = ConnectionStatusRules.Classify(_boot.State, ServerProfileService.ActiveAddressOf(_services) != null, _shell.IsOfflineMode);
+        Kind = ConnectionStatusRules.Classify(_boot.State, ServerProfileService.ActiveAddressOf(_services) != null, _shell.IsOfflineMode, OnlinePeers);
         IsChecking = _shell.IsCheckingConnection;
         IsSyncing = _shell.IsSyncing;
         OnPropertyChanged(nameof(ToolTip));
@@ -168,6 +212,7 @@ public sealed partial class ConnectionStatusViewModel : ObservableObject, IDispo
         switch (Kind)
         {
             case ConnectionStatusKind.Local:
+            case ConnectionStatusKind.Peers:
                 if (_shell.ShowSettingsCommand.CanExecute(null))
                     _shell.ShowSettingsCommand.Execute(null);
                 break;
@@ -200,5 +245,11 @@ public sealed partial class ConnectionStatusViewModel : ObservableObject, IDispo
     {
         _boot.Changed -= Refresh;
         _shell.PropertyChanged -= OnShellChanged;
+
+        if (_p2p != null)
+        {
+            _p2p.PeersChanged -= OnPeersChanged;
+            _p2p.StatusChanged -= OnPeersChanged;
+        }
     }
 }

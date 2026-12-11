@@ -217,6 +217,7 @@ public class NotificationService(
 
         ActivateMainWindow();
 
-        await shell.GameDetailViewModel.ActionBar.PlayCommand.ExecuteAsync(null);
+        if (shell.Features.CurrentGame is { } page)
+            await page.PrimaryCommand.ExecuteAsync(null);
     }
 }

@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:Lapis.Launcher.Features.Settings"
+             x:Class="Lapis.Launcher.Features.Settings.ExtensionStoreView"
+             x:DataType="s:ExtensionStoreViewModel">
+    <StackPanel Spacing="10">
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="Secondary" Content="Refresh" Command="{Binding RefreshCommand}" />
+            <TextBlock Text="Presets and sources from your server, paired devices and folders. Data packages install after a hash check. Anything that runs code needs a trusted publisher's signature and your approval of that exact version." Opacity="0.65" TextWrapping="Wrap" Margin="0,0,12,0" />
+        </DockPanel>
+
+        <StackPanel Spacing="6" IsVisible="{Binding Pending.Count}">
+            <TextBlock Text="WAITING FOR YOUR APPROVAL" Classes="Kicker" />
+            <ItemsControl x:Name="PendingList" ItemsSource="{Binding Pending}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="s:ExtensionRowViewModel">
+                        <Border Classes="Card" Padding="12" Margin="0,0,0,6">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                                    <Button Classes="Primary" Content="Approve" Command="{Binding ApproveCommand}" />
+                                    <Button Classes="Secondary" Content="Reject" Command="{Binding RejectCommand}" />
+                                </StackPanel>
+                                <StackPanel><TextBlock Text="{Binding Title}" FontWeight="SemiBold" /><TextBlock Text="{Binding Detail}" Opacity="0.6" TextWrapping="Wrap" /></StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <TextBlock Text="AVAILABLE" Classes="Kicker" />
+        <TextBlock Text="Nothing is on offer. Add a server or pair a device, or put a package in the extensions folder." Opacity="0.55" TextWrapping="Wrap" IsVisible="{Binding !Available.Count}" />
+        <ItemsControl x:Name="AvailableList" ItemsSource="{Binding Available}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="s:ExtensionRowViewModel">
+                    <DockPanel Margin="0,3">
+                        <Button DockPanel.Dock="Right" Classes="Secondary" Content="Install" Command="{Binding InstallCommand}" />
+                        <StackPanel><TextBlock Text="{Binding Title}" FontWeight="SemiBold" /><TextBlock Text="{Binding Detail}" Opacity="0.6" TextWrapping="Wrap" /></StackPanel>
+                    </DockPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Text="INSTALLED" Classes="Kicker" />
+        <TextBlock Text="No extensions installed." Opacity="0.55" IsVisible="{Binding !Installed.Count}" />
+        <ItemsControl x:Name="InstalledList" ItemsSource="{Binding Installed}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="s:ExtensionRowViewModel">
+                    <DockPanel Margin="0,3">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                            <Button Classes="Secondary" Content="Enable / Disable" Command="{Binding ToggleCommand}" />
+                            <Button Classes="Text" Content="Remove" Command="{Binding UninstallCommand}" />
+                        </StackPanel>
+                        <StackPanel><TextBlock><Run Text="{Binding Title}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding State}" FontSize="11" /></TextBlock><TextBlock Text="{Binding Detail}" Opacity="0.6" TextWrapping="Wrap" /></StackPanel>
+                    </DockPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+    </StackPanel>
+</UserControl>
