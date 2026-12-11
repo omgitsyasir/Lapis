@@ -561,6 +561,50 @@ namespace Lapis.Launcher.Records.Migrations
                     b.ToTable("Lapis_PendingUnlocks");
                 });
 
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.SaveLineageRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("GameRecordId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParentSaveId")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("RecordedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SaveId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("SavedOn")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameRecordId", "RecordedOn");
+
+                    b.ToTable("SaveLineage");
+                });
+
             modelBuilder.Entity("Lapis.Launcher.Records.Models.ServerCatalogEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -776,6 +820,9 @@ namespace Lapis.Launcher.Records.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Attempt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("BytesDone")
                         .HasColumnType("INTEGER");
 
@@ -822,8 +869,15 @@ namespace Lapis.Launcher.Records.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PreviousState")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
                     b.Property<double?>("Progress")
                         .HasColumnType("REAL");
+
+                    b.Property<bool>("RecordCreated")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("SourceKind")
                         .IsRequired()
@@ -941,6 +995,15 @@ namespace Lapis.Launcher.Records.Migrations
                 });
 
             modelBuilder.Entity("Lapis.Launcher.Records.Models.LocalPlaySession", b =>
+                {
+                    b.HasOne("Lapis.Launcher.Records.Models.GameRecord", null)
+                        .WithMany()
+                        .HasForeignKey("GameRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Lapis.Launcher.Records.Models.SaveLineageRow", b =>
                 {
                     b.HasOne("Lapis.Launcher.Records.Models.GameRecord", null)
                         .WithMany()

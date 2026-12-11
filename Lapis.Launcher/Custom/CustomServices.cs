@@ -19,6 +19,7 @@ using Lapis.Launcher.Custom.Overlay.Input;
 using Lapis.Launcher.Custom.Saves;
 using Lapis.Launcher.Custom.Saves.Sync;
 using Lapis.Launcher.Custom.Servers;
+using Lapis.Launcher.Custom.Transfers;
 using Lapis.Launcher.Plugins;
 using Lapis.Launcher.Plugins.Extensions;
 using Lapis.Launcher.Records;
@@ -153,6 +154,7 @@ public static class CustomServices
         services.AddSingleton<Discover.DiscoverViewModel>();
         services.AddSingleton<Sources.ExternalToolStore>();
         services.AddSingleton<Sources.ExternalToolRunHistory>();
+        services.AddLapisTransfers();
         services.AddSingleton<Sources.ExternalToolRunner>();
         services.AddSingleton<ISettingsPageExtension, Sources.SourcesSettingsExtension>();
         services.AddSingleton<IGameManageSectionExtension, GameSaveBackupManageSection>();
@@ -255,6 +257,16 @@ public static class CustomServices
         catch (Exception ex)
         {
             services.GetService<ILogger<LapisClientStartup>>()?.LogError(ex, "Lapis features couldn't start");
+        }
+
+        // Transfers the launcher closed under become Interrupted (Resume / Discard) before anything shows them
+        try
+        {
+            System.Threading.Tasks.Task.Run(() => services.GetRequiredService<Lapis.Launcher.Core.Acquisition.TransferManager>().RecoverAsync()).GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            services.GetService<ILogger<Lapis.Launcher.Core.Acquisition.TransferManager>>()?.LogError(ex, "[Transfers] Interrupted transfers couldn't be recovered");
         }
 
         try

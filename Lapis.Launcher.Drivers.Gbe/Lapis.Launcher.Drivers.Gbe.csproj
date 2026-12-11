@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Lapis GBE: the first IOverlayProvider. Puts a Goldberg-format Steam emulator (gbe_fork) and its steam_settings
+    over a game as its own overlay layer: the game's originals are kept in .lapis-vanilla/, so the base's
+    lapis-tree-v1 hash never changes and two peers with different overlays still share one base. Depends on
+    Lapis.Launcher.Core only.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lapis.Launcher.Core\Lapis.Launcher.Core.csproj" />
+  </ItemGroup>
+
+</Project>

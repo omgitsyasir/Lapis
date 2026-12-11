@@ -8,6 +8,10 @@
   -->
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Lapis.Launcher.Core.Tests" />
   </ItemGroup>
 

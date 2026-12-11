@@ -147,6 +147,7 @@ public static class RecordMapping
             HasRecord = true,
             Hidden = record.Hidden,
             State = StateOf(record),
+            StateDetail = record.Installation?.StateDetail,
             Sources = record.SourceBindings.Select(SourceOf).ToList(),
             Metadata = record.Metadata == null ? MetadataFromProfileOnly(record.MultiplayerProfile) : ToMetadata(record.Metadata, record.MultiplayerProfile),
             Artwork = ToArtwork(record.Artwork),

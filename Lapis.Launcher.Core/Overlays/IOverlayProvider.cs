@@ -24,6 +24,18 @@ public interface IOverlayProvider
 
     /// <summary>Puts the base's original files back.</summary>
     Task<OverlayResult> RemoveAsync(GameEntity game, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether the provider has what it applies (its emulator files are installed). A game that needs an overlay
+    /// and has no configured provider is left <c>Staged</c> with a "choose an overlay" note.
+    /// </summary>
+    bool IsConfigured { get; }
+
+    /// <summary>
+    /// The overlay this provider has applied to the game's folder, if any (read from the folder, never the
+    /// network), so a launch and a verification can tell base files from overlay files.
+    /// </summary>
+    OverlayManifest? Current(GameEntity game);
 }
 
 public enum OverlaySafety
@@ -36,6 +48,9 @@ public enum OverlaySafety
 
     /// <summary>Never apply (anti-cheat, invasive DRM, unsupported).</summary>
     Blocked,
+
+    /// <summary>Nothing for it to do here (no Steam API library to replace); the game needs no overlay.</summary>
+    NotApplicable,
 }
 
 /// <param name="Files">Relative paths it would write, with the file each replaces (if any).</param>
@@ -45,7 +60,12 @@ public sealed record OverlayPlan(
     string Reason,
     IReadOnlyList<OverlayFileChange> Files)
 {
+    /// <summary>The identity, DLC and controller choices the plan was made with, for <see cref="IOverlayProvider.ApplyAsync"/>.</summary>
+    public GameRuntimeProfile? Profile { get; init; }
+
     public static OverlayPlan Blocked(string providerKey, string reason) => new(providerKey, OverlaySafety.Blocked, reason, []);
+
+    public static OverlayPlan NotApplicable(string providerKey, string reason) => new(providerKey, OverlaySafety.NotApplicable, reason, []);
 
     /// <summary>The safety a plan must have given what's known about the game's protection.</summary>
     public static OverlaySafety SafetyFor(ProtectionInfo protection, OverlaySafety wanted)
@@ -56,7 +76,9 @@ public sealed record OverlayPlan(
 
 public sealed record OverlayFileChange(string RelativePath, bool ReplacesOriginal);
 
-public sealed record OverlayResult(bool Succeeded, string? Error = null, string? OverlayTreeHash = null);
+/// <param name="OverlayTreeHash">A hash of the overlay's files alone, to compare two peers' overlays.</param>
+/// <param name="Manifest">What the overlay layer now consists of (null after a removal).</param>
+public sealed record OverlayResult(bool Succeeded, string? Error = null, string? OverlayTreeHash = null, OverlayManifest? Manifest = null);
 
 /// <summary>What a game runs as: the identity, DLC and controller choices an overlay provider applies.</summary>
 public sealed record GameRuntimeProfile

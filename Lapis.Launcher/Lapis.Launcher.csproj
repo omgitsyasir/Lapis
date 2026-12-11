@@ -85,6 +85,7 @@
     <ProjectReference Include="..\Lapis.Packaging.Worker.Core\Lapis.Packaging.Worker.Core.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Plugins\Lapis.Launcher.Plugins.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Services\Lapis.Launcher.Services.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Gbe\Lapis.Launcher.Drivers.Gbe.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Settings\Lapis.Launcher.Settings.csproj" />
   </ItemGroup>
 

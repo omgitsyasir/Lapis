@@ -16,6 +16,9 @@ public sealed record GameEntity
 
     public GameState State { get; init; } = GameState.Catalog;
 
+    /// <summary>Why it's <see cref="GameState.Staged"/> (what needs setting up) or <see cref="GameState.Broken"/>.</summary>
+    public string? StateDetail { get; init; }
+
     public IReadOnlyList<GameSource> Sources { get; init; } = [];
 
     public GameMetadata Metadata { get; init; } = GameMetadata.Empty;

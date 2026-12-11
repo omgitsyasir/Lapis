@@ -39,6 +39,7 @@ public class LapisRecordsContext : DbContext
     public DbSet<ServerTool> ServerTools => Set<ServerTool>();
     public DbSet<GameToolInstall> GameToolInstalls => Set<GameToolInstall>();
     public DbSet<TransferJobEntry> TransferJobs => Set<TransferJobEntry>();
+    public DbSet<SaveLineageRow> SaveLineage => Set<SaveLineageRow>();
     public DbSet<KeyValueEntry> KeyValues => Set<KeyValueEntry>();
     public DbSet<PendingUnlockEntry> PendingUnlocks => Set<PendingUnlockEntry>();
     public DbSet<AchievementProgressEntry> AchievementProgress => Set<AchievementProgressEntry>();
@@ -116,6 +117,12 @@ public class LapisRecordsContext : DbContext
             job.Property(j => j.Steps).HasConversion(JsonList<Lapis.Launcher.Core.Acquisition.TransferStep>(), JsonListComparer<Lapis.Launcher.Core.Acquisition.TransferStep>());
             job.Property(j => j.LogTail).HasConversion(JsonList<string>(), JsonListComparer<string>());
             job.Property(j => j.Error).HasConversion(Json<Lapis.Launcher.Core.Acquisition.TransferError>(), JsonComparer<Lapis.Launcher.Core.Acquisition.TransferError>());
+        });
+
+        builder.Entity<SaveLineageRow>(row =>
+        {
+            row.HasOne<GameRecord>().WithMany().HasForeignKey(r => r.GameRecordId).OnDelete(DeleteBehavior.Cascade);
+            row.HasIndex(r => new { r.GameRecordId, r.RecordedOn });
         });
 
         // lapis.db's tables, as they were

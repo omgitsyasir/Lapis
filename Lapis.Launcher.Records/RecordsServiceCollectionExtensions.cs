@@ -1,6 +1,8 @@
 using System.Linq;
 using Lapis.Launcher.Core.Acquisition;
 using Lapis.Launcher.Core.Catalog;
+using Lapis.Launcher.Core.Launching;
+using Lapis.Launcher.Core.Saves;
 using Lapis.Launcher.Records.Import;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +40,11 @@ public static class RecordsServiceCollectionExtensions
         services.AddSingleton<IGameMetadataStore>(sp => sp.GetRequiredService<RecordCatalogService>());
         services.AddSingleton<TransferJobStore>();
         services.AddSingleton<ITransferJobStore>(sp => sp.GetRequiredService<TransferJobStore>());
+        services.AddSingleton<GameRecordRegistrar>();
+        services.AddSingleton<IGameRecordRegistrar>(sp => sp.GetRequiredService<GameRecordRegistrar>());
+        services.AddSingleton<IPlayTracker, RecordPlayTracker>();
+        services.AddSingleton<ISaveLineageStore, SaveLineageStore>();
+        services.AddSingleton<ISavePathSource, RecordSavePathSource>();
 
         return services;
     }

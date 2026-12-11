@@ -170,6 +170,8 @@ public sealed partial class ExternalToolRunner
     private readonly ExternalToolRunHistory? _history;
     private readonly ExternalToolStore? _tools;
     private readonly RecordArtwork? _artwork;
+    private readonly Lapis.Launcher.Core.Acquisition.TransferManager? _manager;
+    private readonly Transfers.DepotAcquisitionDriver? _depot;
     private DateTime _savedAt;
     private bool _restoring;
 
@@ -180,7 +182,9 @@ public sealed partial class ExternalToolRunner
         ILogger<ExternalToolRunner>? logger = null,
         ExternalToolRunHistory? history = null,
         ExternalToolStore? tools = null,
-        RecordArtwork? artwork = null)
+        RecordArtwork? artwork = null,
+        Lapis.Launcher.Core.Acquisition.TransferManager? manager = null,
+        Transfers.DepotAcquisitionDriver? depot = null)
     {
         this.librarySettings = librarySettings;
         this.folders = folders;
@@ -189,10 +193,18 @@ public sealed partial class ExternalToolRunner
         _history = history;
         _tools = tools;
         _artwork = artwork;
+        _manager = manager;
+        _depot = depot;
 
         Restore();
 
-        Runs.CollectionChanged += (_, _) => Persist(force: true);
+        Runs.CollectionChanged += (_, e) =>
+        {
+            Persist(force: true);
+            OnManagedRunsChanged(e);
+        };
+
+        AttachManager();
 
         if (_artwork != null)
             _artwork.Changed += () => Dispatch(RefreshPosters);
@@ -220,6 +232,9 @@ public sealed partial class ExternalToolRunner
     {
         if (run.IsRunning)
             return null;
+
+        if (Managed && RetryManaged(run) is { } resumed)
+            return resumed;
 
         var tool = _tools?.List().FirstOrDefault(t => t.Id == run.Tool.Id) ?? run.Tool;
 
@@ -256,14 +271,17 @@ public sealed partial class ExternalToolRunner
     /// <summary>The runs from the history: one still running when the launcher closed is interrupted now.</summary>
     private void Restore()
     {
-        if (_history == null)
+        if (_history == null && !Managed)
             return;
 
         _restoring = true;
 
         try
         {
-            RestoreCore(_history);
+            if (_history != null)
+                RestoreCore(_history);
+
+            RestoreManaged();
         }
         finally
         {
@@ -275,6 +293,9 @@ public sealed partial class ExternalToolRunner
     {
         foreach (var saved in history.Load())
         {
+            if (Managed && Runs.Any(r => r.Id == saved.Id))
+                continue;
+
             var run = NewRun(saved.Tool, new ExternalToolContext(saved.AppId, saved.Title, saved.InstallRoot), saved.Id, saved.StartedAt);
 
             foreach (var line in saved.Log)
@@ -293,7 +314,8 @@ public sealed partial class ExternalToolRunner
     /// <summary>Writes the runs to the history: at once for a status change, else at most every 2 s.</summary>
     private void Persist(bool force)
     {
-        if (_history == null || _restoring || (!force && DateTime.UtcNow - _savedAt < TimeSpan.FromSeconds(2)))
+        // With a transfer manager its jobs are the record: rewriting the history would drop the legacy runs' file
+        if (Managed || _history == null || _restoring || (!force && DateTime.UtcNow - _savedAt < TimeSpan.FromSeconds(2)))
             return;
 
         _savedAt = DateTime.UtcNow;
@@ -359,6 +381,9 @@ public sealed partial class ExternalToolRunner
     {
         if (tool.Problem() is { } problem)
             throw new InvalidOperationException(problem);
+
+        if (Managed)
+            return StartManaged(tool, context);
 
         var run = NewRun(tool, context);
         Dispatch(() => Runs.Insert(0, run));
@@ -502,6 +527,9 @@ public sealed partial class ExternalToolRunner
 
     private void StopRun(ExternalToolRun run)
     {
+        if (Managed && StopManaged(run))
+            return;
+
         Process? process;
 
         lock (_processes)

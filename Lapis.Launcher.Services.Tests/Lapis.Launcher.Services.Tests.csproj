@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Lapis.Launcher.Services\Lapis.Launcher.Services.csproj" />
+    <ProjectReference Include="..\Lapis.Launcher.Drivers.Gbe\Lapis.Launcher.Drivers.Gbe.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Models\Lapis.Launcher.Models.csproj" />
     <ProjectReference Include="..\Lapis.Launcher.Settings\Lapis.Launcher.Settings.csproj" />
     <ProjectReference Include="..\Lapis.SDK\Lapis.SDK.csproj" />

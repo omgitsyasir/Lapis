@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Lapis.Launcher.Core.Launching;
 using Lapis.Launcher.Custom.Devices;
 using Lapis.Launcher.Records;
 using Lapis.Launcher.Records.Models;
@@ -34,7 +35,8 @@ public sealed class LocalGameRunner(
     GameRecordStore store,
     GameClient games,
     LapisDevice device,
-    ILogger<LocalGameRunner>? logger = null)
+    ILogger<LocalGameRunner>? logger = null,
+    GameLauncher? launcher = null)
 {
     private readonly ILogger _logger = logger ?? (ILogger)NullLogger.Instance;
 
@@ -85,6 +87,12 @@ public sealed class LocalGameRunner(
     /// <summary>Runs <paramref name="action"/> and waits for the game to exit, recording the play session.</summary>
     public async Task RunAsync(LocalGameLaunch launch, ManifestAction action, CancellationToken cancellationToken = default)
     {
+        if (launcher != null && RunGameOverride == null)
+        {
+            await RunThroughLauncherAsync(launcher, launch, action, cancellationToken);
+            return;
+        }
+
         var recordId = launch.Record.Id;
         var sessions = await store.ListLocalPlaySessionsAsync(recordId, cancellationToken);
         var lastRun = sessions.Where(s => s.EndedOn != null).Select(s => s.EndedOn).Max();
@@ -123,6 +131,67 @@ public sealed class LocalGameRunner(
                     _logger.LogWarning(ex, "[Launch] {Title}'s play session couldn't be ended", launch.Record.Title);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// The local launch engine (<see cref="GameLauncher"/>): state and folder checks, the overlay safety guard,
+    /// execute bits, play time and save lineage in records.db, then the SDK's launch flow as the runner.
+    /// </summary>
+    private async Task RunThroughLauncherAsync(GameLauncher gameLauncher, LocalGameLaunch launch, ManifestAction action, CancellationToken cancellationToken)
+    {
+        var runner = new SdkGameRunner(games, action);
+
+        var request = new LaunchRequest(launch.Record.Id)
+        {
+            ActionName = action.Name,
+            DeviceId = device.DeviceId.ToString("D"),
+            ExecutablePath = ProgramOf(launch.Folder, action),
+
+            // The Play button is Configure & Play for a game that still needs setting up
+            ConfigureFirst = true,
+        };
+
+        var result = await gameLauncher.LaunchAsync(request, runner, cancellationToken);
+
+        // Setup that needs the player (no overlay provider, a protected title, an overlay to confirm): play as it is,
+        // never with an overlay the guard wouldn't allow
+        if (!result.Started && result.Block is { Kind: LaunchBlockKind.NeedsSetup } needs)
+        {
+            _logger.LogInformation("[Launch] {Title} plays without an overlay: {Reason}", launch.Record.Title, needs.Message);
+            result = await gameLauncher.LaunchAsync(request with { ConfigureFirst = false, PlayWithoutOverlay = true }, runner, cancellationToken);
+        }
+
+        foreach (var warning in result.Warnings)
+            _logger.LogInformation("[Launch] {Title}: {Warning}", launch.Record.Title, warning);
+
+        if (!result.Started)
+            throw new InvalidOperationException(result.Error ?? result.Block?.Message ?? $"{launch.Record.Title} couldn't be started.");
+
+        if (result.Error is { } error && error != "Cancelled.")
+            throw new InvalidOperationException(error);
+    }
+
+    /// <summary>The action's program when it is a file in the game's folder, else null (the launcher then finds one).</summary>
+    private static string? ProgramOf(string folder, ManifestAction action)
+    {
+        if (string.IsNullOrWhiteSpace(action.Path))
+            return null;
+
+        var relative = System.Text.RegularExpressions.Regex.Replace(action.Path, @"\{installdir\}", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            .TrimStart('\\', '/')
+            .Replace('\\', Path.DirectorySeparatorChar)
+            .Replace('/', Path.DirectorySeparatorChar);
+
+        return relative.Length > 0 && File.Exists(Path.Combine(folder, relative)) ? relative : null;
+    }
+
+    private sealed class SdkGameRunner(GameClient games, ManifestAction action) : IGameRunner
+    {
+        public async Task<GameRunResult> RunAsync(LaunchPlan plan, DateTime? lastRunEnded, CancellationToken cancellationToken)
+        {
+            await games.RunAsync(plan.Folder, plan.Game.Id, action, lastRunEnded, syncServerSaves: false);
+            return new GameRunResult();
         }
     }
 }

@@ -282,7 +282,7 @@ public sealed class LapisCompatibility
             : $"This launcher hides {names}: marked for another platform. {fix}";
     }
 
-    private async Task<(string WinePrefix, string UserName)?> ResolveSavePrefixAsync(Guid gameId)
+    internal async Task<(string WinePrefix, string UserName)?> ResolveSavePrefixAsync(Guid gameId)
         => await PredictAsync(gameId, null, null) is { Runner: { } runner } plan ? (plan.WinePrefix!, runner.PrefixUserName) : null;
 
     /// <summary>

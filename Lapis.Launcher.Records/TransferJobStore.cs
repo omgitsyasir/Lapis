@@ -165,6 +165,9 @@ public sealed class TransferJobStore(IDbContextFactory<LapisRecordsContext> cont
             LogTail = row.LogTail,
             Error = row.Error,
             DriverState = row.DriverState,
+            RecordCreated = row.RecordCreated,
+            PreviousState = Enum.TryParse<GameState>(row.PreviousState, out var previous) ? previous : null,
+            Attempt = row.Attempt,
             CreatedOn = row.CreatedOn,
             StartedOn = row.StartedOn,
             EndedOn = row.EndedOn,
@@ -191,6 +194,9 @@ public sealed class TransferJobStore(IDbContextFactory<LapisRecordsContext> cont
         row.LogTail = job.LogTail.ToList();
         row.Error = job.Error;
         row.DriverState = job.DriverState;
+        row.RecordCreated = job.RecordCreated;
+        row.PreviousState = job.PreviousState?.ToString();
+        row.Attempt = job.Attempt;
         row.CreatedOn = job.CreatedOn == default ? DateTime.UtcNow : job.CreatedOn;
         row.StartedOn = job.StartedOn;
         row.EndedOn = job.EndedOn;

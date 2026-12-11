@@ -142,6 +142,28 @@ public sealed class RecordArtwork(
     }
 
     /// <summary>
+    /// Caches a Steam game's artwork and store page like <see cref="BackfillAsync"/> does for a record-only game, for
+    /// one game now (a transfer's pipeline): the store's own asset paths when it can be reached. Never throws;
+    /// false when nothing new was saved.
+    /// </summary>
+    public async Task<bool> EnsureSteamAsync(int appId, CancellationToken cancellationToken = default)
+    {
+        DiscoverItem? item = null;
+
+        try
+        {
+            if (store != null)
+                item = (await store.ItemsAsync([appId], cancellationToken)).GetValueOrDefault(appId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogDebug(ex, "[Library] Steam's store item for {AppId} couldn't be read", appId);
+        }
+
+        return await CacheSteamAsync(appId, item, cancellationToken);
+    }
+
+    /// <summary>
     /// Records a Steam game's store page and saved artwork in its record (when there's one): metadata fills gaps,
     /// never overwriting a server's. Never throws; false when nothing was recorded.
     /// </summary>

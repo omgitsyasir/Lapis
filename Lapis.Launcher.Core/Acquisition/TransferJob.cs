@@ -20,8 +20,14 @@ public enum TransferKind
     /// <summary>A server download (archives, then install scripts).</summary>
     ServerDownload,
 
-    /// <summary>An external depot/acquisition tool's run.</summary>
+    /// <summary>
+    /// A run of an external tool kept as its own list (Discover's older runner): <see cref="ITransferJobStore.ReplaceAsync"/>
+    /// rewrites every job of this kind at once, so a manager's jobs never use it.
+    /// </summary>
     ToolRun,
+
+    /// <summary>A depot tool's acquisition run by the transfer manager (record first, then the post-acquisition steps).</summary>
+    Depot,
 
     /// <summary>A multi-source peer swarm.</summary>
     Swarm,
@@ -82,10 +88,26 @@ public sealed record TransferJob
     /// <summary>Driver-specific detail as JSON (a tool's command line, a swarm's sources), opaque to Core.</summary>
     public string? DriverState { get; init; }
 
+    /// <summary>The transfer made the record (a game nothing else knew), so discarding the job may remove it again.</summary>
+    public bool RecordCreated { get; init; }
+
+    /// <summary>The game's resting state when the transfer was queued (<c>Installed</c> for an update), put back if it doesn't finish.</summary>
+    public GameState? PreviousState { get; init; }
+
+    /// <summary>How many times it has been started (1 for the first run); Resume and Retry add one.</summary>
+    public int Attempt { get; init; }
+
     public DateTime CreatedOn { get; init; }
     public DateTime? StartedOn { get; init; }
     public DateTime? EndedOn { get; init; }
     public DateTime UpdatedOn { get; init; }
+
+    /// <summary>Whether the files arrived: only the post-acquisition steps are left, so a resume skips the driver.</summary>
+    public bool DownloadCompleted => Steps.Count > 0 && Steps[0].Status == TransferStatus.Completed;
+
+    /// <summary>Whether Resume or Retry can start it again.</summary>
+    public bool CanResume => Status is TransferStatus.Interrupted or TransferStatus.Cancelled
+                             || Status == TransferStatus.Failed && (Error?.Retryable ?? true);
 
     public bool IsActive => Status is TransferStatus.Queued or TransferStatus.Running or TransferStatus.Paused;
 
