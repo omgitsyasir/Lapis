@@ -4,7 +4,7 @@
 
 Branches: `main` is the Lapis release branch; `dev` (off `main`) is where work happens and is committed. The upstream commit Lapis forked from is tagged `lancommander-base-2.2.1` (the `upstream` remote is kept for hand cherry-picks). Commits are authored by Yasir Mumtaz Soomro and carry no `Co-Authored-By` trailers.
 
-Projects, `.csproj` files, assemblies and namespaces are `Lapis.*` (renamed from `LANCommander.*` in Stage 1D; solution `Lapis.slnx`). Upstream can no longer be merged: port an upstream fix by hand, diffing against `lancommander-base-2.2.1`. Stage 1 (standalone platform: branches and versioning, dead code out, rename, Lapis CI/CD, a fast isolated test suite) is complete; Stage 2 (local-first launcher) is in progress; see **Roadmap** at the end.
+Projects, `.csproj` files, assemblies and namespaces are `Lapis.*` (renamed from `LANCommander.*` in Stage 1D; solution `Lapis.slnx`). Upstream can no longer be merged: port an upstream fix by hand, diffing against `lancommander-base-2.2.1`. Stage 1 (standalone platform: branches and versioning, dead code out, rename, Lapis CI/CD, a fast isolated test suite) is complete; Stage 2 (local-first launcher) is in progress; see **Roadmap** at the end. **Product direction and target architecture** (before the Roadmap) is the agreed plan the launcher is being restructured towards: read it before starting any new launcher feature.
 
 Names that aren't ours keep `LANCommander.`, and must not be renamed: the `LANCommander.Interposer*` and `LANCommander.HQ.SDK` NuGet packages (and the Interposer's DLL/exe names), the launcher's local database `LANCommander.db` (existing installs' data), plugin package types `LANCommander.Plugin*`, official plugin ids `LANCommander.Plugins.*` (owned by `LANCommander` on nuget.org, `OfficialPlugins`), LCX package types `LANCommander.LCX*` and HQ ids `LANCommander.Redistributables.*`, the data-protection purpose `LANCommander.Webhooks.Secrets.v1` (renaming it orphans stored webhook secrets), release asset names `LANCommander.Launcher-*` / `LANCommander.Server-*` (the server's launcher updater and older launchers parse them) and `LANCommander.ico`.
 
@@ -342,10 +342,81 @@ Events (`Lapis.SDK/Plugins/Events/`): game installing, installed, install failed
 
 Debug builds have view fixtures (previewed with `LANCOMMANDER_FIXTURE`, and used by `Lapis.Launcher.Tests` to build views); see `Lapis.Launcher/Fixtures/README.md` before changing screens. `FixtureContext` mirrors `App.ConfigureServices` by hand and does not call `AddCustomClient`, so `Custom/` views must cope with their services being absent (`App.Services?.GetService<T>()` returning null).
 
+## Product direction and target architecture (agreed 2026-12-11; mostly NOT built yet)
+
+Everything above this section describes code that exists. This section is the target the launcher is being restructured towards. Where they disagree, the code above is what runs today and this is where it's going: don't describe a target here as shipped, and move a rule up into the sections above once it's built.
+
+**What Lapis is.** A cross-platform (Windows, Linux, SteamOS), local-first game launcher, library manager and packaging suite. A player with no server is in **Local** mode, a normal state, never a warning. A Lapis Server and `lapis-p2p` peers (`github.com/omgitsyasir/lapis-p2p`, Go) add capabilities and are never prerequisites. Every external capability (overlay/emulator appliers, depot and manifest sources, Discover catalogs, save sync backends, P2P transport, presence) sits behind a driver interface the player can install, share and switch.
+
+**Stack, settled.** The launcher stays .NET 10 + Avalonia + CommunityToolkit.Mvvm and the server ASP.NET Core; there is no Tauri, Rust or Electron layer and none is planned. Go code (`lapis-p2p`, LapisPacker) runs as **sidecar processes** spoken to over versioned JSON-RPC on a local socket/pipe (never cgo, never linked in), shipped per platform beside the launcher like `lapis-pipe-relay.exe`, started and stopped by the launcher, version-checked on connect, and optional: without the binary the P2P features are simply absent.
+
+**How we get there: incremental restructuring, not a rewrite.** Keep the SDK, install/saves/Interposer, records.db, tree hashes, bridges and the tests; replace upstream UI page by page (strangler pattern). Because upstream merges ended, the "hook into upstream from `Custom/`" rule (Code organisation, above) is relaxed for the **launcher UI and shell only**: a new page may replace an upstream view outright (delete it once nothing references it) instead of being projected into upstream's view models. The rule still holds for the SDK, Services, Data and the server.
+
+### Target modules
+
+```
+Lapis.Launcher.Core/            domain + ports; no Avalonia, no HTTP, no EF (testable in isolation)
+  Catalog/      GameEntity, GameState, GameSource, ArtworkSet, CatalogKey, ICatalogService
+  Acquisition/  IAcquisitionDriver, TransferJob, TransferStep, ITransferQueue, PostAcquisitionPipeline
+  Overlays/     IOverlayProvider, OverlayPlan, GameRuntimeProfile (identity, DLC, controller slots, sandbox)
+  Discover/     IDiscoverProvider (shelves, search, details)
+  Manifests/    IManifestSourceProvider
+  Saves/        ISaveSyncProvider (moved from Custom/Saves/Sync), SaveLineage, ConflictPolicy
+  Presence/     IPresenceSink (Discord, peers, server), PresenceState
+  Connectivity/ ConnectivityState { Local, Peers(n), ServerConnected, ServerOffline }
+  Extensions/   ExtensionManifest, IExtensionSource (server, peer, folder), trust and signing
+Lapis.Launcher.Records/         records.db: GameRecord gains Artwork, AcquisitionState, InstallState (migrations)
+Lapis.Launcher.Drivers.Steam/   Discover provider + metadata/artwork (today's SteamStore)
+Lapis.Launcher.Drivers.Depot/   acquisition driver wrapping external tools (today's ExternalToolRunner)
+Lapis.Launcher.Drivers.Server/  acquisition, catalog, save sync and extension source for a Lapis Server
+Lapis.Launcher.Drivers.P2P/     lapis-p2p sidecar client: pairing, peers, shares, swarm transfers, offers
+Lapis.Launcher.Drivers.Gbe/     IOverlayProvider for Lapis GBE (and Goldberg-format appliers)
+Lapis.Launcher.Drivers.Discord/ IPresenceSink over discord-ipc-{0..9}
+Lapis.Launcher/Features/        Catalog, GameDetail, Transfers, Wizard, Settings, Shell (views + view models)
+```
+
+Each driver project depends on Core (and the SDK where it must), never on another driver or on `Lapis.Launcher`. Drivers register through one `AddLapisDrivers()`; plugins add more through the same interfaces. Name new projects this way rather than `Custom/` folders.
+
+### Data contracts
+
+- **`GameEntity`** is the one shape every page binds to: `Id` (the `GameRecord.Id` when a record exists), `CatalogKey` (`steam:{appId}`, `gog:{id}`, `local:{slug}`; the record's `CanonicalId`, or the catalog's key before one exists), title, `ArtworkSet`, `State`, `Sources[]`, achievements/playtime summaries. A `GameEntity` is built by `ICatalogService` merging records.db with providers; pages never read `LANCommander.db`, `SteamStore` or a driver directly.
+- **`GameState`**: `Catalog` (known, not owned), `Available` (some source can deliver it), `Queued`, `Transferring`, `Staged` (files present, needs setup: no overlay applied / no executable chosen), `Installed`, `Running`, `Broken` (folder gone, hash mismatch, failed setup). Exactly one at a time; transitions only through the transfer queue, the post-acquisition pipeline, the library sync and the launch flow.
+- **`GameSource`**: `{ Kind: Depot|Server|Peer|Discover|Local, DriverKey, Label, ManifestHash?, Detail }`. A game with several sources shows one primary action and the others in a split button.
+- **`ArtworkSet`**: poster (2:3), hero, logo, header, icon, screenshots, each a local path first (`{data}/Media/{recordId}/`), remote URL second. Installed and staged games must render entirely from local files.
+- **`TransferJob`**: id, `CatalogKey`, record id, source(s), steps (`1/2 Downloading`, `2/2 Configuring`), bytes/total, speed, ETA, per-file status, log tail, `Error { Code, Message, Retryable, Action }`. Persisted (records.db) so a crash or restart shows the job as interrupted with Resume/Discard, never silently lost.
+- **`ExtensionManifest`**: id, version, kind (`overlay`, `discover`, `manifest-source`, `acquisition`, `save-sync`, `preset`), platforms, entry points, BLAKE3 of every file, publisher key and signature.
+
+### Rules
+
+1. **Record first.** An acquisition creates (or binds) the `GameRecord` with the catalog key **before** the first byte is written, state `Queued`. A finished download is never found later by a folder scan; the scan is for folders the player brought.
+2. **One routing rule.** Every card, link, search result, tray item and `lapis://game/` goes through `ICatalogService.Resolve(CatalogKey)` → `GameDetailView`. A key with a record opens the record's page in its local state, whatever page the click came from. There is exactly one game detail page; Discover/Depot/peer pages are data for it, not separate screens.
+3. **Post-acquisition pipeline** (every source, same code): bind record → cache artwork locally → pick executable(s) (`LocalGameManifest`'s rules) → inspect (`steam_api*.dll`, engine, DRM/anti-cheat markers, graphics APIs) → apply the default overlay provider when it's safe, else `Staged` with **Configure & Play** → base-layer tree hash → `Installed`. Each step is idempotent and resumable; a failure leaves `Staged`/`Broken` with the step's error, never an invisible folder.
+4. **Six page archetypes**: Catalog browser (Library, Depot, Discover, peer shares: one `CatalogView`, one 2:3 `PosterCard`), Game detail (hero + logo + poster, state-driven action bar, tabs Overview / Achievements / Saves & Sync / Files & Packaging, rail **Compatibility & Features** + achievements + details), Transfer queue (one `TransferCard` for server, depot, swarm and packaging, plus Incoming P2P Offers), Wizard (the packaging wizard's step shell, also driven headless by the pipeline), two-column Settings (General & Library; Lapis GBE & Overlays; Sources & Extensions; P2P Mesh & Peers; Server & Cloud Sync; Social & Diagnostics), and the top-chrome status. A new screen reuses one of these or argues for a seventh.
+5. **Status chrome is `ConnectivityState`**: `Local` (neutral or hidden) with no server, `P2P · N peers`, `Server connected`, and amber `Server offline` + Reconnect only when a configured server can't be reached. "Offline mode" is never shown for a player who has no server.
+6. **Drivers fail soft and report.** A driver error becomes a `TransferJob.Error` or a card message with a retry, never an exception into a view or a launch (as bridges do today).
+7. **Identity is hashes.** Swarming, peer offers and co-op version checks compare the base layer's `lapis-tree-v1` hash and the overlay/DLC layer set, never titles or version strings. Overlay files (emulator DLLs, `steam_settings/`) are an overlay layer (Stage 3), so two peers with different overlays still share one base and swarm it.
+8. **Trust.** Data-only extensions (presets, save-path/config presets, Discover source configs, bridge profiles) may come from any paired peer or server after a hash check. Anything executable (overlay DLLs, acquisition tools, .NET plugins) needs a trusted publisher signature **and** the player's explicit approval per extension version; it's never auto-installed from a peer. In-process .NET plugins are not a sandbox: treat installing one as running its author's code.
+9. **Peer roles** (`restricted` default for friends: only shares exposed to them, every incoming push approved with a folder and free-space check; `full`/`admin` for the player's own devices and server) are enforced by `lapis-p2p`, mirrored in the UI, never widened by the launcher on a peer's request.
+10. **Saves never get lost**: one lineage across server and peers (device id + parent snapshot, as `Lapis_SaveMetadata` does), conflicts copied to `SaveBackups/Conflicts/` and surfaced, never auto-resolved by deleting.
+
+### Open risks to design for (decide before building the feature that hits them)
+
+- **Linux execute bits**: `lapis-tree-v1` ignores modes, so a build swarmed from a Windows peer loses `+x` on ELF files. The swarm (or `lapis_tree.json`) must carry the mode for `l`/ELF entries, or the pipeline must restore it.
+- **Path portability**: Windows reserved names, 260-char paths, case collisions (tree hash already warns) in builds coming from Linux peers; NTFS vs ext4 case sensitivity in save paths; saves inside a Wine prefix vs native Windows paths across devices (`PrefixSaveEnvironment` translates for the SDK; P2P save sync needs the same tokens).
+- **gamescope (SteamOS Gaming Mode)** shows one focused window: today's overlay drawer and toast windows won't appear over a game there. The in-game overlay must come from the overlay provider (Lapis GBE's own overlay over IPC), with the Avalonia windows as the desktop fallback.
+- **Anti-cheat and DRM**: EAC/BattlEye/Denuvo titles must show **Check first** and never get an emulator auto-applied; anti-cheat on Proton depends on the game's own opt-in.
+- **Discord IPC paths**: Windows pipes `discord-ipc-0..9`; Linux `$XDG_RUNTIME_DIR`, `$TMPDIR`, `/tmp`, plus Flatpak (`app/com.discordapp.Discord/`) and Snap (`snap.discord/`) sub-folders; reconnect when Discord starts later; clear presence on exit and crash; privacy setting Off / Game only / Full.
+- **Several servers at once**: the SDK holds one session and one `LANCommander.db`; "server + peers" swarming and the Server driver need a per-server client first (Stage 2 leftover).
+- **Steam's public APIs** rate-limit (`appdetails` ~200 per 5 min): cache to disk for owned games, keep memory caches for browsing.
+- **Distribution and legal exposure**: P2P game sharing, depot tools and emulator appliers are the player's own tools; Lapis ships the interfaces, not third-party downloaders or DRM-removal, and keeps them as user-installed extensions.
+- **Antivirus**: emulator DLLs and injected processes get flagged; keep overlay files in the game's overlay layer, not the launcher folder, and say so in the error when a write is blocked.
+
 ## Roadmap
 
 - **Stage 1: standalone platform (done).** 1A branches (`main`, `dev`, base tag) and milestone-stamped versions; 1B Lapis CI/CD (`ci-tests`, `dev-launcher`, `dev-server`, `release`); 1C dead projects removed, ServiceDefaults folded into the server; 1D `LANCommander.*` renamed to `Lapis.*`; 1E fast, isolated test suites with no screenshot baselines, CI green.
 - **Stage 2 (in progress; `LapisMilestone` `stage2`, shipping as 0.2.0): a local-first, server-optional launcher.** 2A (done): `GameRecord` (`records.db`) adopted from `LANCommander.db`, `lapis-tree-v1` BLAKE3 tree hashes, Linux game-exit fixes in `ProcessTree`. 2B (done): provider-based, server-optional boot: library providers into `records.db` (the server one provider, this computer's folders another), record-only games played and their saves synced through `ISaveSyncProvider`s, server profiles with proxy headers, and the zero-gate boot into the library. Left for later: several servers signed in at once (one SDK session and one `LANCommander.db` today), cloud save providers beyond a folder and the server, and `Get-LocalGame` returning local records. 2C (in progress): the shell, Limusic-style Settings (the settings sidebar and Storage are in), Discover and external tools (in), and the Windows installer with GitHub release updates (in).
 - **Stage 3: Base + Overlay layering** (`GameLayer` overlays applied over a hashed base, `.lapis-vanilla/` originals) **and `lapis-pack`**, the native game importer (LapisPacker writing `lapis_tree.json` with the same spec).
 - **Stage 4: server UI and domain simplified**, replacing the upstream Radzen admin UI (why its bUnit/Playwright suite wasn't carried forward).
-- Stages 5 and 6: not defined here yet; add them as they're planned.
+- **Stage 2D: unified catalog** (see Product direction): `Lapis.Launcher.Core` with `GameEntity`/`GameState`, records gain artwork and acquisition/install state, record-first acquisition and the post-acquisition pipeline, one `GameDetailView` for every source (Discover's store page folded in), one `TransferCard` queue, `ConnectivityState` status chrome. Fixes in this order: Discover routing to owned games, depot output registered and art cached, then the page merges.
+- **Stage 5: drivers and extensions**: Overlay providers (Lapis GBE first), Discover/manifest/acquisition drivers moved out of `Custom/`, the Extensions store (server and peer sources, signing), Discord presence.
+- **Stage 6: `lapis-p2p`**: sidecar, pairing (QR, `lapis://pair`), peer roles and shares, incoming offers, multi-source swarming keyed on tree hashes, P2P save sync and co-op lobbies.
